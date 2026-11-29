@@ -5607,7 +5607,7 @@ test("7s Antwortart Foto: Lehrkraft legt eine Foto-Aufgabe an (ohne Auftrag an d
   await tp.fill("#b-title", "Plakat-Galerie");
   await tp.fill("#bq-1", "Fotografiere dein Kunstwerk so, dass alles zu sehen ist.");
   await tp.fill("#bs-1", "wird nicht gespeichert");
-  expect(await tp.$$eval("#bt-1 option", (l) => l.map((o) => [o.value, o.textContent]))).toEqual([["text", "Textfeld (Vorgabe)"], ["table", "Tabelle"], ["map", "Weltkarten-Zuordnung"], ["photo", "Foto"]]);
+  expect(await tp.$$eval("#bt-1 option", (l) => l.map((o) => [o.value, o.textContent]))).toEqual([["text", "Textfeld (Vorgabe)"], ["table", "Tabelle"], ["map", "Weltkarten-Zuordnung"], ["photo", "Foto"], ["gap", "Lückentext"]]);
   await tp.selectOption("#bt-1", "photo");
   await expect(tp.locator("#bs-1")).toBeHidden();   // kein Auftrag an die KI bei einer Foto-Aufgabe
   await expect(tp.locator("#b-rows > tr").nth(0).locator(".nosol")).toHaveText("Für eine Foto-Aufgabe gibt es keinen Auftrag an die KI: Das Foto geht nie an die KI – nur Sie sehen es (in der Übersicht und in der Lösungs-PDF).");
