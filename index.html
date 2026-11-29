@@ -541,6 +541,29 @@
   .photo-none{margin:0 0 8px; padding:18px 14px; border:1.5px dashed var(--line); border-radius:8px; background:var(--paper2); color:var(--muted); font-size:14px; text-align:center}
   .photow-bar{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
   .photo-hint{margin-top:8px}
+  /* Zeichenfläche der Foto-Aufgabe (Block DRAW): Farben als runde Felder, Werkzeuge, weiße Fläche 4:3 (Finger und Stift zeichnen, statt zu scrollen) */
+  .draww{margin-top:14px; padding-top:12px; border-top:1px dashed var(--line)}
+  .draw-hint{margin:0 0 8px}
+  .draw-bar{display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; margin:0 0 8px}
+  .draw-group{display:inline-flex; flex-wrap:wrap; gap:6px; align-items:center}
+  .draw-color{--dc:#000; display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; padding:0; margin:0;
+    border:2px solid var(--line); border-radius:50%; background:#fff; cursor:pointer}
+  .draw-color::before{content:""; width:26px; height:26px; border-radius:50%; background:var(--dc); box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+  .draw-color:hover{border-color:var(--accent2)}
+  .draw-color[aria-pressed="true"]{border-color:var(--ink); box-shadow:0 0 0 2px var(--ink)}
+  .draw-color:focus-visible{outline:3px solid var(--accent2); outline-offset:2px}
+  .draw-color:disabled{opacity:.45; cursor:default}
+  .draw-color:disabled:hover{border-color:var(--line)}
+  .draw-tool{min-height:44px}
+  .draw-frame{border:1.5px solid var(--line); border-radius:8px; background:#fff; overflow:hidden; line-height:0}
+  .draw-frame.locked{border-color:var(--green); box-shadow:0 0 0 1px var(--green)}
+  .draw-frame.off{opacity:.7}
+  .draw-canvas{display:block; width:100%; height:auto; aspect-ratio:4/3; background:#fff; touch-action:none; cursor:crosshair;
+    user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
+  .draw-frame.erasing .draw-canvas{cursor:cell}
+  .draw-frame.locked .draw-canvas, .draw-frame.off .draw-canvas{cursor:default}
+  .draw-actions{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px}
+  .draw-save{min-height:44px}
   .dphoto{font-family:var(--sans); white-space:normal}
   .dphoto-view img{max-height:240px}
   .dphoto-dl{margin-top:8px}
@@ -2442,7 +2465,9 @@ function liveCleanMeta(o, cleanGroup) {
 // Antwort einer Aufgabe: {t: Textform, p: Foto als data:-URL oder ""} – leer, wenn der Wert unlesbar ist
 function liveCleanAnswer(o, max, cleanPhoto) {
   const ok = !!o && typeof o === "object" && !Array.isArray(o);
-  return { t: ok && typeof o.t === "string" ? o.t.slice(0, max) : "", p: ok && typeof o.p === "string" && cleanPhoto ? cleanPhoto(o.p) || "" : "" };
+  const r = { t: ok && typeof o.t === "string" ? o.t.slice(0, max) : "", p: ok && typeof o.p === "string" && cleanPhoto ? cleanPhoto(o.p) || "" : "" };
+  if (r.p && (o.d === "open" || o.d === "saved")) r.d = o.d;   // das Bild ist eine Zeichnung (Block DRAW): offen bzw. gespeichert
+  return r;
 }
 // Erste Fassung + KI-Feedback einer Aufgabe → {first, fb, at} | null
 function liveCleanFb(o, max, normFb) {
@@ -2471,7 +2496,7 @@ const LIVE_LOCK_MS = 30000;   // so lange gilt die Sperre eines anderen Geräts 
 // Schlüssel a<i> bzw. f<i> → i (0-basiert), sonst -1
 const liveKeyIdx = (k, kind) => { const m = /^([af])(0|[1-9]\d?)$/.exec(String(k)); return m && m[1] === kind ? Number(m[2]) : -1; };
 // Vergleichswert einer Antwort {t, p} (Foto-Aufgabe: Textform und Foto)
-const liveSig = (v) => (v && v.p ? String(v.t || "") + "\n" + v.p : String((v && v.t) || ""));
+const liveSig = (v) => (v && v.p ? String(v.t || "") + "\n" + v.p + (v.d ? "\n" + v.d : "") : String((v && v.t) || ""));
 /* Lösungen nach der Abgabe (sol) – alles, was die Lösungs-PDF braucht, nie Tippzeiten. liveSolOut baut den Datensatz aus der Abgabe des
    abgebenden Geräts (sub wie die gemerkte letzte Abgabe; ohne Fotos, falls er sonst zu groß wäre); fb2 = Stand der finalen KI-Rückmeldung: "pending"
    (läuft noch), "done" (feedback2 liegt bei), "none" (abgewählt, nicht angeboten, gescheitert oder nicht abgewartet). */
@@ -3946,7 +3971,7 @@ function cleanAnswer(a, full, imageRe) {   // imageRe: Kennung eines Kartenbilde
   }
   return items.length ? { type: "map", map: "world", items } : { type: "text" };
 }
-const ANSWER_TYPE_LABEL = { text: "Textfeld", table: "Tabelle", map: "Weltkarten-Zuordnung", photo: "Foto", gap: "Lückentext" };
+const ANSWER_TYPE_LABEL = { text: "Textfeld", table: "Tabelle", map: "Weltkarten-Zuordnung", photo: "Foto oder Zeichnung", gap: "Lückentext" };
 // Antwortarten ohne KI (kein Auftrag an die KI, kein KI-Feedback, keine KI-Rückmeldung) – wie NO_AI_ANSWER_TYPES im Worker
 const NO_AI_KINDS = new Set(["map", "photo"]);
 // … und ohne Tippzeiten (der Lückentext: einzelne Wörter, die Einfügesperre gilt in seinen Feldern trotzdem); ohne Rechtschreibprüfung
@@ -4016,6 +4041,60 @@ function jpegInfo(u) {
 // PDF (/DCTDecode): nur Baseline, erweitert oder progressiv, Graustufen oder RGB/YCbCr, höchstens 4096 px je Seite
 const pdfPhotoOk = (x) => !!x && (x.sof === 0xC0 || x.sof === 0xC1 || x.sof === 0xC2) && (x.comps === 1 || x.comps === 3) && x.w <= 4096 && x.h <= 4096;
 /* PHOTO:END */
+/* DRAW:BEGIN – Zeichenfläche der Antwortart Foto (Wunsch der Lehrkraft vom 29.11.2026), reine Funktionen ohne Abhängigkeiten
+ * (test/unit/draw.test.mjs liest diesen Block). Bei einer Foto-Aufgabe nehmen die Schüler:innen ein Foto auf, wählen ein Bild aus (z. B.
+ * einen Screenshot einer Zeichnung aus einer anderen App) – oder zeichnen direkt auf einer weißen Fläche: mit dem Finger, einem Stift oder
+ * bei gedrückter linker Maustaste, in fünf Farben (Vorauswahl Schwarz), dünn oder dick, mit Radierer, „Rückgängig“ und „Alles löschen“.
+ * Abgegeben wird genau ein Bild: Die Zeichnung ist wie ein Foto ein JPEG (Block PHOTO: cleanPhoto, photoBudget) mit derselben Textform
+ * PHOTO_TEXT in denselben Feldern (photos[i] im Zwischenstand, answers[i].photo in der Abgabe, Wert a<i> der Live-Gruppenarbeit); dazu nur
+ * der Zustand der Zeichnung: drawings[i] im Zwischenstand ("open" = noch offen, "saved" = mit „Zeichnung speichern“ gegen versehentliches
+ * Ändern gesperrt; null = Foto oder nichts), d im Wert der Live-Gruppenarbeit und answers[i].drawn (true) in der Abgabe. Jeder Strich steht
+ * sofort im Zwischenstand – „Zeichnung speichern“ sperrt nur; abgegeben wird die Zeichnung so, wie sie ist (der Abgabe-Dialog nennt eine
+ * noch offene). Die einzelnen Striche kennt nur der Arbeitsspeicher: „Rückgängig“ gilt bis zum Neuladen, danach ist die Zeichnung ein
+ * Ausgangsbild, auf dem weitergezeichnet werden kann. */
+const DRAW_W = 1280, DRAW_H = 960;                 // Pixel der Fläche (4:3; = PHOTO_MAX_SIDE – das JPEG braucht nicht verkleinert zu werden)
+// Farben: [Wert, Name]; die erste ist vorausgewählt
+const DRAW_COLORS = [["#000000", "Schwarz"], ["#d32f2f", "Rot"], ["#2e7d32", "Grün"], ["#1565c0", "Blau"], ["#f9c80e", "Gelb"]];
+const DRAW_SIZES = { thin: 4, thick: 12 };          // Strichstärke in Pixeln der Fläche
+const DRAW_ERASER = { thin: 20, thick: 48 };        // Radierer (malt weiß)
+const DRAW_MAX_ACTIONS = 200;                       // so viele Schritte lassen sich zurücknehmen; ältere werden Teil des Ausgangsbildes
+const DRAW_MAX_POINTS = 5000;                       // Punkte je Strich (ein sehr langer Strich endet dort)
+// Zustand einer Zeichnung aus fremden oder gespeicherten Daten: "open" | "saved", sonst ""
+const cleanDrawState = (v) => (v === "open" || v === "saved" ? v : "");
+// drawings eines Zwischenstands (an answers ausgerichtet, n Aufgaben): ein Zustand nur, wo auch ein Bild steht (photos[i]) – sonst null
+function cleanDrawings(list, photos, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(Array.isArray(list) && Array.isArray(photos) && photos[i] && cleanDrawState(list[i]) ? list[i] : null);
+  return out;
+}
+// Zeiger → Punkt der Fläche (r = getBoundingClientRect der angezeigten Fläche), auf die Fläche begrenzt, eine Nachkommastelle
+function drawPoint(r, x, y) {
+  const w = r && r.width > 0 ? r.width : DRAW_W, hh = r && r.height > 0 ? r.height : DRAW_H, cl = (v, m) => Math.min(m, Math.max(0, v));
+  return [Math.round(cl(((x - ((r && r.left) || 0)) * DRAW_W) / w, DRAW_W) * 10) / 10, Math.round(cl(((y - ((r && r.top) || 0)) * DRAW_H) / hh, DRAW_H) * 10) / 10];
+}
+// Was zu sehen ist: Schritte sind Striche {c, w, pts} oder {clear: true} („Alles löschen“). → {base: Ausgangsbild noch sichtbar, list: Striche
+// nach dem letzten Löschen}
+function drawVisible(actions) {
+  const a = Array.isArray(actions) ? actions : [];
+  let k = a.length - 1;
+  while (k >= 0 && !(a[k] && a[k].clear)) k--;
+  return { base: k < 0, list: a.slice(k + 1).filter((x) => x && Array.isArray(x.pts) && x.pts.length) };
+}
+// Fläche leer (weiß): kein sichtbares Ausgangsbild und kein Strich – ein Strich nur mit dem Radierer zählt nicht
+function drawBlank(hasBase, actions) {
+  const v = drawVisible(actions);
+  return !(hasBase && v.base) && !v.list.some((x) => x.c !== "#ffffff");
+}
+const drawList = (a) => (a.length === 1 ? String(a[0]) : a.slice(0, -1).join(", ") + " und " + a[a.length - 1]);   // = listNums
+const DRAW_HINT = "Oder zeichne direkt auf der weißen Fläche – mit dem Finger, einem Stift oder bei gedrückter linker Maustaste. " +
+  "Ist deine Zeichnung fertig, klicke auf „Zeichnung speichern“: Dann lässt sie sich nicht mehr versehentlich ändern. Abgegeben wird genau ein Bild – ein Foto oder deine Zeichnung.";
+const DRAW_SAVED = "Zeichnung gespeichert – sie lässt sich jetzt nicht mehr versehentlich ändern. Mit „Zeichnung ändern“ kannst du weiterzeichnen.";
+const DRAW_REOPENED = "Du kannst weiterzeichnen. Ist deine Zeichnung fertig, klicke wieder auf „Zeichnung speichern“.";
+// Abgabe-Dialog: Zeichnungen, die noch nicht mit „Zeichnung speichern“ abgeschlossen sind (nums = Aufgabennummern) – sie zählen trotzdem
+const drawUnsavedLine = (nums) => (!nums.length ? "" : nums.length === 1
+  ? `Deine Zeichnung zu Aufgabe ${nums[0]} hast du noch nicht mit „Zeichnung speichern“ abgeschlossen – sie wird so abgegeben, wie sie jetzt ist.`
+  : `Deine Zeichnungen zu den Aufgaben ${drawList(nums)} hast du noch nicht mit „Zeichnung speichern“ abgeschlossen – sie werden so abgegeben, wie sie jetzt sind.`);
+/* DRAW:END */
 /* GAP:BEGIN – Antwortart Lückentext, reine Funktionen ohne Abhängigkeiten (test/unit/gap.test.mjs liest diesen Block)
  * Gespeichert (Server, Lehrkraft-Ansicht, Sicherung): {type:"gap", mode:"bank"|"free", parts:[Text vor, zwischen und nach den Lücken],
  * gaps:[{a: Lösung, alts: weitere richtige Wörter (nur "free")}], extra: Ablenker (nur "bank")}; Schüler:innen bekommen nur parts und –
@@ -4521,20 +4600,22 @@ const YT_PRIV_IHR = {
    die KI) und der Browser es neu kodiert (preparePhoto: ohne EXIF). */
 const photoShort = (g) => (g
   ? "Zu eurem Feibeitsblatt gehört eine Foto-Aufgabe: Euer Foto wird auf eurem Gerät verkleinert (ohne Angaben wie den Aufnahmeort), steht bis zur Abgabe in eurem Zwischenstand (auf diesem Gerät und – wenn ihr ihn online sichert – verschlüsselt auf dem Server) " +
-    "und geht nur verschlüsselt mit eurer Abgabe an eure Lehrkraft – nie an eine KI und nie an die Rechtschreibprüfung."
+    "und geht nur verschlüsselt mit eurer Abgabe an eure Lehrkraft – nie an eine KI und nie an die Rechtschreibprüfung. Für eine Zeichnung, die ihr direkt auf der weißen Fläche zeichnet, gilt dasselbe."
   : "Zu diesem Feibeitsblatt gehört eine Foto-Aufgabe: Dein Foto wird auf deinem Gerät verkleinert (ohne Angaben wie den Aufnahmeort), steht bis zur Abgabe in deinem Zwischenstand (auf diesem Gerät und – wenn du ihn online sicherst – verschlüsselt auf dem Server) " +
-    "und geht nur verschlüsselt mit deiner Abgabe an deine Lehrkraft – nie an eine KI und nie an die Rechtschreibprüfung.");
+    "und geht nur verschlüsselt mit deiner Abgabe an deine Lehrkraft – nie an eine KI und nie an die Rechtschreibprüfung. Für eine Zeichnung, die du direkt auf der weißen Fläche zeichnest, gilt dasselbe.");
 const PHOTO_PRIV_DU = {
   photoData: "Bei einer Foto-Aufgabe gehört das Foto, das du aufnimmst oder auswählst, zu deinen Antworten – fotografiere nur deine eigene Arbeit, möglichst ohne Personen. " +
     "Diese Seite verkleinert es in deinem Browser und entfernt dabei Zusatzangaben wie Aufnahmeort und Kamera. Bis zur Abgabe steht das Foto in deinem Zwischenstand auf diesem Gerät " +
     `(und in jeder Zwischenstand-PDF-Datei, die du sicherst – sicherst du ihn online, verschlüsselt auch auf dem Server); an deine Lehrkraft geht es nur verschlüsselt mit deiner Abgabe. An eine KI geht es nie – für das KI-Feedback und die finale ` +
-    `KI-Rückmeldung bekommt der Server statt des Fotos nur den Vermerk „${PHOTO_TEXT}“, und die Foto-Aufgabe selbst geht nicht an die KI.`,
+    `KI-Rückmeldung bekommt der Server statt des Fotos nur den Vermerk „${PHOTO_TEXT}“, und die Foto-Aufgabe selbst geht nicht an die KI. ` +
+    "Zeichnest du stattdessen direkt auf der weißen Fläche, gilt für deine Zeichnung dasselbe wie für ein Foto.",
 };
 const PHOTO_PRIV_IHR = {
   photoData: "Bei einer Foto-Aufgabe gehört das Foto, das ihr aufnehmt oder auswählt, zu euren Antworten – fotografiert nur eure eigene Arbeit, möglichst ohne Personen. " +
     "Diese Seite verkleinert es in eurem Browser und entfernt dabei Zusatzangaben wie Aufnahmeort und Kamera. Bis zur Abgabe steht das Foto in eurem Zwischenstand auf diesem Gerät " +
     `(und in jeder Zwischenstand-PDF-Datei, die ihr sichert – sichert ihr ihn online, verschlüsselt auch auf dem Server); an eure Lehrkraft geht es nur verschlüsselt mit eurer Abgabe. An eine KI geht es nie – für das KI-Feedback und die finale ` +
-    `KI-Rückmeldung bekommt der Server statt des Fotos nur den Vermerk „${PHOTO_TEXT}“, und die Foto-Aufgabe selbst geht nicht an die KI.`,
+    `KI-Rückmeldung bekommt der Server statt des Fotos nur den Vermerk „${PHOTO_TEXT}“, und die Foto-Aufgabe selbst geht nicht an die KI. ` +
+    "Zeichnet ihr stattdessen direkt auf der weißen Fläche, gilt für eure Zeichnung dasselbe wie für ein Foto.",
 };
 /* Live-Gruppenarbeit (Partner- und Gruppenarbeit an mehreren Geräten, Block LIVE): eigene Absätze bzw. Listenpunkte neben den übrigen –
    nie in deren Sätze gemischt, nie ein Wort zur Tippzeit-Messung (bei Gruppen wird nicht gemessen). Der gemeinsame Stand liegt laufend
@@ -5668,7 +5749,7 @@ async function openEditor(fromPerson) {
   $("ed-title").textContent = sh.title;
   $("sheet-title").textContent = sh.title;
   $("sheet-meta").textContent = `${sh.tasks.length} ${sh.tasks.length === 1 ? "Aufgabe" : "Aufgaben"}` + (esc ? ` · Finale des Escape-Rooms „${sh.escape.name}“` : "") +
-    " · Schreibe deine Antwort jeweils in das Feld unter der Aufgabe." + (sheetPhotoCount(sh) ? " Bei einer Foto-Aufgabe nimmst du ein Foto auf oder wählst ein Bild aus." : "") + (sheetHasGap(sh) ? " Beim Lückentext füllst du die Lücken direkt im Text." : "");
+    " · Schreibe deine Antwort jeweils in das Feld unter der Aufgabe." + (sheetPhotoCount(sh) ? " Bei einer Foto-Aufgabe nimmst du ein Foto auf, wählst ein Bild aus oder zeichnest direkt auf einer weißen Fläche." : "") + (sheetHasGap(sh) ? " Beim Lückentext füllst du die Lücken direkt im Text." : "");
   $("submit-esc").classList.add("hidden");
   const upd = $("esc-updated"); upd.textContent = ""; upd.classList.add("hidden");
   renderDraftCode();   // Zwischenstand-Code einer früheren Bearbeitung weg (der dieser Bearbeitung folgt unten)
@@ -5685,7 +5766,8 @@ async function openEditor(fromPerson) {
       // das Feld es – die Abgabe trägt dann kein Foto, bis es neu aufgenommen ist
       S.tas.forEach((t, i) => {
         if (t._kind !== "photo") return;
-        t.photo = Array.isArray(d.photos) ? cleanPhoto(d.photos[i]) : "";
+        const ph = Array.isArray(d.photos) ? cleanPhoto(d.photos[i]) : "";
+        t._setImage(ph, ph && Array.isArray(d.drawings) ? cleanDrawState(d.drawings[i]) : "");   // eine Zeichnung (Block DRAW) samt Zustand
         if (!t.photo && String(d.answers[i] || "") === PHOTO_TEXT) t._lost();
       });
       if (Array.isArray(d.first) && d.first.length === sh.tasks.length && Array.isArray(d.feedback) && d.feedback.length === sh.tasks.length) {
@@ -5898,22 +5980,198 @@ function photoWidget(i, budget) {
   const meta = h("p", { class: "photo-meta" }), none = h("p", { class: "photo-none", text: "Noch kein Foto." });
   const stat = h("p", { class: "status photo-stat", id: "ph-st-" + n, role: "status", "aria-live": "polite" });
   const pic = h("div", { class: "photo-pic" }, [view, meta]);
+  // Zeichenfläche (Block DRAW): statt eines Fotos direkt auf einer weißen Fläche zeichnen – mit dem Finger, einem Stift oder bei gedrückter
+  // linker Maustaste; die Fläche hat intern DRAW_W × DRAW_H Pixel und wird auf die Breite der Aufgabe skaliert
+  const cv = h("canvas", { class: "draw-canvas", id: "dc-" + n, width: String(DRAW_W), height: String(DRAW_H), role: "img", "aria-describedby": "dh-" + n });
+  const ctx = cv.getContext("2d");
+  const tool = (cls, text, label) => h("button", { type: "button", class: "btn ghost small draw-tool " + cls, text, "aria-label": `${label || text} – Zeichnung zu Aufgabe ${n}` });
+  const colorBtns = DRAW_COLORS.map(([hex, name]) => {
+    const b = h("button", { type: "button", class: "draw-color", style: "--dc:" + hex, title: name, "aria-label": `Farbe ${name} – Zeichnung zu Aufgabe ${n}` });
+    b._hex = hex; return b;
+  });
+  const thinBtn = tool("draw-thin", "Dünn", "Dünne Striche"), thickBtn = tool("draw-thick", "Dick", "Dicke Striche"), eraseBtn = tool("draw-erase", "Radierer");
+  const undoBtn = tool("draw-undo", "Rückgängig"), clearBtn = tool("draw-clear", "Alles löschen");
+  const saveBtn = h("button", { type: "button", class: "btn small draw-save" });
+  const dstat = h("p", { class: "status draw-stat", id: "ds-" + n, role: "status", "aria-live": "polite" });
+  const frame = h("div", { class: "draw-frame" }, [cv]);
+  const insteadBtn = h("button", { type: "button", class: "btn ghost small draw-instead", text: "Stattdessen zeichnen", "aria-label": `Stattdessen zeichnen – Aufgabe ${n}` });
+  const drawBox = h("div", { class: "draww" }, [
+    h("p", { class: "fhint draw-hint", id: "dh-" + n, text: DRAW_HINT }),
+    h("div", { class: "draw-bar", role: "group", "aria-label": `Zeichenwerkzeuge zu Aufgabe ${n}` }, [
+      h("span", { class: "draw-group" }, colorBtns), h("span", { class: "draw-group" }, [thinBtn, thickBtn, eraseBtn]), h("span", { class: "draw-group" }, [undoBtn, clearBtn])]),
+    frame, h("div", { class: "draw-actions" }, [saveBtn]), dstat]);
   const el = h("div", { class: "photow", id: "a-" + n, role: "group", "aria-labelledby": "l-" + n, "aria-describedby": `q-${n} ph-hint-${n}` }, [
-    pic, none, h("div", { class: "photow-bar" }, [camBtn, pickBtn, delBtn, camIn, pickIn]),
-    h("p", { class: "fhint photo-hint", id: "ph-hint-" + n, text: PHOTO_HINT }), stat]);
-  let photo = "", dims = null, ro = false, working = 0;
+    pic, none, h("div", { class: "photow-bar" }, [camBtn, pickBtn, delBtn, insteadBtn, camIn, pickIn]),
+    h("p", { class: "fhint photo-hint", id: "ph-hint-" + n, text: PHOTO_HINT }), stat, drawBox]);
+  // kind: "" (noch nichts) | "photo" (aufgenommen bzw. ausgewählt) | "draw" (gezeichnet); dstate: "open" | "saved" (gegen Ändern gesperrt)
+  let photo = "", dims = null, ro = false, working = 0, kind = "", dstate = "open";
+  // Werkzeug; Schritte (Striche {c, w, pts} bzw. {clear: true}) über dem Ausgangsbild base (eine geladene Zeichnung); cur = Strich in Arbeit
+  let color = DRAW_COLORS[0][0], size = "thin", eraser = false, actions = [], base = null, baseP = null, cur = null, penAt = -1e9;
+  let exportT = 0, exportRun = 0, exportP = null;
   const w = { el };
+  const blank = () => drawBlank(!!(base || baseP), actions);
+  const locked = () => kind === "draw" && dstate === "saved";
   const render = () => {
-    const has = !!photo;
-    pic.classList.toggle("hidden", !has); none.classList.toggle("hidden", has); delBtn.classList.toggle("hidden", !has);
+    const has = kind === "photo" && !!photo, lk = locked(), off = ro || lk, bl = blank();
+    pic.classList.toggle("hidden", !has); delBtn.classList.toggle("hidden", !has); insteadBtn.classList.toggle("hidden", !has);
+    none.classList.toggle("hidden", !!photo || kind === "draw");
     if (has) { if (img.getAttribute("src") !== photo) img.src = photo; } else img.removeAttribute("src");
     meta.textContent = has && dims ? (dims.w && dims.h ? `${dims.w} × ${dims.h} Pixel · ` : "") + photoKB(dims.bytes) : "";
     camBtn.textContent = has ? "Neues Foto aufnehmen" : "Foto aufnehmen";
     pickBtn.textContent = has ? "Anderes Bild auswählen" : "Bild auswählen";
     camBtn.setAttribute("aria-label", `${camBtn.textContent} – Aufgabe ${n}`); pickBtn.setAttribute("aria-label", `${pickBtn.textContent} – Aufgabe ${n}`);
-    for (const b of [camBtn, pickBtn, delBtn]) b.disabled = ro || working > 0;
+    for (const b of [camBtn, pickBtn, delBtn, insteadBtn]) b.disabled = ro || working > 0;
+    drawBox.classList.toggle("hidden", has);
+    colorBtns.forEach((b) => { b.setAttribute("aria-pressed", String(!eraser && b._hex === color)); b.disabled = off; });
+    thinBtn.setAttribute("aria-pressed", String(size === "thin")); thickBtn.setAttribute("aria-pressed", String(size === "thick"));
+    eraseBtn.setAttribute("aria-pressed", String(eraser));
+    for (const b of [thinBtn, thickBtn, eraseBtn]) b.disabled = off;
+    undoBtn.disabled = off || !actions.length; clearBtn.disabled = off || bl;
+    saveBtn.textContent = lk ? "Zeichnung ändern" : "Zeichnung speichern";
+    saveBtn.setAttribute("aria-label", `${saveBtn.textContent} – Aufgabe ${n}`);
+    saveBtn.disabled = ro || (!lk && bl);
+    frame.classList.toggle("locked", lk); frame.classList.toggle("off", ro && !lk); frame.classList.toggle("erasing", eraser && !off);
+    cv.setAttribute("aria-label", `Zeichenfläche zu Aufgabe ${n} – ` + (bl ? "noch leer" : lk ? "Zeichnung gespeichert" : "mit deiner Zeichnung"));
   };
-  const set = (v, d) => { photo = cleanPhoto(v); dims = photo ? d || photoInfo(photo) : null; render(); };
+  // Zeichnen: weißer Grund, das Ausgangsbild (solange kein „Alles löschen“ danach kam) und die Striche nach dem letzten Löschen
+  const stroke = (a) => {
+    const p = a.pts; if (!p.length) return;
+    ctx.save(); ctx.strokeStyle = ctx.fillStyle = a.c; ctx.lineWidth = a.w; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath();
+    if (p.length === 1) { ctx.arc(p[0][0], p[0][1], a.w / 2, 0, 2 * Math.PI); ctx.fill(); }
+    else { ctx.moveTo(p[0][0], p[0][1]); for (let k = 1; k < p.length; k++) ctx.lineTo(p[k][0], p[k][1]); ctx.stroke(); }
+    ctx.restore();
+  };
+  const paint = () => {
+    const v = drawVisible(actions);
+    ctx.save(); ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, DRAW_W, DRAW_H); ctx.restore();
+    if (v.base && base) { try { ctx.drawImage(base, 0, 0, DRAW_W, DRAW_H); } catch (e) { /* Bild nicht lesbar: weiß */ } }
+    for (const a of v.list) stroke(a);
+    if (cur) stroke(cur.a);
+  };
+  // nach jeder Änderung als JPEG wie ein Foto sichern (→ value, photo, Zwischenstand): kurz gewartet, in der Live-Gruppenarbeit länger
+  // (dort geht jedes Sichern an die Gruppe); run: nur das jüngste Ergebnis zählt
+  const exportNow = () => {
+    clearTimeout(exportT); exportT = 0;
+    if (!el.isConnected) return Promise.resolve(false);
+    const run = ++exportRun;
+    const p = (async () => {
+      if (baseP) await baseP;   // eine geladene Zeichnung erst fertig einlesen – sonst fehlte sie im Bild
+      if (run !== exportRun || !el.isConnected) return false;
+      if (blank()) { photo = ""; dims = null; kind = ""; dstate = "open"; render(); answerChanged(w); return true; }
+      try {
+        const r = await canvasJpeg(cv, budget);
+        if (run !== exportRun || !el.isConnected) return false;
+        photo = r.data; dims = r; kind = "draw"; render(); answerChanged(w);
+        return true;
+      } catch (e) {
+        if (run === exportRun && el.isConnected) setStatus(dstat, (e && e.message) || "Die Zeichnung ließ sich nicht sichern.", "bad");
+        return false;
+      }
+    })();
+    exportP = p;
+    p.finally(() => { if (exportP === p) exportP = null; });
+    return p;
+  };
+  const exportSoon = () => { clearTimeout(exportT); exportT = setTimeout(exportNow, S.live ? 1500 : 400); };
+  const changed = () => { if (dstat.classList.contains("bad")) setStatus(dstat, "", ""); render(); exportSoon(); };
+  // Striche per Pointer Events: Finger, Stift oder gedrückte linke Maustaste; ein zweiter Finger zeichnet nicht. Liegt beim Schreiben mit
+  // dem Stift die Hand auf (Berührung kurz vor, während oder kurz nach dem Stift), zählt sie nicht – ein so begonnener Strich wird verworfen
+  const PEN_MS = 2500;
+  const drop = () => { if (!cur) return; const id = cur.id; cur = null; try { cv.releasePointerCapture(id); } catch (x) { /* egal */ } paint(); };
+  cv.addEventListener("pointerdown", (e) => {
+    if (ro || kind === "photo" || locked()) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const now = Date.now();
+    if (e.pointerType === "pen") { penAt = now; if (cur && cur.type === "touch") drop(); }
+    else if (e.pointerType === "touch" && now - penAt < PEN_MS) return;
+    if (cur) return;
+    e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch (x) { /* egal */ }
+    const r = cv.getBoundingClientRect();
+    cur = { id: e.pointerId, type: e.pointerType, r, a: { c: eraser ? "#ffffff" : color, w: (eraser ? DRAW_ERASER : DRAW_SIZES)[size], pts: [drawPoint(r, e.clientX, e.clientY)] } };
+    stroke(cur.a);
+    if (S.live) liveDrawStart(i);   // Live-Gruppenarbeit: die Aufgabe belegen, solange gezeichnet wird
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "pen") penAt = Date.now();
+    if (!cur || e.pointerId !== cur.id) return;
+    e.preventDefault();
+    const evs = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
+    const p = cur.a.pts;
+    ctx.save(); ctx.strokeStyle = cur.a.c; ctx.lineWidth = cur.a.w; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (const ev of evs.length ? evs : [e]) {
+      if (p.length >= DRAW_MAX_POINTS) break;
+      const q = drawPoint(cur.r, ev.clientX, ev.clientY), last = p[p.length - 1];
+      if (Math.abs(q[0] - last[0]) + Math.abs(q[1] - last[1]) < 0.8) continue;
+      p.push(q);
+      ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+    }
+    ctx.restore();
+  });
+  const end = (e) => {
+    if (!cur || e.pointerId !== cur.id) return;
+    if (e.pointerType === "pen") penAt = Date.now();
+    if (ro || locked()) { drop(); return; }   // inzwischen gesperrt (z. B. mit einem zweiten Finger „Zeichnung speichern“ getippt)
+    actions.push(cur.a); cur = null;
+    if (actions.length > DRAW_MAX_ACTIONS) {   // sehr viele Schritte: die ältesten werden Teil des Ausgangsbildes (nicht mehr zurückzunehmen)
+      const keep = actions.slice(-Math.floor(DRAW_MAX_ACTIONS / 2)), b = document.createElement("canvas");
+      b.width = DRAW_W; b.height = DRAW_H;
+      actions = actions.slice(0, actions.length - keep.length); paint(); b.getContext("2d").drawImage(cv, 0, 0);
+      base = b; actions = keep; paint();
+    }
+    kind = "draw";
+    changed();
+  };
+  cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+  cv.addEventListener("contextmenu", (e) => e.preventDefault());   // langes Drücken: kein Menü über der Fläche
+  colorBtns.forEach((b) => b.addEventListener("click", () => { color = b._hex; eraser = false; render(); }));
+  thinBtn.addEventListener("click", () => { size = "thin"; render(); });
+  thickBtn.addEventListener("click", () => { size = "thick"; render(); });
+  eraseBtn.addEventListener("click", () => { eraser = !eraser; render(); });
+  undoBtn.addEventListener("click", () => {
+    if (!actions.length || ro || locked()) return;
+    actions.pop(); paint(); changed();
+    if (undoBtn.disabled) colorBtns[0].focus();   // nichts mehr zurückzunehmen: der Fokus bleibt in der Werkzeugleiste
+  });
+  clearBtn.addEventListener("click", async () => {
+    if (ro || locked() || blank()) return;
+    const ok = await askConfirm({ title: "Zeichnung löschen?", text: `Deine Zeichnung zu Aufgabe ${n} wird gelöscht. Mit „Rückgängig“ kannst du das danach noch zurücknehmen.`, ok: "Löschen", cancel: "Behalten", danger: true });
+    if (!ok || ro || locked() || !el.isConnected) return;
+    actions.push({ clear: true }); paint(); changed();
+    undoBtn.focus();
+  });
+  saveBtn.addEventListener("click", async () => {
+    if (ro) return;
+    if (locked()) {   // „Zeichnung ändern“: wieder zum Weiterzeichnen freigeben
+      dstate = "open"; render(); answerChanged(w); setStatus(dstat, DRAW_REOPENED, "");
+      return;
+    }
+    if (blank()) return;
+    busy(saveBtn, true, "Wird gespeichert …");
+    const ok = await exportNow();
+    busy(saveBtn, false);
+    if (!ok || ro || !el.isConnected || blank() || kind !== "draw") { render(); return; }
+    dstate = "saved"; render(); answerChanged(w); setStatus(dstat, DRAW_SAVED, "ok");
+    try { saveBtn.focus({ preventScroll: true }); } catch (e) { /* egal */ }
+  });
+  // Bild von außen (Zwischenstand, Live-Gruppenarbeit): d = Zustand einer Zeichnung ("open" | "saved") – dann wird sie zum Ausgangsbild
+  // der Fläche; sonst ist es ein Foto
+  const setImage = (v, d) => {
+    clearTimeout(exportT); exportT = 0; exportRun++; exportP = null; drop();
+    photo = cleanPhoto(v); actions = []; base = null; baseP = null;
+    if (photo && cleanDrawState(d)) {
+      kind = "draw"; dstate = d; dims = photoInfo(photo);
+      const im = new Image(), run = exportRun;
+      baseP = new Promise((res) => {
+        im.onload = () => { if (run === exportRun) { base = im; baseP = null; paint(); render(); } res(); };
+        im.onerror = () => { if (run === exportRun) { baseP = null; render(); } res(); };
+      });
+      im.src = photo;
+    } else { kind = photo ? "photo" : ""; dstate = "open"; dims = photo ? photoInfo(photo) : null; }
+    paint(); render();
+  };
+  const set = (v, info) => { setImage(v, null); if (photo && info) dims = info; render(); };
   async function take(f) {
     if (!f || ro || working) return;
     const run = ++take.run;
@@ -5921,8 +6179,14 @@ function photoWidget(i, budget) {
     try {
       const p = await preparePhoto(f, budget);
       if (run !== take.run || !el.isConnected) return;   // inzwischen entfernt bzw. abgegeben (Schreibbereich geleert)
+      if (kind === "draw" && !blank()) {   // eine Zeichnung ersetzt ein Bild nur nach Rückfrage
+        setStatus(stat, "", "");
+        const ok = await askConfirm({ title: "Zeichnung ersetzen?", text: `Deine Zeichnung zu Aufgabe ${n} wird durch das ausgewählte Bild ersetzt. Abgegeben wird nur ein Bild.`, ok: "Zeichnung ersetzen", cancel: "Zeichnung behalten", danger: true });
+        if (run !== take.run || !el.isConnected) return;
+        if (!ok || ro) { setStatus(stat, "Deine Zeichnung bleibt.", ""); return; }
+      }
       set(p.data, p);
-      setStatus(stat, "Foto übernommen.", "ok");
+      setStatus(stat, "Foto übernommen.", "ok"); setStatus(dstat, "", "");
       answerChanged(w);   // Zwischenstand speichern
     } catch (e) {
       if (run === take.run && el.isConnected) setStatus(stat, (e && e.message) || "Das Foto konnte nicht gelesen werden.", "bad");
@@ -5938,22 +6202,54 @@ function photoWidget(i, budget) {
   el.addEventListener("drop", (e) => { if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return; e.preventDefault(); take(e.dataTransfer.files[0]); });
   view.addEventListener("click", () => { if (photo) openLightbox(photo, `Dein Foto zu Aufgabe ${n}`, view); });
   delBtn.addEventListener("click", async () => {
-    if (!photo || ro || working) return;
+    if (kind !== "photo" || !photo || ro || working) return;
     const ok = await askConfirm({ title: "Foto entfernen?", text: `Dein Foto zu Aufgabe ${n} wird entfernt. Danach kannst du ein neues aufnehmen oder auswählen.`, ok: "Entfernen", cancel: "Behalten", danger: true });
-    if (!ok || ro || !el.isConnected) return;
+    if (!ok || ro || !el.isConnected || kind !== "photo") return;
     take.run++; set(""); setStatus(stat, "Foto entfernt.", "");
     answerChanged(w);
     camBtn.focus();
   });
+  insteadBtn.addEventListener("click", async () => {
+    if (kind !== "photo" || ro || working) return;
+    const ok = await askConfirm({ title: "Stattdessen zeichnen?", text: `Dein Foto zu Aufgabe ${n} wird entfernt; danach kannst du auf der weißen Fläche zeichnen. Abgegeben wird nur ein Bild.`, ok: "Foto entfernen und zeichnen", cancel: "Foto behalten", danger: true });
+    if (!ok || ro || !el.isConnected || kind !== "photo") return;
+    take.run++; set(""); setStatus(stat, "", "");
+    answerChanged(w);
+    colorBtns[0].focus();
+  });
   Object.defineProperties(w, {
-    value: { get: () => (photo ? PHOTO_TEXT : ""), set: (v) => { if (!v) set(""); } },   // die Textform allein bringt kein Foto zurück (photo)
-    photo: { get: () => photo, set: (v) => set(v, null) },
-    readOnly: { get: () => ro, set: (b) => { ro = !!b; render(); } }
+    value: { get: () => (photo ? PHOTO_TEXT : ""), set: (v) => { if (!v) set(""); } },   // die Textform allein bringt kein Bild zurück (photo)
+    photo: { get: () => photo, set: (v) => set(v) },   // ein Foto (eine Zeichnung samt Zustand: _setImage)
+    // Zustand der Zeichnung ("open" | "saved") – "" bei einem Foto oder ohne Bild
+    drawState: { get: () => (kind === "draw" && photo ? dstate : "") },
+    // gesperrt (KI-Anfrage, Abgabe, Live-Gruppenarbeit): ein Strich in Arbeit wird verworfen
+    readOnly: { get: () => ro, set: (b) => { ro = !!b; if (ro && cur) { drop(); if (S.live) liveDrawAbort(i); } render(); } }
   });
   w.focus = (o) => { try { camBtn.focus(o); } catch (e) { /* egal */ } };
-  w._lost = () => setStatus(stat, PHOTO_LOST, "bad");   // beim Wiederherstellen: Textform „[Foto]“, aber kein Foto im Zwischenstand
-  render();
+  w._lost = () => setStatus(stat, PHOTO_LOST, "bad");   // beim Wiederherstellen: Textform „[Foto]“, aber kein Bild im Zwischenstand
+  w._setImage = setImage;
+  w._busy = () => !!cur || exportT !== 0 || !!exportP;   // Live-Gruppenarbeit: nicht überschreiben, solange hier gezeichnet wird
+  w._flush = () => (exportT ? exportNow() : exportP || Promise.resolve(true));   // vor der Abgabe: der letzte Strich sicher im Bild
+  paint(); render();
   return w;
+}
+// Zeichnung → JPEG wie ein Foto (≤ budget Bytes): erst in voller Größe mit hoher Qualität, dann die Stufen des Fotos (PHOTO_STEPS)
+async function canvasJpeg(src, budget) {
+  for (const [side, q] of [[DRAW_W, 0.9], [DRAW_W, 0.8]].concat(PHOTO_STEPS)) {
+    const sc = Math.min(1, side / Math.max(DRAW_W, DRAW_H)), w = Math.max(1, Math.round(DRAW_W * sc)), hh = Math.max(1, Math.round(DRAW_H * sc));
+    let cv = src;
+    if (sc < 1) {
+      cv = document.createElement("canvas"); cv.width = w; cv.height = hh;
+      const c = cv.getContext("2d"); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high"; c.drawImage(src, 0, 0, w, hh);
+    }
+    const blob = await new Promise((res) => cv.toBlob(res, "image/jpeg", q));
+    if (cv !== src) cv.width = cv.height = 0;
+    if (blob && blob.type === "image/jpeg" && blob.size <= budget) {
+      const data = PHOTO_PREFIX + await blobToB64(blob);
+      if (cleanPhoto(data)) return { data, w, h: hh, bytes: blob.size };
+    }
+  }
+  throw new Error("Deine Zeichnung ist zu groß geworden – nimm die letzten Striche mit „Rückgängig“ zurück.");
 }
 /* ---------- Antwortart Lückentext (Block GAP): der Text mit Lücken im Fließtext.
  * Ohne Vorgaben: je Lücke ein einzeiliges Feld (Einfügesperre wie im Textfeld, wächst mit dem Wort; Enter springt zur nächsten Lücke).
@@ -6651,9 +6947,11 @@ function draftRecord() {
   try { typing = S.ttOptOut ? null : ttDraftOut(now.typing, S.first ? S.first.map((_, i) => (S.firstTyping && S.firstTyping[i]) || null) : null); } catch (e) { typing = null; }
   // Fotos (Antwortart Foto) an answers ausgerichtet (data:-URL | null) – nur, wenn es mindestens eines gibt
   const photos = S.tas.map((t) => (t && t._kind === "photo" && t.photo) || null);
+  // Zeichnungen (Block DRAW): Zustand je Aufgabe ("open" | "saved"; null = Foto bzw. nichts) – das Bild selbst steht in photos
+  const drawings = S.tas.map((t) => (t && t._kind === "photo" && t.drawState) || null);
   // KI-Feedback nur zu einzelnen Aufgaben (FBTASK): first/feedback tragen null für Aufgaben ohne Feedback, feedbackAts die Zeitpunkte je
   // Aufgabe; firstSentSig = welche Aufgaben der gesendete Erstversuch enthält
-  return { v: 1, t: Date.now(), answers: now.texts, ...(photos.some(Boolean) ? { photos } : {}), first: S.first, feedback: S.feedback, feedbackAt: S.feedbackAt,
+  return { v: 1, t: Date.now(), answers: now.texts, ...(photos.some(Boolean) ? { photos } : {}), ...(drawings.some(Boolean) ? { drawings } : {}), first: S.first, feedback: S.feedback, feedbackAt: S.feedbackAt,
     ...(S.feedbackAts ? { feedbackAts: S.feedbackAts } : {}),
     ...(S.feedback ? { feedbackAi: { aiGenerated: true, digitalSourceType: AI_SOURCE } } : {}),   // KI-Kennzeichnung (cleanDraft liest das Feld nicht)
     fbUnavailable: S.fbUnavailable || "", fbUnavailableDay: S.fbUnavailable ? S.fbUnavailableDay || "" : "", fbFails: S.fbFails || 0, fbPending: !!S.fbPending, attempt: S.attempt, firstSent: S.firstSent,
@@ -6676,7 +6974,7 @@ function saveDraft() {
   if (!ok && d.typing) { const lean = Object.assign({}, d); delete lean.typing; stored = JSON.stringify(lean); ok = store.set(S.draftKey, stored); }
   // … und notfalls ohne die Fotos (je bis zu ~270 000 Zeichen): die Texte bleiben auf dem Gerät, die Fotos nur im Arbeitsspeicher (heldDrafts,
   // „Weiterschreiben“ ohne Neuladen) und in einer Zwischenstand-PDF-Datei; nach dem Neuladen meldet das Foto-Feld, dass es fehlt (PHOTO_LOST)
-  if (!ok && d.photos) { const lean = Object.assign({}, d); delete lean.typing; delete lean.photos; stored = JSON.stringify(lean); ok = noPhotos = store.set(S.draftKey, stored); }
+  if (!ok && d.photos) { const lean = Object.assign({}, d); delete lean.typing; delete lean.photos; delete lean.drawings; stored = JSON.stringify(lean); ok = noPhotos = store.set(S.draftKey, stored); }
   if (ok) S.ttLastRaw = stored;   // so steht er jetzt im Speicher (ttFollowStored: das ist kein Widerspruch eines anderen Tabs)
   if (ok && !noPhotos) heldDrafts.delete(S.draftKey); else heldDrafts.set(S.draftKey, rec);   // nicht (ganz) gespeichert: für „Weiterschreiben“ im Arbeitsspeicher (mit TT_KEEP_IN_DRAFT samt Tippzeiten)
   setSaveState(noPhotos ? SAVE_NO_PHOTOS : ok ? "Zwischenstand auf diesem Gerät gespeichert" : SAVE_FAILED, !ok || noPhotos);
@@ -6802,7 +7100,7 @@ function makeDraftPdf(d, withAi = true, escName = "", perTask = false, online = 
   const fbState = Array.isArray(d.feedback) ? fbtGot(d.feedback) + (d.fbPending && fbtPartial(d.feedback) ? ", eine weitere Anfrage beim Sichern noch nicht beantwortet" : "")   // teilweise: „zu den Aufgaben 1 und 3 erhalten“
     : d.fbPending ? "angefordert, beim Sichern noch nicht erhalten"   // beim Öffnen dieser Datei zählt das als Fehlversuch
     : d.fbUnavailable || d.fbFails > 0 ? `bisher nicht geklappt (${d.fbUnavailable || FB_NOT_DONE})` : "nicht angefordert";
-  row("Stand:", `${done} von ${answers.length} ${answers.length === 1 ? "Aufgabe" : "Aufgaben"} ${nPhotos ? `bearbeitet (${nPhotos} mit Foto)` : "mit Text"}` + (withAi ? " · KI-Feedback " + fbState : ""));
+  row("Stand:", `${done} von ${answers.length} ${answers.length === 1 ? "Aufgabe" : "Aufgaben"} ${nPhotos ? `bearbeitet (${nPhotos} mit Foto oder Zeichnung)` : "mit Text"}` + (withAi ? " · KI-Feedback " + fbState : ""));
   y += 14;
   // Orangener Hinweiskasten: erst die Zeilen setzen, dann Höhe, Rahmen und Text
   const pad = 16, bsz = 11.5, lh = 16, url = PUBLIC_URL, items = [];
@@ -7159,6 +7457,7 @@ function cleanDraft(o) {
   const answers = o.answers.map((a) => String(a == null ? "" : a).slice(0, MAX_ANSWER));
   // Fotos (Antwortart Foto): nur geprüfte JPEG-data:-URLs an answers ausgerichtet; ob die Aufgabe eine Foto-Aufgabe ist, klärt openEditor
   const photos = Array.isArray(o.photos) && o.photos.length === answers.length ? o.photos.map((x) => cleanPhoto(x) || null) : null;
+  const drawings = photos ? cleanDrawings(o.drawings, photos, answers.length) : null;   // Zeichnungen: Zustand nur, wo ein Bild steht
   // je Aufgabe erste Fassung und Feedback – oder beide null (KI-Feedback nur zu einzelnen Aufgaben; ältere Dateien haben überall beide)
   const { first, feedback } = fbtPairs(o.first, o.feedback, answers.length, normFb, MAX_ANSWER);
   const fl = ttDraftFlags(o);
@@ -7166,7 +7465,7 @@ function cleanDraft(o) {
   return {
     v: 1, code, sheetTitle: String(o.sheetTitle || "").slice(0, 200), t: Number.isFinite(o.t) ? o.t : 0,
     saveCode: dc.code, savedOnlineAt: dc.at, savedOnlineUntil: dc.until,
-    person, answers, photos: photos && photos.some(Boolean) ? photos : null, first, feedback, feedbackAt: feedback && typeof o.feedbackAt === "string" ? o.feedbackAt.slice(0, 40) : null,
+    person, answers, photos: photos && photos.some(Boolean) ? photos : null, drawings: drawings && drawings.some(Boolean) ? drawings : null, first, feedback, feedbackAt: feedback && typeof o.feedbackAt === "string" ? o.feedbackAt.slice(0, 40) : null,
     feedbackAts: fbtAts(o.feedbackAts, feedback),
     fbUnavailable: typeof o.fbUnavailable === "string" ? o.fbUnavailable.slice(0, 200) : "",
     fbUnavailableDay: typeof o.fbUnavailableDay === "string" && DAY_RE.test(o.fbUnavailableDay) ? o.fbUnavailableDay : "",
@@ -8874,9 +9173,16 @@ function noAiState(wasBusy) {
 const emptyNums = (answers) => { const out = []; answers.forEach((a, i) => { if (!String(a || "").trim()) out.push(i + 1); }); return out; };
 // na: Einstufung ohne KI-Feedback zum Zeitpunkt des Dialogs (noAiState); offer: finale KI-Rückmeldung anbieten (fb2Offer) – submitAll
 // hält sich danach an das, was hier steht. Mit offer steht unter dem Text das vorausgewählte Kästchen FB2_CHECK_LABEL.
+// Zeichnungen (Block DRAW) werden kurz nach jedem Strich als Bild gesichert: vor der Abgabe auf das letzte Sichern warten
+async function flushDrawings() {
+  try { await Promise.all((S.tas || []).map((t) => (t && typeof t._flush === "function" ? t._flush() : null))); } catch (e) { /* egal: dann gilt das zuletzt gesicherte Bild */ }
+}
 function submitDialog(withFb, finals, na, offer) {
   const empty = emptyNums(finals);   // ganz leere Blätter lässt submitAll gar nicht erst abgeben
-  const emptyLine = empty.length ? `Achtung: ${empty.length === 1 ? "Aufgabe " + empty[0] + " ist" : "Die Aufgaben " + listNums(empty) + " sind"} noch leer.\n` : "";
+  // Zeichnungen (Block DRAW), die noch nicht mit „Zeichnung speichern“ abgeschlossen sind: Sie zählen trotzdem – der Dialog sagt es
+  const drawOpen = (S.tas || []).map((t, i) => (t && t.drawState === "open" ? i + 1 : 0)).filter(Boolean);
+  const emptyLine = (empty.length ? `Achtung: ${empty.length === 1 ? "Aufgabe " + empty[0] + " ist" : "Die Aufgaben " + listNums(empty) + " sind"} noch leer.\n` : "") +
+    (drawOpen.length ? drawUnsavedLine(drawOpen) + "\n" : "");
   const lock = "Nach der Abgabe kannst du deine Antworten nicht mehr ändern.";
   const check = offer ? { check: { label: FB2_CHECK_LABEL, checked: true } } : {};
   if (withFb) {
@@ -8910,6 +9216,8 @@ async function submitAll() {
   const st = $("submit-status"), btn = $("submit-btn");
   if (btn.disabled) return;
   setStatus(st, "", "");
+  await flushDrawings();   // Zeichnungen: der letzte Strich gehört schon ins Bild
+  if (S.submitted || !S.tas.length) return;
   let finals = S.tas.map((t) => t.value);
   if (emptyNums(finals).length === finals.length) { setStatus(st, "Bitte beantworte zuerst die Aufgaben – alle Felder sind noch leer.", "bad"); return; }
   // Live-Gruppenarbeit: nur verbunden, und immer zuerst „Erst die Gruppe fragen“ – abgeben kann die Gruppe nur einmal
@@ -8968,8 +9276,9 @@ async function submitAll() {
       person: personOut(S.person),
       // Antwortart Foto: final = PHOTO_TEXT, dazu photo = das Foto (JPEG als data:-URL) – nur in der Abgabe, nie im Erstversuch.
       // Aufgaben ohne eigenes KI-Feedback (nur zu einzelnen Aufgaben angefordert): erste Fassung = abgegebene, feedback[i] null
+      // Zeichnung (Block DRAW): photo wie ein Foto, dazu drawn = true
       answers: now.texts.map((fin, i) => Object.assign({ first: withFb && S.first[i] != null ? S.first[i] : fin, final: fin },
-        S.tas[i] && S.tas[i]._kind === "photo" && S.tas[i].photo ? { photo: S.tas[i].photo } : null)),
+        S.tas[i] && S.tas[i]._kind === "photo" && S.tas[i].photo ? Object.assign({ photo: S.tas[i].photo }, S.tas[i].drawState ? { drawn: true } : null) : null)),
       feedback: withFb ? S.feedback.map(fbOut) : null,
       feedbackAt: withFb ? S.feedbackAt : null, submittedAt: new Date().toISOString()
     };
@@ -9178,7 +9487,7 @@ const DONE_GROUP_TEXT = "Schicke die Lösungen nach dem Herunterladen auch an di
 const RESUME_BTN = "Weiterschreiben", RESUME_DEL = "Nein, Zwischenstand von diesem Gerät löschen";
 const ED_CANCEL_BTN = "Abbrechen und Zwischenstand von diesem Gerät löschen";
 const liveDeps = () => ({ cleanGroup, cleanPhoto, normFb, max: MAX_ANSWER });
-const LIVE_EMPTY = { t: "", p: "" };
+const LIVE_EMPTY = { t: "", p: "", d: "" };
 function liveNew(code, word, num, keys) {
   return { code, word, num, room: keys.room, key: keys.key, ws: null, open: false, auto: false, closed: false, gen: 0, you: "", own: new Set(), n: 0,
     meta: null, tasks: 0, sub: null, sol: null, val: {}, ver: {}, pv: {}, fb: [], fsSig: null, locks: {}, claims: {}, subClaim: null,
@@ -9513,13 +9822,15 @@ async function liveOnDeny(L, m) {
 
 /* ---------- Felder: Stand des Raums anzeigen, eigene Eingaben senden ---------- */
 // was gerade im Feld steht: {t, p}
-function liveLocal(i) { const t = S.tas[i]; return t ? { t: t.value, p: t._kind === "photo" ? t.photo || "" : "" } : LIVE_EMPTY; }
+function liveLocal(i) { const t = S.tas[i], ph = !!t && t._kind === "photo"; return t ? { t: t.value, p: ph ? t.photo || "" : "", d: ph ? t.drawState || "" : "" } : LIVE_EMPTY; }
 const liveMineBusy = (L, i) => { const m = L.mine[i]; return !!m && (m.dirty || m.sent != null); };
 // Wert in das Feld der Aufgabe schreiben – ohne Fokus, ohne Scrollen, ohne erneutes Senden
 function liveApply(i, v) {
   const t = S.tas[i]; if (!t) return;
   const text = String(v.t || "");
-  if (t._kind === "photo") { if ((t.photo || "") !== (v.p || "")) t.photo = v.p || ""; }
+  if (t._kind === "photo") {   // Foto bzw. Zeichnung samt Zustand – nie mitten in einen Strich, den dieses Gerät gerade zeichnet
+    if (!t._busy() && ((t.photo || "") !== (v.p || "") || (t.drawState || "") !== (v.d || ""))) t._setImage(v.p || "", v.d || "");
+  }
   else if (t._kind === "table") { if (t.value !== text) t._apply(text); }
   else if (t._kind === "map") { if (t.value !== text) t.value = text; }
   else if (t._kind === "gap") { if (t.value !== text) t._apply(text); }
@@ -9633,7 +9944,7 @@ function liveSave(i, release) {
   clearTimeout(m.setT); clearTimeout(m.maxT); clearTimeout(m.pvT); m.setT = m.maxT = m.pvT = 0;
   const v = liveLocal(i);
   m.dirty = false; m.sent = liveSig(v); m.sentV = v; m.pvAt = now; L.times.push(now);
-  liveSendVal(L, { t: "set", k: "a" + i, base: m.base }, v.p ? { t: v.t, p: v.p } : { t: v.t }).then((ok) => {
+  liveSendVal(L, { t: "set", k: "a" + i, base: m.base }, v.p ? Object.assign({ t: v.t, p: v.p }, v.d ? { d: v.d } : null) : { t: v.t }).then((ok) => {
     if (ok || L.mine[i] !== m || m.sent == null) return;
     clearTimeout(m.ackT); m.ackT = 0; m.sent = null; m.dirty = true;   // nicht gesendet: bleibt offen (nach dem Verbinden erneut)
   });
@@ -9647,8 +9958,28 @@ function liveRelease(i) { const L = S.live, m = L && L.mine[i]; if (m) liveSave(
 function liveUnlock(i) {
   const L = S.live, m = L && L.mine[i]; if (!m) return;
   liveMineStop(m); delete L.mine[i];
+  if (L.drawAt) delete L.drawAt[i];
   liveSend(L, { t: "unlock", k: "a" + i });
   liveSaveState();
+}
+// Zeichnen in einer Foto-Aufgabe (Block DRAW): beim ersten Strich die Aufgabe belegen (lock) – gespeichert wird die Zeichnung nach jedem
+// Strich wie ein Foto (liveInput ohne typed: set, danach frei). Solange ein Speichern dieser Aufgabe offen ist, gibt es sie nicht frei.
+function liveDrawStart(i) {
+  const L = S.live; if (!L || !L.editor || S.submitted || !L.open) return;
+  const m = L.mine[i], now = Date.now(), at = L.drawAt || (L.drawAt = {});
+  if (m) { m.rel = false; clearTimeout(m.unT); m.unT = 0; return; }
+  if (at[i] && now - at[i] < LIVE_LOCK_MS / 2) return;   // gerade erst belegt (der Raum hält die Sperre LIVE_LOCK_MS)
+  at[i] = now;
+  liveSend(L, { t: "lock", k: "a" + i });
+}
+// ein Strich wurde verworfen (die Aufgabe ist gesperrt): ohne offenes Speichern die Belegung zurückgeben und den Stand des Raums zeigen
+function liveDrawAbort(i) {
+  const L = S.live; if (!L || !L.editor) return;
+  if (L.drawAt) delete L.drawAt[i];
+  const m = L.mine[i];
+  if (!m) { if (L.open) liveSend(L, { t: "unlock", k: "a" + i }); liveShow(i); }
+  else if (!m.dirty && m.sent == null) { liveUnlock(i); liveShow(i); }
+  else m.rel = true;   // das offene Speichern gibt die Aufgabe danach frei
 }
 // Eigene offene Eingaben dieser Aufgaben speichern und die Bestätigung abwarten → true, wenn danach nichts mehr offen ist
 async function liveFlush(L, idxs, ms) {
@@ -9982,7 +10313,7 @@ async function liveOpenEditor() {
   $("ed-title").textContent = sh.title;
   $("sheet-title").textContent = sh.title;
   $("sheet-meta").textContent = `${sh.tasks.length} ${sh.tasks.length === 1 ? "Aufgabe" : "Aufgaben"} · Schreibe deine Antwort jeweils in das Feld unter der Aufgabe.` +
-    (sheetPhotoCount(sh) ? " Bei einer Foto-Aufgabe nimmst du ein Foto auf oder wählst ein Bild aus." : "") + (sheetHasGap(sh) ? " Beim Lückentext füllst du die Lücken direkt im Text." : "");
+    (sheetPhotoCount(sh) ? " Bei einer Foto-Aufgabe nimmst du ein Foto auf, wählst ein Bild aus oder zeichnest direkt auf einer weißen Fläche." : "") + (sheetHasGap(sh) ? " Beim Lückentext füllst du die Lücken direkt im Text." : "");
   $("submit-esc").classList.add("hidden");
   const upd = $("esc-updated"); upd.textContent = ""; upd.classList.add("hidden");
   renderDraftCode();
@@ -10111,14 +10442,15 @@ function teacherImgs(code, metas, n) {
   }));
 }
 /* Antwortart in der Lehrkraft-Ansicht: Tabelle mit Spalten, Weltkarte mit allen Karten und ihren richtigen Ländern, Foto */
-const PHOTO_SPEC_TEXT = "Die Schüler:innen nehmen ein Foto auf oder wählen ein Bild aus (z. B. ihr Plakat). Es wird auf ihrem Gerät verkleinert und geht nur verschlüsselt mit der Abgabe an Sie – nie an die KI; deshalb gibt es zu dieser Aufgabe weder einen Auftrag an die KI noch KI-Feedback.";
+const PHOTO_SPEC_TEXT = "Die Schüler:innen nehmen ein Foto auf, wählen ein Bild aus (z. B. ihr Plakat oder einen Screenshot) oder zeichnen direkt auf einer weißen Fläche (z. B. ein Schaubild). " +
+  "Das Bild wird auf ihrem Gerät verkleinert und geht nur verschlüsselt mit der Abgabe an Sie – nie an die KI; deshalb gibt es zu dieser Aufgabe weder einen Auftrag an die KI noch KI-Feedback.";
 function answerSpecDom(code, spec, cards) {
   if (spec.type === "table") return h("div", { class: "ansinfo" }, [h("span", { class: "task-label", text: "Antwortart: Tabelle" }),
     h("p", { text: `Spalten: ${spec.columns.join(" · ")} – ${spec.rows} ${spec.rows === 1 ? "Zeile" : "Zeilen"} vorgegeben` + (spec.cells ? " – mit Vorgaben (grau und kursiv, für die Schüler:innen gesperrt):" : "") }),
     spec.cells ? h("div", { class: "tablew-scroll" }, [h("table", { class: "anstable ro ansinfo-pre" }, [
       h("thead", null, [h("tr", null, spec.columns.map((c) => h("th", { scope: "col", text: c })))]),
       h("tbody", null, Array.from({ length: spec.rows }, (_, r) => h("tr", null, spec.columns.map((_, k) => (preLocked(spec.cells, r, k) ? h("td", { class: "tpre", text: spec.cells[r][k] }) : h("td"))))))])]) : null]);
-  if (spec.type === "photo") return h("div", { class: "ansinfo" }, [h("span", { class: "task-label", text: "Antwortart: Foto" }), h("p", { text: PHOTO_SPEC_TEXT })]);
+  if (spec.type === "photo") return h("div", { class: "ansinfo" }, [h("span", { class: "task-label", text: "Antwortart: Foto oder Zeichnung" }), h("p", { text: PHOTO_SPEC_TEXT })]);
   if (spec.type === "gap") return gapSpecDom(spec);
   if (spec.type !== "map") return null;
   const known = new Set((cards || []).map((m) => m.id));
@@ -10433,7 +10765,7 @@ async function loadSubs() {
             : { vorname: cut(p.person.vorname, 20), nachname: cut(p.person.nachname, 20), geburtsdatum: cut(p.person.geburtsdatum, 10), klasse: cut(p.person.klasse, 20) };
           // Antwortart Foto: photo nur als geprüftes JPEG (data:-URL, höchstens PHOTO_DATA_MAX Zeichen) – sonst entfällt es
           p.answers = p.answers.slice(0, 30).map((a) => Object.assign({ first: cut(a && a.first, MAX_ANSWER + 100), final: cut(a && a.final, MAX_ANSWER + 100) },
-            a && cleanPhoto(a.photo) ? { photo: a.photo } : null));
+            a && cleanPhoto(a.photo) ? Object.assign({ photo: a.photo }, a.drawn === true ? { drawn: true } : null) : null));   // drawn: gezeichnet (Block DRAW)
           // Tippzeiten: nur geprüfte Base64-Form (dekodiert wird erst beim Aufklappen); ein Fehler kostet nur die Messung, nie den Eintrag
           try { p.typing = ttCleanPayload(p.typing, p.answers); } catch (e) { p.typing = null; }
           // je Aufgabe normalisiert oder null (KI-Feedback nur zu einzelnen Aufgaben); ganz ohne Rückmeldung null; Zeitpunkte je Aufgabe gekappt
@@ -10626,16 +10958,17 @@ function teacherSolutionsName(s) {
 }
 /* Antwortart Foto in den Details: Vorschau (Klick vergrößert), Größe und „Foto herunterladen“ – Datei „Feibeitsblatt-Foto-K7Q-M4X-8b-MaxMu-
    Aufgabe-2.jpg“ (wie teacherSolutionsName: Klasse und Kürzel, nie der Geburtstag). photo ist in loadSubs geprüft (cleanPhoto); nur DOM-APIs. */
-function teacherPhotoName(s, n) {
-  return teacherSolutionsName(s).replace(/^Feibeitsblatt-Loesungen-/, "Feibeitsblatt-Foto-").replace(/-\d{4}-\d{2}-\d{2}\.pdf$/, `-Aufgabe-${n}.jpg`);
+function teacherPhotoName(s, n, drawn) {
+  return teacherSolutionsName(s).replace(/^Feibeitsblatt-Loesungen-/, drawn ? "Feibeitsblatt-Zeichnung-" : "Feibeitsblatt-Foto-").replace(/-\d{4}-\d{2}-\d{2}\.pdf$/, `-Aufgabe-${n}.jpg`);
 }
-function photoDetailDom(s, photo, n) {
-  const inf = photoInfo(photo);
+// drawn: die Schüler:in hat das Bild auf der Zeichenfläche gezeichnet (Block DRAW) – dann heißt es überall „Zeichnung“
+function photoDetailDom(s, photo, n, drawn) {
+  const inf = photoInfo(photo), what = drawn ? "Zeichnung" : "Foto";
   const img = h("img", { class: "dphoto-img", alt: "", src: photo, width: inf.w || null, height: inf.h || null, decoding: "async" });
-  const view = h("button", { type: "button", class: "photo-view dphoto-view", "aria-label": `Foto zu Aufgabe ${n} – vergrößern` }, [img]);
-  view.addEventListener("click", () => openLightbox(photo, `Foto zu Aufgabe ${n}`, view));
-  const dl = h("button", { type: "button", class: "btn ghost small dphoto-dl", text: "Foto herunterladen", "aria-label": `Foto zu Aufgabe ${n} herunterladen` });
-  dl.addEventListener("click", () => { const b = dataUrlToBlob(photo); if (b) downloadBlob(b, teacherPhotoName(s, n)); });
+  const view = h("button", { type: "button", class: "photo-view dphoto-view", "aria-label": `${what} zu Aufgabe ${n} – vergrößern` }, [img]);
+  view.addEventListener("click", () => openLightbox(photo, `${what} zu Aufgabe ${n}`, view));
+  const dl = h("button", { type: "button", class: "btn ghost small dphoto-dl", text: what + " herunterladen", "aria-label": `${what} zu Aufgabe ${n} herunterladen` });
+  dl.addEventListener("click", () => { const b = dataUrlToBlob(photo); if (b) downloadBlob(b, teacherPhotoName(s, n, drawn)); });
   return h("div", { class: "dphoto" }, [view, h("p", { class: "photo-meta", text: (inf.w && inf.h ? `${inf.w} × ${inf.h} Pixel · ` : "") + photoKB(inf.bytes) }), dl]);
 }
 // older: ein in der Liste ausgeblendeter älterer Erstversuch derselben Person (in den Details ihrer Abgabe, ohne eigenen Löschknopf)
@@ -10705,11 +11038,11 @@ function buildDetail(s, older) {
       f2.covered.length ? h("p", { class: "fb-ok", text: "Gelingt schon:" }) : null, f2.covered.length ? h("ul", { class: "fb-ok" }, f2.covered.map((x) => h("li", { text: x }))) : null,
       f2.missing.length ? h("p", { class: "fb-miss", text: fb2.final ? "Hat gefehlt:" : "Tipps zum Weiterlernen:" }) : null, f2.missing.length ? h("ul", { class: "fb-miss" }, f2.missing.map((x) => h("li", { text: x }))) : null]), "feedback-final", true) : null;
     // Antwortart Foto: eine Spalte mit dem abgegebenen Foto (ein Erstversuch trägt keines; eine ältere Seite zeigte ein Textfeld – dann der Text)
-    const isPhoto = spec.type === "photo", LP = "Abgegebenes Foto";
+    const isPhoto = spec.type === "photo", LP = a && a.photo && a.drawn ? "Abgegebene Zeichnung" : "Abgegebenes Foto";   // Zeichnung: Block DRAW
     const photoCell = () => {
       const td = h("td", { "data-label": LP, class: "dphoto-cell" });
       if (isFirst) td.appendChild(h("span", { class: "empty", text: "(ein Foto kommt erst mit der Abgabe)" }));
-      else if (a.photo) td.appendChild(photoDetailDom(s, a.photo, i + 1));
+      else if (a.photo) td.appendChild(photoDetailDom(s, a.photo, i + 1, !!a.drawn));
       else td.appendChild(fin.trim() && fin !== PHOTO_TEXT ? document.createTextNode(fin) : h("span", { class: "empty", text: "(kein Foto)" }));
       return td;
     };
@@ -11079,7 +11412,7 @@ async function makeSheetPdf(rec, blobs, shows) {
     const an = t.answer;   // Antwortart: Tabelle mit Spalten, Weltkarte mit allen Karten und ihren richtigen Ländern, Foto
     if (an && an.type === "photo") {
       gap(8);
-      para("Antwortart: Foto – die Schüler:innen nehmen ein Foto auf oder wählen ein Bild aus (kein Auftrag an die KI)", 10.5, true, { color: "0.35 0.35 0.35" });
+      para("Antwortart: Foto oder Zeichnung – die Schüler:innen nehmen ein Foto auf, wählen ein Bild aus oder zeichnen auf einer weißen Fläche (kein Auftrag an die KI)", 10.5, true, { color: "0.35 0.35 0.35" });
     } else if (an && an.type === "gap") {
       gap(8);
       para(`Antwortart: Lückentext ${GAP_MODE_TEXT[an.mode]} – Lösungen in eckigen Klammern, weitere richtige Wörter durch „|“ getrennt:`, 10.5, true, { color: "0.35 0.35 0.35" });
@@ -12422,7 +12755,7 @@ function answerEditor(tr, init) {
     rows: init && Number.isInteger(init.rows) ? init.rows : 3, cells: ((init && init.cells) || []).map((r) => (Array.isArray(r) ? r.map(String) : [])), items: ((init && init.items) || []).slice(0, ANS_LIMITS.items).map((it) => ({ label: it.label || "", hint: it.hint || "", img: it.img || null, countries: (it.countries || []).slice() })) };
   const dirty = () => { T.builderDirty = true; };
   const sel = h("select", { class: "bans-type" }, [h("option", { value: "text", text: "Textfeld (Vorgabe)" }), h("option", { value: "table", text: "Tabelle" }), h("option", { value: "map", text: "Weltkarten-Zuordnung" }),
-    h("option", { value: "photo", text: "Foto" }), h("option", { value: "gap", text: "Lückentext" })]);
+    h("option", { value: "photo", text: "Foto oder Zeichnung" }), h("option", { value: "gap", text: "Lückentext" })]);
   sel.value = a.type;
   const lbl = h("label", { class: "anslbl" });
   // Tabelle
@@ -12439,9 +12772,10 @@ function answerEditor(tr, init) {
   const map = h("div", { class: "bans-map" }, [
     h("p", { class: "fhint", text: `Jede Karte bekommt eine Bezeichnung, auf Wunsch einen Hinweis und ein Bild, dazu ein oder mehrere richtige Länder (eines genügt). Höchstens ${ANS_LIMITS.items} Karten mit je ${ANS_LIMITS.countries} Ländern. Die Seite zeigt den Schüler:innen die Länder nicht (wer sich technisch auskennt, kann sie aber herausfinden) – nur, ob ihre Zuordnung stimmt. Diese Aufgabe geht nicht an die KI und braucht deshalb keinen Auftrag an die KI.` }),
     list, h("div", { class: "bimg-row" }, [addItem, stat])]);
-  // Foto: keine weiteren Angaben – was fotografiert werden soll, steht in der Aufgabenstellung
-  const photo = h("div", { class: "bans-photo" }, [h("p", { class: "fhint", text: `Die Schüler:innen nehmen ein Foto auf (auf Handy und Tablet direkt mit der Kamera) oder wählen ein Bild aus – z. B. ihr Plakat. Schreiben Sie in die Aufgabenstellung, was auf dem Foto zu sehen sein soll. ` +
-    `Der Browser verkleinert das Foto (längste Seite ${PHOTO_MAX_SIDE} Pixel, höchstens ${Math.round(PHOTO_MAX_BYTES / 1024)} KB) und gibt es nur verschlüsselt mit der Abgabe an Sie; Sie sehen es in der Übersicht und in der Lösungs-PDF. ` +
+  // Foto oder Zeichnung: keine weiteren Angaben – was zu sehen sein soll, steht in der Aufgabenstellung
+  const photo = h("div", { class: "bans-photo" }, [h("p", { class: "fhint", text: `Die Schüler:innen nehmen ein Foto auf (auf Handy und Tablet direkt mit der Kamera) oder wählen ein Bild aus – z. B. ihr Plakat oder einen Screenshot. ` +
+    `Sie können auch direkt im Feibeitsblatt auf einer weißen Fläche zeichnen (Finger, Stift oder Maus; fünf Farben, Radierer) – z. B. ein Schaubild. Abgegeben wird genau ein Bild. Schreiben Sie in die Aufgabenstellung, was darauf zu sehen sein soll. ` +
+    `Der Browser verkleinert das Bild (längste Seite ${PHOTO_MAX_SIDE} Pixel, höchstens ${Math.round(PHOTO_MAX_BYTES / 1024)} KB) und gibt es nur verschlüsselt mit der Abgabe an Sie; Sie sehen es in der Übersicht und in der Lösungs-PDF. ` +
     `Höchstens ${ANS_LIMITS.photoTasks} Foto-Aufgaben je Feibeitsblatt. Diese Aufgabe geht nicht an die KI und braucht deshalb keinen Auftrag an die KI.` })]);
   // Lückentext (Block GAP): Variante – mit Bausteinen oder ohne Vorgaben (bewusst ohne Vorauswahl: die Lehrkraft wählt nach der
   // Schwierigkeit) –, der Text mit Lücken in eckigen Klammern und – nur mit Bausteinen – Ablenker
@@ -12582,7 +12916,7 @@ function answerEditor(tr, init) {
 const renumberOf = (tr) => Array.prototype.indexOf.call($("b-rows").children, tr) + 1 || $("b-rows").children.length + 1;
 const NO_SOL_TEXT = {
   map: "Für die Weltkarten-Zuordnung gibt es keinen Auftrag an die KI: Die richtigen Länder stehen bei den Karten links, und diese Aufgabe geht nicht an die KI.",
-  photo: "Für eine Foto-Aufgabe gibt es keinen Auftrag an die KI: Das Foto geht nie an die KI – nur Sie sehen es (in der Übersicht und in der Lösungs-PDF).",
+  photo: "Für eine Foto-Aufgabe gibt es keinen Auftrag an die KI: Das Foto bzw. die Zeichnung geht nie an die KI – nur Sie sehen das Bild (in der Übersicht und in der Lösungs-PDF).",
 };
 // Lückentext: der Auftrag an die KI bleibt (optional) – die Lösungen bekommt sie ohnehin
 const GAP_SOL_TEXT = "Beim Lückentext optional: Die Lösungen bekommt die KI automatisch. Hier können Sie ergänzen, worauf sie zusätzlich achten soll – z. B. auf die Rechtschreibung.";
@@ -13701,7 +14035,7 @@ const legalHash = () => /^#impressum$/i.test(location.hash || "");
 // Feibeitsblätter mit Foto-Aufgaben: eigener Abschnitt in allgemeiner Form (welches Blatt eine hat, weiß diese Seite ohne Code nicht)
 (function renderLegalPhoto() {
   $("legal-photo").append(h("h2", { class: "legal-h2", id: "legal-photo-h", text: "Feibeitsblätter mit Foto-Aufgaben" }),
-    h("p", { text: "Bei manchen Aufgaben ist die Antwort ein Foto, zum Beispiel von deinem Plakat. Zusätzlich zu den Angaben oben gilt dann:" }),
+    h("p", { text: "Bei manchen Aufgaben ist die Antwort ein Foto, zum Beispiel von deinem Plakat – oder eine Zeichnung, die du direkt auf einer weißen Fläche zeichnest. Zusätzlich zu den Angaben oben gilt dann:" }),
     h("p", { text: PRIV_DU.photoData }),
     h("p", { text: "Auf dem Server gespeichert wird das Foto wie deine übrigen Antworten nur verschlüsselt: mit deiner Abgabe (und mit ihr gelöscht) und – wenn du deinen Zwischenstand online sicherst – mit ihm; " +
       "in deiner Lösungs-PDF steht es mit, wenn du sie herunterlädst." }));

@@ -2,7 +2,7 @@
 
 Schreibeditor mit Aufgabencodes (Design und Tippzeit-Messung wie im Feiditor – die Färbung sieht nur die Lehrkraft; die Kurzfassung
 des Datenschutzhinweises nennt die Messung in einem Satz, Widerspruch per Schalter im eigenen Abschnitt des ausführlichen Hinweises): Lehrkraft legt Aufgaben +
-Aufträge an die KI an (worauf sie beim Feedback achten soll; intern `solution`; Aufgabenstellung und Material formatierbar; bis zu 3 YouTube-Videos je Aufgabe unter dem Material, geladen erst nach Klick; Antwort als Textfeld, Tabelle, Weltkarten-Zuordnung, Foto oder Lückentext) → Code → Einzel- oder Partner-/Gruppenarbeit (Gruppen live an einem oder mehreren Geräten mit Zugangswort und Zahlencode, siehe Live-Gruppenarbeit) → Schüler:innen schreiben (Einfügen gesperrt), LanguageTool-Prüfung, KI-Feedback (freiwillig, je Aufgabe
+Aufträge an die KI an (worauf sie beim Feedback achten soll; intern `solution`; Aufgabenstellung und Material formatierbar; bis zu 3 YouTube-Videos je Aufgabe unter dem Material, geladen erst nach Klick; Antwort als Textfeld, Tabelle, Weltkarten-Zuordnung, Foto bzw. Zeichnung (direkt auf einer weißen Fläche) oder Lückentext) → Code → Einzel- oder Partner-/Gruppenarbeit (Gruppen live an einem oder mehreren Geräten mit Zugangswort und Zahlencode, siehe Live-Gruppenarbeit) → Schüler:innen schreiben (Einfügen gesperrt), LanguageTool-Prüfung, KI-Feedback (freiwillig, je Aufgabe
 höchstens einmal – einzeln per „KI-Feedback nur zu dieser Aufgabe“ oder für die übrigen zusammen, siehe KI-Feedback je Aufgabe),
 überarbeiten, verschlüsselt abgeben (danach finale KI-Rückmeldung zur abgegebenen Fassung – abwählbar, der Server legt sie verschlüsselt
 für die Lehrkraft zur Abgabe, Download höchstens 30/60/90 s gesperrt (Einstellung der Lehrkraft), sonst steht die Checkliste in der
@@ -1085,7 +1085,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Antworten.“). `S.lastSubmission.answers[i].photo` für die Lösungs-PDF (eingebettet, siehe Zwischenstand als PDF). **Lehrkraft:** Blatt-Editor
   Option „Foto“ (`#bt-n` value "photo", `.bans-photo` mit Hinweis und Grenzen, Auftrag an die KI ausgeblendet, `NO_SOL_TEXT.photo` in `.nosol`),
   `builderAnswer`, Vorlage, Sicherung (`task.answer = {type:"photo"}`, sichtbar „Antwortart: Foto – …“) und Import tragen die Art mit;
-  Blattdetails `answerSpecDom` „Antwortart: Foto“ (`PHOTO_SPEC_TEXT`), kein „Auftrag an die KI“. `loadSubs` übernimmt `answers[i].photo` nur
+  Blattdetails `answerSpecDom` „Antwortart: Foto oder Zeichnung“ (`PHOTO_SPEC_TEXT`), kein „Auftrag an die KI“. `loadSubs` übernimmt `answers[i].photo` nur
   über `cleanPhoto` (sonst entfällt es). Details: eine Spalte „Abgegebenes Foto“ (`photoDetailDom`: Vorschau `.dphoto-view` → Vergrößerung,
   Größe, „Foto herunterladen“ als `Feibeitsblatt-Foto-<Code>-<Klasse>-<Kürzel>-Aufgabe-n.jpg` per `dataUrlToBlob`/`downloadBlob`), kein
   „Angezeigtes KI-Feedback“; die Lösungs-PDF aus der Übersicht bettet es ein (`teacherSolutionsSub`). Analoges Arbeitsblatt: ein Rahmen über
@@ -1095,6 +1095,40 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Zwischenstand, Neuladen, Ersetzen (400 × 300), Entfernen abgebrochen, kein Bild → Meldung, KI-Feedback nur mit „[Foto]“ (Prompt ohne die
   Aufgabe), Erstversuch ohne Foto, Abgabe in D1 entschlüsselt mit `photo`, `final_env` passt (`ah`), Lösungs-PDF mit `/DCTDecode`,
   Lehrkraft-Details, Vergrößern, Herunterladen (Name und Bytes), Lösungs-PDF der Übersicht, analoges Arbeitsblatt, Sicherung und Import.
+- **Zeichenfläche in der Foto-Aufgabe** (Wunsch der Lehrkraft vom 29.11.2026; Entscheidungen: zwei Wege je Foto-Aufgabe – außerhalb zeichnen und den
+  Screenshot hochladen oder direkt auf der weißen Fläche zeichnen –, Werkzeuge Rückgängig, Radierer, Alles löschen, dünn/dick; „Zählt trotzdem“: jeder
+  Strich steht sofort im Zwischenstand, „Zeichnung speichern“ sperrt nur, abgegeben wird die Zeichnung, wie sie ist; auch in Unterricks): **keine neue
+  Antwortart** – `{type:"photo"}` bleibt (Server, KI, Prompt, Unterricks-Vertrag unverändert), die Builder-Option heißt „Foto oder Zeichnung“
+  (`ANSWER_TYPE_LABEL`, `PHOTO_SPEC_TEXT`, `.bans-photo`, `NO_SOL_TEXT.photo`, Sicherung „Antwortart: Foto oder Zeichnung – …“). Abgegeben wird genau
+  ein Bild: die Zeichnung ist ein JPEG wie ein Foto (dieselbe Textform `PHOTO_TEXT`, `photos[i]`, `answers[i].photo`, Live-Wert `p`), dazu nur ihr
+  Zustand: Zwischenstand `drawings` (an `answers` ausgerichtet, `"open"` | `"saved"` | `null`, nur wenn es eine gibt; `cleanDrawings` – nur wo ein
+  Bild steht; `saveDraft` ohne Fotos auch ohne `drawings`), Abgabe `answers[i].drawn: true` (nur verschlüsselt; `loadSubs` übernimmt nur `true`),
+  Live-Wert `d` (`liveCleanAnswer` nur mit Bild, `liveSig` mit `d`, `LIVE_EMPTY.d`). **Block `/* DRAW:BEGIN` … `/* DRAW:END */`** (nach PHOTO,
+  reine Funktionen, `test/unit/draw.test.mjs`): `DRAW_W`×`DRAW_H` 1280×960 (= `PHOTO_MAX_SIDE`, 4:3), `DRAW_COLORS` Schwarz (Vorauswahl), Rot,
+  Grün, Blau, Gelb, `DRAW_SIZES` dünn 4/dick 12, `DRAW_ERASER` 20/48 (malt weiß), `DRAW_MAX_ACTIONS` 200 (ältere Schritte werden Ausgangsbild),
+  `DRAW_MAX_POINTS` 5000, `cleanDrawState`, `cleanDrawings`, `drawPoint` (Zeiger → Fläche), `drawVisible` (Schritte nach dem letzten „Alles
+  löschen“), `drawBlank` (nur Radierer = leer), Texte `DRAW_HINT`, `DRAW_SAVED`, `DRAW_REOPENED`, `drawUnsavedLine(nums)`. **Widget**
+  (`photoWidget`, unter den Foto-Knöpfen `div.draww`): `p.draw-hint#dh-n`, `div.draw-bar` (role group) mit `button.draw-color` (44 px, `--dc`,
+  `aria-pressed`), `.draw-thin`/`.draw-thick`/`.draw-erase` (`aria-pressed`), `.draw-undo`, `.draw-clear` („Zeichnung löschen?“, danger),
+  `div.draw-frame` > `canvas.draw-canvas#dc-n` (role img, aria-label „Zeichenfläche zu Aufgabe n – noch leer | mit deiner Zeichnung | Zeichnung
+  gespeichert“, CSS 100 % Breite, `aspect-ratio` 4/3, `touch-action:none`), `button.draw-save` „Zeichnung speichern“ ↔ „Zeichnung ändern“,
+  `p.draw-stat#ds-n`; mit Foto ist die Fläche verborgen, `button.draw-instead` „Stattdessen zeichnen“ (Rückfrage); ein Bild ersetzt eine Zeichnung
+  nur nach „Zeichnung ersetzen?“. Pointer Events: Maus nur mit `button === 0`, `setPointerCapture`, `getCoalescedEvents`; ein zweiter Zeiger
+  zeichnet nicht; Handballen: Berührung bis `PEN_MS` 2,5 s nach Stift-Ereignissen zählt nicht, ein Stift verwirft einen gerade begonnenen
+  Berührungs-Strich; `contextmenu` verhindert. Schritte (Striche `{c, w, pts}` bzw. `{clear:true}`) nur im Arbeitsspeicher über dem Ausgangsbild
+  `base` (eine geladene Zeichnung: `_setImage(p, d)`; „Rückgängig“ nur für neue Striche). Nach jedem Schritt `exportSoon` (400 ms, live 1500 ms) →
+  `canvasJpeg(cv, budget)` (erst 1280 px mit 0,9/0,8, dann `PHOTO_STEPS`; `cleanPhoto`) → `photo`, `answerChanged`; leer → `""`. `readOnly`
+  verwirft einen Strich in Arbeit (live `liveDrawAbort`). Schnittstelle zusätzlich: `drawState` (`"open"`/`"saved"`, sonst `""`), `_setImage`,
+  `_busy()` (Strich bzw. Sichern offen), `_flush()`. **Abgabe:** `submitAll` wartet zuerst `flushDrawings()`; `submitDialog` stellt
+  `drawUnsavedLine` (offene Zeichnungen) hinter die Leer-Zeile – ohne offene Zeichnung wörtlich wie bisher. **Live:** `pointerdown` →
+  `liveDrawStart(i)` (`lock`, sonst wartet ein offenes Speichern ohne Freigabe), jedes Sichern → `liveInput(i, false)` (set, dann frei);
+  `liveApply` setzt nie in einen Strich in Arbeit (`_busy`); „Zeichnung speichern/ändern“ gilt für alle Geräte. **Lehrkraft:** „Abgegebene
+  Zeichnung“, `photoDetailDom(…, drawn)` („Zeichnung zu Aufgabe n – vergrößern“, „Zeichnung herunterladen“, `Feibeitsblatt-Zeichnung-…-Aufgabe-n.jpg`).
+  Schüler:innen-Texte: `#sheet-meta` „… nimmst du ein Foto auf, wählst ein Bild aus oder zeichnest direkt auf einer weißen Fläche.“, Zwischenstand-PDF
+  „(k mit Foto oder Zeichnung)“; Datenschutz je ein Satz (`photoShort`, `photoData` DU/IHR, `#legal-photo`: für eine Zeichnung gilt dasselbe wie
+  für ein Foto) – keine Tippzeit-Wörter. E2E 7w (nach 7v; eigenes Blatt, wird gelöscht; `DRAW_SHOTS_OUT=<Ordner>` speichert Bildschirmfotos): Maus
+  (nur linke Taste), Farben, dick, Radierer, Rückgängig, Stift und Finger als Pointer Events (Handballen), Alles löschen, Ersetzen abgebrochen,
+  speichern/ändern, Neuladen, Abgabe-Dialog, D1 mit `drawn`, Lösungs-PDF 1280 × 960, Lehrkraft, Live mit zwei Geräten (Sperre, Zeichnung, Zustand).
 - **Antwortart Lückentext** (Wunsch der Lehrkraft vom 29.11.2026; Entscheidungen: beurteilt nur über das KI-Feedback – keine Sofortprüfung –,
   Ablenker optional, Antippen + Ziehen, auch in Unterricks): `{type:"gap", mode:"bank"|"free", parts:[gaps+1 × Text], gaps:[{a, alts?}], extra?}`
   (`validateGap` in lib.js, `LIMITS.gapCount` 40, `gapText` 4000, `gapWord` 80, `gapAlts` 5 nur "free", `gapExtra` 20 nur "bank"; „[“/„]“ → „(“/„)“,
@@ -2157,7 +2191,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Je Blatt höchstens 400 Abgaben / 40 MB (Umschläge samt `final_env`). Bucket = Art + gekürzter SHA-256 von IP|Art (mit `SETTINGS_SECRET`
   als Pfeffer), IPv6 vorher auf /64 gekürzt (`ipKey`) – nie Klartext-IPs speichern. Schulnetz = eine IP für viele.
 - **Tests:** `npm test` (Unit, `node --test test/unit/*.test.mjs`; Live-Gruppenarbeit: `liveclient.test.mjs` (Browser, Block LIVE – darin auch
-  „das Skript der Seite ist als Ganzes syntaktisch gültig“), `live.test.mjs` (Raum), E2E 2c und 2b, siehe dort; Online-Zwischenstand: `draftcode.test.mjs` und E2E 3h, siehe dort; Antwortart Foto: `photo.test.mjs` liest den Block PHOTO – Grenzen gegen
+  „das Skript der Seite ist als Ganzes syntaktisch gültig“), `live.test.mjs` (Raum), E2E 2c und 2b, siehe dort; Online-Zwischenstand: `draftcode.test.mjs` und E2E 3h, siehe dort; Zeichenfläche: `draw.test.mjs` und E2E 7w, siehe dort; Antwortart Foto: `photo.test.mjs` liest den Block PHOTO – Grenzen gegen
   `LIMITS`, `cleanPhoto`, `jpegInfo`/`pdfPhotoOk`, `photoBudget` und ein echter Umschlag mit 1–3 größten Fotos samt 150 KB Text ≤
   `LIMITS.photoEnvelopeBytes` und Body ≤ `bodyBytes`; lib/ai/worker/typing.test für Validierung, Prompt, große Umschläge nur bei Foto-Blättern
   und die Liste nach Bytes – der Test zählt die Zeilen, die D1 liefert; Smoke-Schritt „Antwortart Foto“ gegen echtes D1; Übergabe aus Unterricks:
