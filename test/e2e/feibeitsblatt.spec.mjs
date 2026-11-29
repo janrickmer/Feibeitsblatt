@@ -10000,6 +10000,164 @@ test("7u Tabellen-Vorgaben: Lehrkraft trägt Zellen vor → öffentlich als cell
   await expect(tp.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");
   await closePage(t);
 });
+test("7v Lückentext: Lehrkraft wählt die Variante (mit Bausteinen bzw. ohne Vorgaben – ohne Wahl kein Anlegen) und schreibt Lücken in eckigen Klammern → öffentlich nie die Lösungen (mit Bausteinen alphabetisch samt Ablenker) → Schüler:in setzt Bausteine per Antippen und Ziehen ein bzw. schreibt Wörter; Neuladen stellt alles wieder her; die KI bekommt Lösungen, Synonym-Regel und die Einträge („Lücke n: Wort“), die Checkliste nie die Lösungen; Lösungs-PDF und Lehrkraft zeigen den Text mit den Einträgen", async ({ browser, request }) => {
+  const t = await openPage(browser);
+  const tp = t.page;
+  await teacherLogin(tp, PW);
+  await tp.click("#t-new");
+  await tp.fill("#b-title", "Frankreich");
+  const row = (k) => tp.locator("#b-rows > tr").nth(k);
+  await tp.fill("#bq-1", "Setze die passenden Wörter ein.");
+  await tp.selectOption("#bt-1", "gap");
+  await expect(row(0).locator(".nosol")).toContainText("Beim Lückentext optional: Die Lösungen bekommt die KI automatisch.");
+  await expect(tp.locator("#bs-1")).toBeVisible();
+  await tp.fill("#bg-1", "Die Hauptstadt ist [Paris|Lutetia]. Der Fluss heißt [Seine].");
+  await tp.click("#b-gen");
+  await expect(tp.locator("#b-err")).toHaveText("Zeile 1: Bitte wählen Sie die Variante des Lückentexts: mit Bausteinen oder ohne Vorgaben.");
+  await row(0).locator("input.bgap-mode[value=bank]").check();
+  await expect(row(0).locator(".bgap-stat")).toHaveText("Lücke 1: Mit Bausteinen gibt es je Lücke genau ein richtiges Wort – weitere Wörter mit „|“ nur ohne Vorgaben.");
+  await tp.fill("#bg-1", "Die Hauptstadt ist [Paris]. Der Fluss heißt [Seine].");
+  await expect(row(0).locator(".bgap-stat")).toHaveText("2 Lücken erkannt.");
+  await tp.fill("#bx-1", "Loire");
+  await tp.fill("#bq-2", "Ergänze den Text.");
+  await tp.selectOption("#bt-2", "gap");
+  await row(1).locator("input.bgap-mode[value=free]").check();
+  await expect(row(1).locator(".bgap-extrarow")).toBeHidden();
+  await tp.fill("#bg-2", "Paris liegt in [Frankreich|Gallien]. Es ist eine [Großstadt].");
+  await tp.fill("#bs-2", "Achte auf die Rechtschreibung.");
+  const shots = process.env.GAP_SHOTS_OUT;   // GAP_SHOTS_OUT=<Ordner>: Bildschirmfotos (Blatt-Editor, Schüler:in, Lehrkraft)
+  if (shots) { await mkdir(shots, { recursive: true }); await row(0).screenshot({ path: join(shots, "7v-editor.png") }); }
+  await tp.click("#b-gen");
+  await expect(tp.locator("#b-result")).toBeVisible();
+  const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
+  const pub = await (await request.get("/api/sheet/" + code)).json();
+  expect(pub.sheet.tasks[0].answer).toEqual({ type: "gap", mode: "bank", parts: ["Die Hauptstadt ist ", ". Der Fluss heißt ", "."], bank: ["Loire", "Paris", "Seine"] });
+  expect(pub.sheet.tasks[1].answer).toEqual({ type: "gap", mode: "free", parts: ["Paris liegt in ", ". Es ist eine ", "."] });
+  expect(pub.sheet.aiTasks).toEqual([1, 2]);
+  expect(JSON.stringify(pub)).not.toMatch(/Gallien|Großstadt|Frankreich\]/);
+  // Checkliste: der Text mit nummerierten Lücken, nie die Lösungen
+  await expect(tp.locator("#ck-state")).toContainText("Vorschlag der KI");
+  const ckPrompt = (await mockRequests("checklist")).pop().messages.map((m) => m.content).join("\n");
+  expect(ckPrompt).toContain("Die Hauptstadt ist [Lücke 1]. Der Fluss heißt [Lücke 2].");
+  expect(ckPrompt).not.toMatch(/Seine|Gallien|Großstadt/);
+  await tp.click("#ck-save");
+  await expect(tp.locator("#ck-status")).toHaveText("Checkliste bestätigt.");
+  await tp.click("#b-res-back");
+  await expect(tp.locator("#t-sel-code")).toHaveText(shown);
+  await expect(tp.locator("#t-sel-tasks .gsol")).toHaveText(["[1: Paris]", "[2: Seine]", "[1: Frankreich / Gallien]", "[2: Großstadt]"]);
+  await expect(tp.locator("#t-sel-tasks .ansinfo").first()).toContainText("Ablenker: Loire");
+  // Analoges Arbeitsblatt: Bausteine alphabetisch, Lücken als nummerierte Schreiblinien – nie die Lösungen ohne Vorgaben
+  const [adl] = await Promise.all([tp.waitForEvent("download"), tp.click("#t-analog")]);
+  const atext = pdfStreams(await readFile(await adl.path())).filter((x) => !/\/Type \/(XObject|Metadata|EmbeddedFile)/.test(x.dict)).flatMap((x) => pdfPieces(x.data.toString("latin1"))).map((p) => p.t).join(" ");
+  expect(atext).toContain("Bausteine:");
+  expect(atext).toContain("Bausteine:  Loire · Paris · Seine");
+  expect(atext).toContain("Die Hauptstadt ist (1) ________________ . Der Fluss heißt (2) ________________ .");
+  expect(atext).not.toMatch(/Gallien|Großstadt/);
+
+  // Schüler:in
+  const s = await openPage(browser);
+  const { page } = s;
+  await enterCode(page, shown);
+  await fillPerson(page, { vorname: "Ida", nachname: "Roth", geb: "--05-06", klasse: "8a" });
+  await expect(page.locator("#sheet-meta")).toContainText("Beim Lückentext füllst du die Lücken direkt im Text.");
+  const chips = page.locator("#a-1 .gchip:visible"), slots = page.locator("#a-1 .gslot");
+  await expect(chips).toHaveText(["Loire", "Paris", "Seine"]);
+  await expect(slots).toHaveText(["1", "2"]);
+  await expect(page.locator("#gh-1")).toHaveText(/^Tippe einen Baustein an/);
+  // antippen: Baustein, dann Lücke
+  await chips.filter({ hasText: "Seine" }).click();
+  await expect(page.locator("#a-1 .gchip.sel")).toHaveText("Seine");
+  await slots.nth(0).click();
+  await expect(slots.nth(0)).toHaveText("Seine");
+  await expect(chips).toHaveText(["Loire", "Paris"]);
+  // ziehen: „Paris“ in Lücke 1 – „Seine“ kommt zurück
+  const from = await chips.filter({ hasText: "Paris" }).boundingBox(), to = await slots.nth(0).boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 20, from.y + from.height / 2 - 10, { steps: 3 });
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(slots.nth(0)).toHaveText("Paris");
+  await expect(chips).toHaveText(["Loire", "Seine"]);
+  // per Tastatur: Baustein wählen (Enter), dann die Lücke
+  await chips.filter({ hasText: "Seine" }).focus();
+  await page.keyboard.press("Enter");
+  await slots.nth(1).focus();
+  await page.keyboard.press("Enter");
+  await expect(slots.nth(1)).toHaveText("Seine");
+  await expect(slots.nth(1)).toHaveAttribute("aria-label", "Lücke 2: „Seine“ – antippen legt den Baustein zurück");
+  await expect(page.locator("#a-1 .gap-empty")).toBeHidden();   // „Loire“ bleibt übrig
+  if (shots) await page.locator("#t-1").screenshot({ path: join(shots, "7v-bausteine.png") });
+  // ohne Vorgaben: Wörter schreiben (Enter springt zur nächsten Lücke)
+  const inputs = page.locator("#a-2 input.ginput");
+  await expect(inputs).toHaveCount(2);
+  await expect(inputs.nth(0)).toHaveAttribute("aria-label", "Lücke 1 (Aufgabe 2)");
+  await inputs.nth(0).click();
+  await page.keyboard.type("Gallien");
+  await page.keyboard.press("Enter");
+  await expect(inputs.nth(1)).toBeFocused();
+  await page.keyboard.type("Metropole");
+  if (shots) await page.locator("#t-2").screenshot({ path: join(shots, "7v-frei.png") });
+  await page.waitForTimeout(700);
+  const stored = await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith("feibeitsblatt:draft:")); return JSON.parse(localStorage.getItem(k)).answers; });
+  expect(stored).toEqual(["Lücke 1: Paris\nLücke 2: Seine", "Lücke 1: Gallien\nLücke 2: Metropole"]);
+  await page.reload();
+  await expect(page.locator("#resume-box")).toBeVisible();
+  await page.click("#resume-btn");
+  await expect(page.locator("#screen-editor")).toHaveClass(/active/);
+  await expect(slots).toHaveText(["Paris", "Seine"]);
+  await expect(chips).toHaveText(["Loire"]);
+  expect(await inputs.evaluateAll((l) => l.map((x) => x.value))).toEqual(["Gallien", "Metropole"]);
+  // KI-Feedback: Lösungen, Synonym-Regel und Einträge im Prompt
+  await mockReset();
+  await page.click("#fb-btn");
+  await confirmDialog(page, "KI-Feedback anfordern?");
+  await expect(page.locator("#t-2 .fbbox")).toBeVisible({ timeout: 60_000 });
+  const prompt = (await mockRequests("feedback"))[0].messages.map((m) => m.content).join("\n");
+  expect(prompt).toContain("Lückentext (ohne Vorgaben) – Beurteile jede Lücke anhand der Lösung der Lehrkraft. Die Wörter waren ohne Vorgaben selbst zu finden: Ein Wort mit gleicher Bedeutung (Synonym)");
+  expect(prompt).toContain("Lösungen der Lehrkraft:\n<<<\nLücke 1: Frankreich (ebenfalls richtig: Gallien)\nLücke 2: Großstadt\n>>>");
+  expect(prompt).toContain("Vorgegebene Bausteine:\n<<<\nLoire, Paris, Seine\n>>>");
+  expect(prompt).toContain("### Antwort zu Aufgabe 1\nAntwort als Lückentext: je Zeile „Lücke n: eingesetztes Wort“ – nicht genannte Lücken sind leer geblieben.\n<<<\nLücke 1: Paris\nLücke 2: Seine\n>>>");
+  await expect(page.locator("#t-1 .fbbox")).toContainText("Lücke 2 stimmt.");
+  await expect(page.locator("#t-2 .fbbox")).toContainText("Lücke 2: prüfe das Wort noch einmal.");
+  await inputs.nth(1).fill("Großstadt");
+  await page.click("#submit-btn");
+  await confirmDialog(page, "Jetzt abgeben?", true);
+  await expect(page.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
+  await expect(page.locator("#done-fb-2")).toContainText("Lücke 2 stimmt.", { timeout: 60_000 });
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#done-pdf")]);
+  const sol = pdfShownText(await readFile(await dl.path()));
+  expect(sol).toContain("Die Hauptstadt ist [Paris]. Der Fluss heißt [Seine].");
+  expect(sol).toContain("Paris liegt in [Gallien]. Es ist eine [Großstadt].");
+  await closePage(s);
+
+  // Lehrkraft: der Text mit den Einträgen
+  await tp.click("#t-refresh");
+  await expect(tp.locator("#t-subs-sum")).toHaveText("1 Abgabe");
+  await tp.locator("#t-subs-body tr.main").first().click();
+  const det = tp.locator("#t-subs-body tr.details:visible");
+  await expect(det.locator(".dtask").nth(1).locator(".gfill").last()).toHaveText("[Großstadt]");
+  await expect(det.locator(".dtask").nth(0).locator(".gfill").first()).toHaveText("[Paris]");
+  if (shots) await det.locator(".dtask").nth(1).screenshot({ path: join(shots, "7v-lehrkraft.png") });
+  // Sicherung: sichtbar mit Lösungen, Datensatz trägt die Antwortart
+  const [sdl] = await Promise.all([tp.waitForEvent("download"), tp.click("#t-export")]);
+  const sbuf = await readFile(await sdl.path());
+  expect(pdfShownText(sbuf)).toContain("Die Hauptstadt ist [Paris]. Der Fluss heißt [Seine].");
+  // „Als Vorlage verwenden“: Variante, Text mit Klammern und Ablenker
+  await tp.click("#t-template");
+  await expect(tp.locator("#tv-builder")).toBeVisible();
+  await expect(tp.locator("#bg-1")).toHaveValue("Die Hauptstadt ist [Paris]. Der Fluss heißt [Seine].");
+  await expect(tp.locator("#bx-1")).toHaveValue("Loire");
+  await expect(row(1).locator("input.bgap-mode[value=free]")).toBeChecked();
+  await expect(tp.locator("#bg-2")).toHaveValue("Paris liegt in [Frankreich|Gallien]. Es ist eine [Großstadt].");
+  await tp.click("#b-back");
+  await expect(tp.locator("#t-sel-code")).toHaveText(shown);
+  await tp.click("#t-del-sheet");
+  await confirmDialog(tp, "Feibeitsblatt löschen?");
+  await expect(tp.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");
+  await closePage(t);
+});
+
 test("8 Passwort ändern: neues Passwort gilt, altes nicht mehr; bisherige Abgaben bleiben lesbar", async ({ browser, request }) => {
   const t = await openPage(browser);
   const { page } = t;

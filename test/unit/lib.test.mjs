@@ -518,7 +518,7 @@ test("map checks: SHA-256 of code|item|country, never countries in public answer
 test("Antwortart Foto: {type:\"photo\"} ohne weitere Felder, kein Auftrag an die KI, höchstens LIMITS.photoTasks je Blatt", () => {
   assert.deepEqual(validateAnswerSpec({ type: "photo" }, 1), { type: "photo" });
   assert.deepEqual(validateAnswerSpec({ type: "photo", hint: "Plakat", maxBytes: 1, columns: ["x"] }, 2), { type: "photo" });   // unbekannte Felder entfallen
-  assert.throws(() => validateAnswerSpec({ type: "foto" }, 3), { message: "Aufgabe 3: Unbekannte Antwortart (möglich: Textfeld, Tabelle, Weltkarten-Zuordnung, Foto)." });
+  assert.throws(() => validateAnswerSpec({ type: "foto" }, 3), { message: "Aufgabe 3: Unbekannte Antwortart (möglich: Textfeld, Tabelle, Weltkarten-Zuordnung, Foto, Lückentext)." });
   assert.deepEqual([...NO_AI_ANSWER_TYPES].sort(), ["map", "photo"]);
   const r = validateSheetInput({ tasks: [{ text: "Fotografiere dein Plakat.", solution: "geheimer Auftrag", answer: { type: "photo", extra: 1 } }, { text: "Erkläre es.", solution: "Begründung" }] });
   assert.deepEqual(r.tasks[0], { text: "Fotografiere dein Plakat.", solution: "", answer: { type: "photo" } });   // Foto: nie ein Auftrag an die KI
@@ -700,4 +700,35 @@ test("validateAnswerSpec: Tabellen-Vorgaben (cells) – bereinigt, gekappt, mind
   assert.deepEqual(teacherAnswer(v), v);
   assert.deepEqual(await publicAnswer(v, "ABC234", new Set()), v);
   assert.deepEqual(teacherAnswer({ type: "table", columns: ["A", "B"], rows: 2, cells: [["x"]] }), { type: "table", columns: ["A", "B"], rows: 2 });   // falsche Form → ohne
+});
+
+/* ---------- Antwortart Lückentext ---------- */
+import { gapOut } from "../../worker/lib.js";
+test("Lückentext: Varianten, Grenzen, Synonyme nur ohne Vorgaben, Ablenker nur mit Bausteinen; Schüler:innen sehen nie die Lösungen", async () => {
+  const free = { type: "gap", mode: "free", parts: ["Die Hauptstadt von Frankreich ist ", ". Sie liegt an der [Seine]", "."], gaps: [{ a: " Paris ", alts: ["Lutetia", "paris", ""] }, { a: "Seine", alts: ["Fluss"] }], extra: ["Berlin"] };
+  assert.deepEqual(validateAnswerSpec(free, 2), { type: "gap", mode: "free", parts: ["Die Hauptstadt von Frankreich ist ", ". Sie liegt an der (Seine)", "."],
+    gaps: [{ a: "Paris", alts: ["Lutetia"] }, { a: "Seine", alts: ["Fluss"] }] });   // Ablenker nur mit Bausteinen; „[“ wird „(“
+  const bank = { type: "gap", mode: "bank", parts: ["A ", " B ", ""], gaps: [{ a: "rot", alts: ["x"] }, { a: "blau|grün" }], extra: ["gelb", ""] };
+  assert.deepEqual(validateAnswerSpec(bank, 1), { type: "gap", mode: "bank", parts: ["A ", " B ", ""], gaps: [{ a: "rot" }, { a: "blau/grün" }], extra: ["gelb"] });
+  const bad = (spec, msg) => assert.throws(() => validateAnswerSpec(spec, 4), { message: "Aufgabe 4: " + msg });
+  bad({ type: "gap", parts: ["a", "b"], gaps: [{ a: "x" }] }, "Beim Lückentext fehlt die Variante (mit Bausteinen oder ohne Vorgaben).");
+  bad({ type: "gap", mode: "free", parts: ["a"], gaps: [] }, "Der Lückentext braucht mindestens eine Lücke.");
+  bad({ type: "gap", mode: "free", parts: ["a", "b", "c"], gaps: [{ a: "x" }] }, "Der Lückentext hat ein ungültiges Format.");
+  bad({ type: "gap", mode: "free", parts: ["a", "b"], gaps: [{ a: "  " }] }, "Lücke 1: Bitte die Lösung eintragen.");
+  bad({ type: "gap", mode: "free", parts: ["a", "b"], gaps: [{ a: "x".repeat(LIMITS.gapWord + 1) }] }, "Lücke 1: Die Lösung ist zu lang (höchstens " + LIMITS.gapWord + " Zeichen).");
+  bad({ type: "gap", mode: "free", parts: ["a", "b"], gaps: [{ a: "x", alts: ["1", "2", "3", "4", "5", "6"] }] }, "Lücke 1: Höchstens " + LIMITS.gapAlts + " weitere richtige Wörter.");
+  bad({ type: "gap", mode: "bank", parts: ["a", "b"], gaps: [{ a: "x" }], extra: Array(LIMITS.gapExtra + 1).fill("y") }, "Höchstens " + LIMITS.gapExtra + " Ablenker.");
+  bad({ type: "gap", mode: "free", parts: Array(LIMITS.gapCount + 2).fill(""), gaps: Array(LIMITS.gapCount + 1).fill({ a: "x" }) }, "Der Lückentext hat zu viele Lücken (höchstens " + LIMITS.gapCount + ").");
+  bad({ type: "gap", mode: "free", parts: ["x".repeat(LIMITS.gapText), ""], gaps: [{ a: "y" }] }, "Der Lückentext ist zu lang (höchstens " + LIMITS.gapText + " Zeichen).");
+  // ein Blatt mit Lückentext behält den Auftrag an die KI (anders als Weltkarte und Foto)
+  const sheet = validateSheetInput({ title: "T", tasks: [{ text: "Fülle aus.", solution: "Achte auf die Rechtschreibung.", answer: free }] });
+  assert.equal(sheet.tasks[0].solution, "Achte auf die Rechtschreibung.");
+  // Ausgabe: Lehrkraft alles, Schüler:innen nie die Lösungen – mit Bausteinen alphabetisch samt Ablenkern
+  const sb = validateAnswerSpec(bank, 1), sf = validateAnswerSpec(free, 1);
+  assert.deepEqual(teacherAnswer(sb), sb);
+  assert.deepEqual(teacherAnswer(sf), sf);
+  assert.deepEqual(await publicAnswer(sb, "K7QM4X"), { type: "gap", mode: "bank", parts: ["A ", " B ", ""], bank: ["blau/grün", "gelb", "rot"] });
+  assert.deepEqual(await publicAnswer(sf, "K7QM4X"), { type: "gap", mode: "free", parts: sf.parts });
+  assert.ok(!JSON.stringify(await publicAnswer(sf, "K7QM4X")).includes("Paris"));
+  assert.deepEqual(gapOut({ type: "gap", mode: "free", parts: ["a"], gaps: [{ a: "x" }] }, false), { type: "text" });   // kaputt gespeichert → Textfeld
 });

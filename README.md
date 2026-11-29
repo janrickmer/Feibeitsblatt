@@ -195,6 +195,12 @@ und auf der Seite „Impressum & Datenschutz“ (Link unten auf jeder Seite, sie
    ohne Foto gespeichert …“); bis die Seite neu lädt, bleibt das Foto trotzdem da, danach muss es neu aufgenommen werden
    (das Foto-Feld sagt es). Einfügen-Sperre und Tippzeit-Messung gibt es hier nicht. Zu dieser Antwortart gibt es kein
    KI-Feedback; in der Lösungs-PDF steht das Foto selbst.
+   **Lückentext:** Der Text steht mit seinen Lücken im Fließtext. **Mit Bausteinen** stehen die Wörter darunter (alphabetisch,
+   vielleicht mit falschen dazwischen): Baustein antippen, dann die Lücke – oder ihn hineinziehen (Maus, Finger, Stift); per
+   Tastatur dasselbe mit Enter. Eine gefüllte Lücke antippen legt ihren Baustein zurück. **Ohne Vorgaben** hat jede Lücke ein
+   Eingabefeld (Enter springt zur nächsten; Einfügen ist gesperrt); ein Wort mit gleicher Bedeutung zählt auch. Ob eine Lücke
+   stimmt, sagt nur das KI-Feedback (vor der Abgabe ohne das richtige Wort zu verraten, in der finalen Rückmeldung mit ihm) – die
+   Lösungen bekommt der Browser nie. Keine Tippzeit-Messung, keine Rechtschreibprüfung.
 5. **Rechtschreibung und Grammatik prüfen.** Unter jedem Antwortfeld gibt es diesen kleinen Button. Beim ersten Klick
    erklärt ein Dialog, dass der Text an LanguageTool (Learneo, Inc., USA) geht und dass man den Dienst laut Anbieter nur
    nutzen darf, wenn man mindestens 18 ist oder 16 bzw. 17 und die Eltern es erlaubt haben. Wer das bestätigt („Trifft
@@ -563,7 +569,15 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    und gibt es nur verschlüsselt mit der Abgabe an Sie; höchstens drei Foto-Aufgaben je Blatt, weil alle Fotos in den
    einen verschlüsselten Umschlag der Abgabe passen müssen. Auch diese Antwortart braucht keinen Auftrag an die KI und
    geht nie an die KI (ein vorher eingetragener Auftrag wird verworfen); eine Checkliste (Schritt 7) können Sie trotzdem
-   selbst eintragen – sie steht dann in der Lösungs-PDF unter dem Foto.
+   selbst eintragen – sie steht dann in der Lösungs-PDF unter dem Foto. Beim **Lückentext** wählen Sie zuerst die Variante
+   nach der Schwierigkeit – **mit Bausteinen** (leichter: die Schüler:innen setzen vorgegebene Wörter ein; unter „Ablenker“
+   optional falsche Bausteine) oder **ohne Vorgaben** (schwerer: sie finden die Wörter selbst) – und schreiben dann den Text mit
+   jeder Lösung in eckigen Klammern: „Die Hauptstadt von Frankreich ist [Paris].“ Ohne Vorgaben hängen Sie weitere richtige
+   Wörter mit „|“ an („[Großstadt|Metropole]“); Wörter mit gleicher Bedeutung beurteilt die KI auch sonst als richtig. Darunter
+   steht, wie viele Lücken erkannt wurden (oder was an den Klammern nicht stimmt). Höchstens 40 Lücken. Beurteilt wird nur über
+   das KI-Feedback: Die KI bekommt die Lösungen automatisch – ein Auftrag an die KI ist hier optional (z. B. „Achte auf die
+   Rechtschreibung.“); die Schüler:innen sehen die Lösungen nicht, der Checklisten-Vorschlag bekommt sie auch nicht. Auf dem
+   analogen Arbeitsblatt stehen die Lücken als nummerierte Schreiblinien (mit Bausteinen darüber die Liste der Bausteine).
 4. **Code generieren.** Der Code erscheint groß (z. B. `K7Q-M4X`) mit „Kopieren“. Bilder und PDF-Dateien werden
    dabei nacheinander hochgeladen („Alle 3 Bilder sind gespeichert.“, „2 Bilder und 1 PDF-Datei sind
    gespeichert.“; größere PDF-Dateien gehen in Teilen zu je 512 KB an den Server); so lange bleibt „Zur Übersicht“
@@ -2050,6 +2064,7 @@ Limits sind Angaben Dritter, Stand Oktober 2026 – bitte in der Groq-Konsole pr
 | YouTube-Videos je Aufgabe | 3; Titel bis 120 Zeichen; Startzeit unter 24 Stunden; belegen keinen Speicher für Dateien (nur Kennung, Startzeit und Titel) |
 | Tabelle (Antwortart) | 1–8 Spalten mit je 60 Zeichen Überschrift, 1–30 Zeilen; die ganze Tabelle als Text höchstens 8000 Zeichen |
 | Weltkarten-Zuordnung (Antwortart) | 1–40 Karten je Aufgabe (Bezeichnung 120, Hinweis 400 Zeichen, ein Bild – zählt nicht zu den 5 Bildern), je Karte 1–10 richtige Länder, je Blatt höchstens 400 richtige Länder zusammen |
+| Lückentext (Antwortart) | 1–40 Lücken, Text samt Lösungen höchstens 4000 Zeichen, je Lösung bzw. Wort 80 Zeichen; ohne Vorgaben je Lücke höchstens 5 weitere richtige Wörter, mit Bausteinen höchstens 20 Ablenker |
 | Foto (Antwortart) | höchstens 3 Foto-Aufgaben je Blatt; je Foto längste Seite 1280 Pixel und höchstens 200 KB als JPEG (alle Fotos einer Abgabe zusammen höchstens 400 KB, bei drei Foto-Aufgaben also je etwa 133 KB) – der Browser verkleinert selbst; die verschlüsselte Abgabe darf bei Blättern mit Foto-Aufgabe bis 1000 KB groß sein (sonst 400 KB) |
 | Antwort je Aufgabe / alle Antworten zusammen | 8000 / 40 000 Zeichen (die Seite zeigt ab 7000 Zeichen einen Zähler) |
 | Abgaben je Feibeitsblatt | 400 Abgaben bzw. 40 MB samt den gespeicherten finalen KI-Rückmeldungen (eine Klasse braucht weit weniger; mit Fotos etwa 0,2–0,8 MB je Abgabe, also Platz für etwa 50–200 Abgaben) |

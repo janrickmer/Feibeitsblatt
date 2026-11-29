@@ -810,7 +810,35 @@ export const FEEDBACK_FINAL_SCHEMA_GEMINI = {
 const MATERIAL_CAP = 4000;   // Zeichen Material je Aufgabe im Prompt
 const answerType = (t) => (t && t.answer && typeof t.answer === "object" ? t.answer.type : "text");
 // Weltkarten-Zuordnung und Foto: nie an die KI (NO_AI_ANSWER_TYPES; auch nicht, wenn eine ältere Zeile doch einen Auftrag trägt)
-export const wantsFeedback = (t) => !!str(t.solution).trim() && !NO_AI_ANSWER_TYPES.has(answerType(t));
+// Lückentext: immer (die Lösungen der Lehrkraft sind die Grundlage, ein Auftrag kann Hinweise ergänzen)
+export const wantsFeedback = (t) => (answerType(t) === "gap" ? gapGaps(t).length > 0 : !!str(t.solution).trim() && !NO_AI_ANSWER_TYPES.has(answerType(t)));
+const gapGaps = (t) => (t && t.answer && Array.isArray(t.answer.gaps) && Array.isArray(t.answer.parts) && t.answer.parts.length === t.answer.gaps.length + 1
+  ? t.answer.gaps.filter((g) => g && typeof g === "object") : []);
+// Lückentext für den Prompt: der Text mit nummerierten Lücken „[Lücke n]“ (ohne Lösungen) bzw. die Lösungen je Lücke
+export function gapPromptText(t) {
+  const gaps = gapGaps(t); if (!gaps.length) return "";
+  return t.answer.parts.map((p, k) => str(p) + (k < gaps.length ? "[Lücke " + (k + 1) + "]" : "")).join("").trim();
+}
+export function gapSolutionText(t) {
+  const gaps = gapGaps(t), bank = t && t.answer && t.answer.mode === "bank";
+  return gaps.map((g, k) => "Lücke " + (k + 1) + ": " + str(g.a).trim() +
+    (!bank && Array.isArray(g.alts) && g.alts.length ? " (ebenfalls richtig: " + g.alts.map((x) => str(x).trim()).filter(Boolean).join(", ") + ")" : "")).join("\n");
+}
+// Lückentext (Antwortart "gap"): die Regel steht im Block der Aufgabe (nicht im System-Prompt – Blätter ohne Lückentext bleiben byte-gleich);
+// ob die richtigen Wörter genannt werden, regeln die System-Prompts (vor der Abgabe nur mit Erlaubnis des Auftrags, final immer)
+export const GAP_RULE_FREE = "Beurteile jede Lücke anhand der Lösung der Lehrkraft. Die Wörter waren ohne Vorgaben selbst zu finden: Ein Wort mit " +
+  "gleicher Bedeutung (Synonym), das in den Satz passt, ist ebenso richtig – auch wenn es nicht unter den Lösungen steht; kleine " +
+  "Rechtschreibfehler machen ein passendes Wort nicht falsch (du darfst sie nennen). Nenne falsch gefüllte oder leere Lücken mit ihrer Nummer.";
+export const GAP_RULE_BANK = "Beurteile jede Lücke anhand der Lösung der Lehrkraft. Die Lücken wurden mit vorgegebenen Bausteinen gefüllt: Richtig " +
+  "ist nur der Baustein der Lösung. Nenne falsch gefüllte oder leere Lücken mit ihrer Nummer.";
+const GAP_BRIEF = "Beurteile jede Lücke anhand der Lösungen.";   // Lückentext ohne eigenen Auftrag der Lehrkraft
+function gapBlock(t) {
+  const a = t.answer, bank = a.mode === "bank";
+  const words = bank ? gapGaps(t).map((g) => str(g.a).trim()).concat(Array.isArray(a.extra) ? a.extra.map((x) => str(x).trim()) : []).filter(Boolean).sort((x, y) => x.localeCompare(y, "de")) : [];
+  return "Lückentext (" + (bank ? "mit vorgegebenen Bausteinen" : "ohne Vorgaben") + ") – " + (bank ? GAP_RULE_BANK : GAP_RULE_FREE) + "\n<<<\n" +
+    safeData(gapPromptText(t)) + "\n>>>\n" + (bank ? "Vorgegebene Bausteine:\n<<<\n" + safeData(words.join(", ")) + "\n>>>\n" : "") +
+    "Lösungen der Lehrkraft:\n<<<\n" + safeData(gapSolutionText(t)) + "\n>>>\n";
+}
 // Vorgaben der Lehrkraft in einer Tabelle (answer.cells, offene Zellen "") als Textform wie die Antwort – offene Zellen „(offen)“; ohne Vorgaben ""
 export function tablePrefillText(t) {
   const a = t && t.answer;
@@ -822,7 +850,7 @@ export function tablePrefillText(t) {
 export function buildFeedbackMessages(tasks, answers, only, { final = false } = {}) {
   const nrs = [], blocks = [], replies = [], pick = Array.isArray(only) ? new Set(only) : null;
   tasks.forEach((t, i) => {
-    const brief = str(t.solution).trim();   // Auftrag der Lehrkraft an die KI
+    const gap = answerType(t) === "gap", brief = str(t.solution).trim() || (gap ? GAP_BRIEF : "");   // Auftrag der Lehrkraft an die KI
     if (!wantsFeedback(t) || (pick && !pick.has(i + 1))) return;   // nicht gewählte Aufgaben: weder Aufgabe noch Antwort
     const nr = i + 1; nrs.push(nr);
     const pre = tablePrefillText(t);   // Tabelle mit Vorgaben der Lehrkraft (ohne Vorgaben: Prompt byte-gleich wie bisher)
@@ -831,10 +859,12 @@ export function buildFeedbackMessages(tasks, answers, only, { final = false } = 
     blocks.push("### Aufgabe " + nr + "\nAufgabenstellung:\n<<<\n" + safeData(str(t.text).trim()) + "\n>>>\n" +
       (material ? "Material zur Aufgabe (von der Lehrkraft bereitgestellt):\n<<<\n" + safeData(material) + "\n>>>\n" : "") +
       (pre ? "Vorgaben der Lehrkraft in der Tabelle (sie stehen schon in der Antwort und stammen nicht von der Schülerin bzw. dem Schüler – beurteile nur die übrigen Einträge):\n<<<\n" + safeData(pre) + "\n>>>\n" : "") +
+      (gap ? gapBlock(t) : "") +
       "Auftrag der Lehrkraft für das Feedback:\n<<<\n" + safeData(brief) + "\n>>>");
     // Tabelle: Die Antwort ist ihre Textform (erste Zeile Überschriften, dann je Zeile „Zelle | Zelle“) – die Spalten davor nennen
     const cols = answerType(t) === "table" && Array.isArray(t.answer.columns) ? t.answer.columns.map((c) => str(c).trim()).filter(Boolean) : [];
     replies.push("### Antwort zu Aufgabe " + nr + "\n" + (cols.length ? "Antwort als Tabelle mit den Spalten: " + safeData(cols.join(", ")) + "\n" : "") +
+      (gap ? "Antwort als Lückentext: je Zeile „Lücke n: eingesetztes Wort“ – nicht genannte Lücken sind leer geblieben.\n" : "") +
       "<<<\n" + safeData(str(answers[i]).trim()) + "\n>>>");
   });
   // Der für alle Schüler:innen eines Blattes gleiche Teil (Aufgaben, Material, Aufträge der Lehrkraft) steht zuerst, die
@@ -992,7 +1022,10 @@ export function buildChecklistMessages(tasks) {
       (material ? "Material zur Aufgabe (von der Lehrkraft bereitgestellt):\n<<<\n" + safeData(material) + "\n>>>\n" : "") +
       (cols.length ? "Die Antwort ist eine Tabelle mit den Spalten:\n<<<\n" + safeData(cols.join(" | ")) + "\n>>>\n" : "") +
       (tablePrefillText(t) ? "Diese Zellen der Tabelle hat die Lehrkraft schon ausgefüllt – Punkte nur zu den offenen Zellen:\n<<<\n" + safeData(tablePrefillText(t)) + "\n>>>\n" : "") +
-      "Auftrag der Lehrkraft für das Feedback:\n<<<\n" + safeData(str(t.solution).trim()) + "\n>>>");
+      // Lückentext: nur der Text mit nummerierten Lücken – nie die Lösungen (die Checkliste ist öffentlich)
+      (answerType(t) === "gap" ? "Die Antwort ist ein Lückentext (" + (t.answer.mode === "bank" ? "mit vorgegebenen Bausteinen" : "ohne Vorgaben") +
+        ") – nenne in den Punkten nie die Wörter, die in die Lücken gehören:\n<<<\n" + safeData(gapPromptText(t)) + "\n>>>\n" : "") +
+      "Auftrag der Lehrkraft für das Feedback:\n<<<\n" + safeData(str(t.solution).trim() || (answerType(t) === "gap" ? GAP_BRIEF : "")) + "\n>>>");
   });
   const user = "Aufgaben, Material und Aufträge der Lehrkraft (Nummern: " + nrs.join(", ") + "):\n\n" + blocks.join("\n\n") +
     "\n\nGib für jede der " + nrs.length + " Aufgaben (Nummern: " + nrs.join(", ") + ") die Punkte der Checkliste als JSON zurück.";

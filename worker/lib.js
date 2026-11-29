@@ -105,6 +105,9 @@ export const LIMITS = {
   // Antwortarten (answer je Aufgabe): Tabelle und Weltkarten-Zuordnung
   tableColumns: 8, columnName: 60, tableRows: 30,
   tableCell: 200, tablePrefill: 3000,   // Vorgaben der Lehrkraft in einer Tabelle: je Zelle bzw. je Tabelle zusammen (Zeichen)
+  // Lückentext: Lücken je Aufgabe, Zeichen insgesamt (Text + Lösungen), je Lösung bzw. Wort, andere richtige Wörter je Lücke (nur
+  // ohne Vorgaben), Ablenker (nur mit Bausteinen)
+  gapCount: 40, gapText: 4000, gapWord: 80, gapAlts: 5, gapExtra: 20,
   mapItems: 40, itemId: 40, itemLabel: 120, itemHint: 400, itemCountries: 10, countryName: 80,
   mapChecks: 400,                  // Prüfwerte (Länder aller Karten) je Blatt – der Worker hasht sie beim Anlegen
   cardsPerTask: 40,                // Kartenbilder (mode "card") je Aufgabe – zählen nicht zu imagesPerTask
@@ -341,6 +344,11 @@ export const escapeOut = (id, name) => (typeof id === "string" && ESCAPE_ID_RE.t
  *   kein Feld; mindestens eine Zelle muss offen bleiben.
  * {type:"map", map:"world", items:[1–40 × {id, label, hint?, image? (16 Hex, Kartenbild mode "card"), countries:[1–10 × {id (ISO 3166-1
  *   numerisch, 3 Ziffern), name}]}]} – eine richtige Zuordnung genügt; Schüler:innen bekommen die Länder nur als Prüfwerte.
+ * {type:"gap", mode:"bank"|"free", parts:[gaps+1 × Text], gaps:[1–40 × {a, alts?}], extra?} – Lückentext: parts = Text vor, zwischen und
+ *   nach den Lücken (mit Zeilenumbrüchen), a = Lösung der Lehrkraft, alts = weitere richtige Wörter (nur "free", ≤ gapAlts), extra =
+ *   Ablenker (nur "bank", ≤ gapExtra). "bank": die Schüler:innen setzen Bausteine ein (alle Lösungen + Ablenker, je Baustein einmal);
+ *   "free": sie finden die Wörter selbst – Wörter mit gleicher Bedeutung gelten ebenfalls (das beurteilt die KI). Die Lösungen sehen
+ *   Schüler:innen nie (publicAnswer); geprüft wird nur über das KI-Feedback (KI-Feedback gibt es immer, auch ohne Auftrag).
  * {type:"photo"} – die Antwort ist ein Foto (im Browser verkleinert, als JPEG nur im verschlüsselten Umschlag der Abgabe; höchstens
  *   LIMITS.photoTasks je Blatt). Keine weiteren Felder (die Aufgabenstellung sagt, was fotografiert werden soll). */
 export const ITEM_ID_RE = /^[a-z0-9-]{1,40}$/;
@@ -370,6 +378,58 @@ function validateTablePrefill(raw, nCols, bad) {
   while (cells.length && !cells[cells.length - 1].some(Boolean)) cells.pop();
   return cells.length ? cells : null;
 }
+// Lückentext: „[“ und „]“ markieren beim Anlegen die Lücken, „|“ trennt dort andere richtige Wörter – im gespeicherten Text nie
+const gapPart = (v) => cleanText(v).replace(/\[/g, "(").replace(/\]/g, ")");
+const gapWord = (v) => oneLine(v).replace(/\[/g, "(").replace(/\]/g, ")").replace(/\|/g, "/");
+function validateGap(raw, bad) {
+  const mode = raw.mode === "bank" || raw.mode === "free" ? raw.mode : "";
+  if (!mode) throw bad("Beim Lückentext fehlt die Variante (mit Bausteinen oder ohne Vorgaben).");
+  const gl = raw.gaps, pl = raw.parts;
+  if (!Array.isArray(gl) || gl.length < 1) throw bad("Der Lückentext braucht mindestens eine Lücke.");
+  if (gl.length > LIMITS.gapCount) throw bad("Der Lückentext hat zu viele Lücken (höchstens " + LIMITS.gapCount + ").");
+  if (!Array.isArray(pl) || pl.length !== gl.length + 1) throw bad("Der Lückentext hat ein ungültiges Format.");
+  let total = 0;
+  const tooLong = () => bad("Der Lückentext ist zu lang (höchstens " + LIMITS.gapText + " Zeichen).");
+  const parts = pl.map((p) => {
+    if (p != null && typeof p !== "string") throw bad("Der Lückentext hat ein ungültiges Format.");
+    if (p && p.length > LIMITS.gapText * 2) throw tooLong();
+    const t = gapPart(p || ""); total += t.length;
+    return t;
+  });
+  const word = (v, where) => {
+    if (typeof v !== "string" || v.length > LIMITS.gapWord * 4) throw bad(where + " hat ein ungültiges Format.");
+    const t = gapWord(v);
+    if (t.length > LIMITS.gapWord) throw bad(where + " ist zu lang (höchstens " + LIMITS.gapWord + " Zeichen).");
+    return t;
+  };
+  const gaps = gl.map((g, k) => {
+    const c = "Lücke " + (k + 1);
+    if (!isObj(g)) throw bad(c + ": Ungültiges Format.");
+    const a = word(g.a, c + ": Die Lösung");
+    if (!a) throw bad(c + ": Bitte die Lösung eintragen.");
+    total += a.length;
+    const out = { a };
+    if (mode === "free" && g.alts != null) {
+      if (!Array.isArray(g.alts)) throw bad(c + ": Die weiteren richtigen Wörter haben ein ungültiges Format.");
+      if (g.alts.length > LIMITS.gapAlts) throw bad(c + ": Höchstens " + LIMITS.gapAlts + " weitere richtige Wörter.");
+      const seen = new Set([a.toLowerCase()]), alts = [];
+      for (const x of g.alts) {
+        const t = word(x, c + ": Ein weiteres richtiges Wort");
+        if (t && !seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); alts.push(t); total += t.length; }
+      }
+      if (alts.length) out.alts = alts;
+    }
+    return out;
+  });
+  const extra = [];
+  if (mode === "bank" && raw.extra != null) {
+    if (!Array.isArray(raw.extra)) throw bad("Die Ablenker haben ein ungültiges Format.");
+    if (raw.extra.length > LIMITS.gapExtra) throw bad("Höchstens " + LIMITS.gapExtra + " Ablenker.");
+    for (const x of raw.extra) { const t = word(x, "Ein Ablenker"); if (t) { extra.push(t); total += t.length; } }
+  }
+  if (total > LIMITS.gapText) throw tooLong();
+  return extra.length ? { type: "gap", mode, parts, gaps, extra } : { type: "gap", mode, parts, gaps };
+}
 export function validateAnswerSpec(raw, n) {
   if (raw == null) return null;
   const where = n ? "Aufgabe " + n + ": " : "";
@@ -377,6 +437,7 @@ export function validateAnswerSpec(raw, n) {
   if (!isObj(raw)) throw bad();
   if (raw.type === "text") return null;
   if (raw.type === "photo") return { type: "photo" };   // unbekannte Felder entfallen
+  if (raw.type === "gap") return validateGap(raw, bad);
   if (raw.type === "table") {
     const cols = raw.columns;
     if (!Array.isArray(cols) || cols.length < 1) throw bad("Die Tabelle braucht mindestens eine Spalte.");
@@ -439,7 +500,7 @@ export function validateAnswerSpec(raw, n) {
     });
     return { type: "map", map: "world", items };
   }
-  throw bad("Unbekannte Antwortart (möglich: Textfeld, Tabelle, Weltkarten-Zuordnung, Foto).");
+  throw bad("Unbekannte Antwortart (möglich: Textfeld, Tabelle, Weltkarten-Zuordnung, Foto, Lückentext).");
 }
 // Prüfwert einer Zuordnung: SHA-256 (hex) von „Code|Karten-Kennung|Länder-Kennung“ – der Browser vergleicht den angeklickten Staat
 export const mapCheck = (code, itemId, countryId) => sha256Hex(code + "|" + itemId + "|" + countryId);
@@ -453,8 +514,30 @@ export async function withMapChecks(tasks, code) {
 }
 // Antwortart aus D1 für die Lehrkraft (ganz, ohne Prüfwerte) bzw. für Schüler:innen (Länder NIE im Klartext, nur Prüfwerte;
 // ein Kartenbild nur, wenn es als Kartenbild dieser Aufgabe gespeichert ist)
+// Lückentext aus D1 (defensiv gelesen): full = mit Lösungen, Synonymen und Ablenkern (Lehrkraft); sonst ohne Lösungen – mit Bausteinen
+// die Bausteine (alle Lösungen und Ablenker) alphabetisch, damit die Reihenfolge nichts verrät
+export function gapOut(a, full) {
+  const gaps = (Array.isArray(a.gaps) ? a.gaps : []).filter(isObj).slice(0, LIMITS.gapCount);
+  const parts = Array.isArray(a.parts) ? a.parts.slice(0, gaps.length + 1).map((p) => String(p == null ? "" : p)) : [];
+  if (!gaps.length || parts.length !== gaps.length + 1) return { type: "text" };
+  const mode = a.mode === "bank" ? "bank" : "free";
+  if (full) {
+    const o = { type: "gap", mode, parts, gaps: gaps.map((g) => {
+      const x = { a: String(g.a || "") };
+      if (mode === "free" && Array.isArray(g.alts) && g.alts.length) x.alts = g.alts.map(String);
+      return x;
+    }) };
+    if (mode === "bank" && Array.isArray(a.extra) && a.extra.length) o.extra = a.extra.map(String);
+    return o;
+  }
+  const o = { type: "gap", mode, parts };
+  if (mode === "bank") o.bank = gaps.map((g) => String(g.a || "")).concat(Array.isArray(a.extra) ? a.extra.map(String) : [])
+    .filter(Boolean).sort((x, y) => x.localeCompare(y, "de") || (x < y ? -1 : x > y ? 1 : 0));
+  return o;
+}
 export function teacherAnswer(a) {
   if (isObj(a) && a.type === "photo") return { type: "photo" };
+  if (isObj(a) && a.type === "gap") return gapOut(a, true);
   if (!isObj(a) || (a.type !== "table" && a.type !== "map")) return { type: "text" };
   if (a.type === "table") {
     const columns = Array.isArray(a.columns) ? a.columns.map(String) : [], o = { type: "table", columns, rows: Number(a.rows) || 1 };
@@ -472,6 +555,7 @@ export function teacherAnswer(a) {
 }
 export async function publicAnswer(a, code, cardIds) {
   if (isObj(a) && a.type === "photo") return { type: "photo" };
+  if (isObj(a) && a.type === "gap") return gapOut(a, false);
   if (!isObj(a) || (a.type !== "table" && a.type !== "map")) return { type: "text" };
   if (a.type === "table") return teacherAnswer(a);
   const items = await Promise.all((Array.isArray(a.items) ? a.items : []).filter(isObj).map(async (it) => {

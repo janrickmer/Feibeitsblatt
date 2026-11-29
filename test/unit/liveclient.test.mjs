@@ -397,7 +397,7 @@ test("live: Schlüssel, Vergleichswert, Dauer der Sperre – wie beim Raum", () 
 
 test("live: im Skript – Takt beim Tippen, der Schreibende wird nie überschrieben, erst die Gruppe fragen, Zusage vor jeder Anfrage an die KI und vor der Abgabe", () => {
   // Eingaben gehen im Live-Modus an den Raum (getippt: Vorschau und spätes Speichern; Weltkarte und Foto sofort), sonst in den Zwischenstand
-  assert.match(body("function answerChanged(el) {", "\n}\n"), /if \(S\.live\) liveInput\(ta\._idx, el\.tagName === "TEXTAREA"\); else scheduleSave\(\);/);
+  assert.match(body("function answerChanged(el) {", "\n}\n"), /if \(S\.live\) liveInput\(ta\._idx, el\.tagName === "TEXTAREA" \|\| !!el\._typed\); else scheduleSave\(\);/);
   const inp = body("function liveInput(i, typed) {", "\n}\n");
   assert.match(inp, /if \(!typed\) \{ liveSave\(i, true\);/);
   assert.match(inp, /Math\.max\(0, m\.pvAt \+ LIVE_PV_MS - now\)/);

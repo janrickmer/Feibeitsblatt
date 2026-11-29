@@ -917,3 +917,27 @@ test("Prompt: Tabellen-Vorgaben stehen bei der Aufgabe (Präfix), offene Zellen 
   assert.match(c, /schon ausgefüllt – Punkte nur zu den offenen Zellen:\n<<<\nLand \| Hauptstadt\nItalien \| \(offen\)\n\(offen\) \| Paris\n>>>/);
   assert.equal(buildChecklistMessages([base]).messages[1].content.includes("schon ausgefüllt"), false);
 });
+
+/* ---------- Antwortart Lückentext ---------- */
+import { gapPromptText, gapSolutionText, GAP_RULE_FREE, GAP_RULE_BANK } from "../../worker/ai.js";
+test("Lückentext: immer KI-Feedback (auch ohne Auftrag), Lösungen und Synonym-Regel im Block der Aufgabe, Checkliste ohne Lösungen; System-Prompts unverändert", () => {
+  const free = { text: "Fülle die Lücken.", solution: "", answer: { type: "gap", mode: "free", parts: ["Die Hauptstadt ist ", ", der Fluss die ", "."], gaps: [{ a: "Paris", alts: ["Lutetia"] }, { a: "Seine" }] } };
+  const bank = { text: "Setze ein.", solution: "Achte auf die Endungen.", answer: { type: "gap", mode: "bank", parts: ["A ", ""], gaps: [{ a: "rot" }], extra: ["blau"] } };
+  assert.equal(wantsFeedback(free), true);
+  assert.equal(wantsFeedback({ ...free, answer: { ...free.answer, parts: ["x"] } }), false);   // kaputt gespeichert
+  assert.equal(gapPromptText(free), "Die Hauptstadt ist [Lücke 1], der Fluss die [Lücke 2].");
+  assert.equal(gapSolutionText(free), "Lücke 1: Paris (ebenfalls richtig: Lutetia)\nLücke 2: Seine");
+  const { messages, nrs } = buildFeedbackMessages([free, bank], ["Lücke 1: Hauptstadt", "Lücke 1: blau"]);
+  const u = messages[1].content;
+  assert.deepEqual(nrs, [1, 2]);
+  assert.equal(messages[0].content, FEEDBACK_SYSTEM);
+  assert.ok(u.includes("Lückentext (ohne Vorgaben) – " + GAP_RULE_FREE + "\n<<<\nDie Hauptstadt ist [Lücke 1], der Fluss die [Lücke 2].\n>>>\nLösungen der Lehrkraft:\n<<<\nLücke 1: Paris (ebenfalls richtig: Lutetia)\nLücke 2: Seine\n>>>\nAuftrag der Lehrkraft für das Feedback:\n<<<\nBeurteile jede Lücke anhand der Lösungen.\n>>>"));
+  assert.ok(u.includes("Lückentext (mit vorgegebenen Bausteinen) – " + GAP_RULE_BANK + "\n<<<\nA [Lücke 1]\n>>>\nVorgegebene Bausteine:\n<<<\nblau, rot\n>>>\nLösungen der Lehrkraft:\n<<<\nLücke 1: rot\n>>>\nAuftrag der Lehrkraft für das Feedback:\n<<<\nAchte auf die Endungen.\n>>>"));
+  assert.ok(u.includes("### Antwort zu Aufgabe 1\nAntwort als Lückentext: je Zeile „Lücke n: eingesetztes Wort“ – nicht genannte Lücken sind leer geblieben.\n<<<\nLücke 1: Hauptstadt\n>>>"));
+  assert.ok(u.indexOf("### Antwort zu Aufgabe 1") > u.indexOf("Lösungen der Lehrkraft"));   // Reihenfolge: erst alles Gleiche, dann die Antworten
+  assert.equal(buildFeedbackMessages([free], [""], null, { final: true }).messages[0].content, FEEDBACK_FINAL_SYSTEM);
+  // Checkliste: Text mit nummerierten Lücken, nie die Lösungen
+  const ck = buildChecklistMessages([free, bank]).messages[1].content;
+  assert.ok(ck.includes("[Lücke 1]") && !ck.includes("Paris") && !ck.includes("Lutetia") && !ck.includes("Seine") && !/\brot\b/.test(ck));
+  assert.ok(ck.includes("nenne in den Punkten nie die Wörter, die in die Lücken gehören"));
+});
