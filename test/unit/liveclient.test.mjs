@@ -162,6 +162,10 @@ test("live: Entschlüsseltes ist fremde Eingabe – Angaben, Antwort, Feedback, 
   assert.deepEqual(L.liveCleanAnswer({ t: "abc", p: "javascript:alert(1)" }, 8000, photo), { t: "abc", p: "" });
   assert.deepEqual(L.liveCleanAnswer({ t: "abc", p: "data:image/jpeg;base64,/9j/AAAA" }, 8000, null), { t: "abc", p: "" });   // keine Foto-Aufgabe: kein Foto
   for (const bad of [null, "text", 5, [], { t: 5 }, { p: "x" }]) assert.deepEqual(L.liveCleanAnswer(bad, 8000, photo), { t: "", p: "" });
+  // Zeichnung (Block DRAW): der Zustand gehört zum Bild – nur „open“ oder „saved“, nur mit Bild
+  assert.deepEqual(L.liveCleanAnswer({ t: "[Foto]", p: "data:image/jpeg;base64,/9j/AAAA", d: "saved" }, 8000, photo), { t: "[Foto]", p: "data:image/jpeg;base64,/9j/AAAA", d: "saved" });
+  assert.deepEqual(L.liveCleanAnswer({ t: "[Foto]", p: "data:image/jpeg;base64,/9j/AAAA", d: "fertig" }, 8000, photo), { t: "[Foto]", p: "data:image/jpeg;base64,/9j/AAAA" });
+  assert.deepEqual(L.liveCleanAnswer({ t: "", p: "", d: "open" }, 8000, photo), { t: "", p: "" });
   const norm = (f) => ({ covered: Array.isArray(f.covered) ? f.covered.filter((x) => typeof x === "string") : [], missing: [] });
   assert.deepEqual(L.liveCleanFb({ first: "abcdef", fb: { covered: ["gut", 5] }, at: "2026-11-24T08:00:00.000Z" }, 3, norm), { first: "abc", fb: { covered: ["gut"], missing: [] }, at: "2026-11-24T08:00:00.000Z" });
   assert.equal(L.liveCleanFb({ first: "a", fb: { covered: [] } }, 9, norm).at, null);
@@ -392,6 +396,8 @@ test("live: Schlüssel, Vergleichswert, Dauer der Sperre – wie beim Raum", () 
   assert.deepEqual([L.liveKeyIdx("a0", "a"), L.liveKeyIdx("a12", "a"), L.liveKeyIdx("f3", "f"), L.liveKeyIdx("f3", "a"), L.liveKeyIdx("a01", "a"), L.liveKeyIdx("fs", "f"), L.liveKeyIdx(null, "a")], [0, 12, 3, -1, -1, -1, -1]);
   assert.equal(L.liveSig({ t: "Text", p: "" }), "Text");
   assert.notEqual(L.liveSig({ t: "[Foto]", p: "data:1" }), L.liveSig({ t: "[Foto]", p: "data:2" }));   // anderes Foto, gleiche Textform
+  assert.notEqual(L.liveSig({ t: "[Foto]", p: "data:1", d: "open" }), L.liveSig({ t: "[Foto]", p: "data:1", d: "saved" }));   // Zeichnung gespeichert
+  assert.equal(L.liveSig({ t: "[Foto]", p: "data:1", d: "" }), L.liveSig({ t: "[Foto]", p: "data:1" }));   // ein Foto: wie bisher
   assert.equal(L.liveSig(null), "");
 });
 

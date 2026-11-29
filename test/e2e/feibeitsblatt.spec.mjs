@@ -5607,10 +5607,10 @@ test("7s Antwortart Foto: Lehrkraft legt eine Foto-Aufgabe an (ohne Auftrag an d
   await tp.fill("#b-title", "Plakat-Galerie");
   await tp.fill("#bq-1", "Fotografiere dein Kunstwerk so, dass alles zu sehen ist.");
   await tp.fill("#bs-1", "wird nicht gespeichert");
-  expect(await tp.$$eval("#bt-1 option", (l) => l.map((o) => [o.value, o.textContent]))).toEqual([["text", "Textfeld (Vorgabe)"], ["table", "Tabelle"], ["map", "Weltkarten-Zuordnung"], ["photo", "Foto"], ["gap", "Lückentext"]]);
+  expect(await tp.$$eval("#bt-1 option", (l) => l.map((o) => [o.value, o.textContent]))).toEqual([["text", "Textfeld (Vorgabe)"], ["table", "Tabelle"], ["map", "Weltkarten-Zuordnung"], ["photo", "Foto oder Zeichnung"], ["gap", "Lückentext"]]);
   await tp.selectOption("#bt-1", "photo");
   await expect(tp.locator("#bs-1")).toBeHidden();   // kein Auftrag an die KI bei einer Foto-Aufgabe
-  await expect(tp.locator("#b-rows > tr").nth(0).locator(".nosol")).toHaveText("Für eine Foto-Aufgabe gibt es keinen Auftrag an die KI: Das Foto geht nie an die KI – nur Sie sehen es (in der Übersicht und in der Lösungs-PDF).");
+  await expect(tp.locator("#b-rows > tr").nth(0).locator(".nosol")).toHaveText("Für eine Foto-Aufgabe gibt es keinen Auftrag an die KI: Das Foto bzw. die Zeichnung geht nie an die KI – nur Sie sehen das Bild (in der Übersicht und in der Lösungs-PDF).");
   await expect(tp.locator("#b-rows > tr").nth(0).locator(".bans-photo")).toContainText("Höchstens 3 Foto-Aufgaben je Feibeitsblatt.");
   await tp.fill("#bq-2", "Erkläre, was dein Kunstwerk zeigt.");
   await tp.fill("#bs-2", "- Farben\n- Licht");
@@ -5626,7 +5626,7 @@ test("7s Antwortart Foto: Lehrkraft legt eine Foto-Aufgabe an (ohne Auftrag an d
   const { page } = s;
   await enterCode(page, shown);
   await fillPerson(page, { vorname: "fo", nachname: "to", geb: "--06-07", klasse: "9a" });
-  await expect(page.locator("#sheet-meta")).toContainText("Bei einer Foto-Aufgabe nimmst du ein Foto auf oder wählst ein Bild aus.");
+  await expect(page.locator("#sheet-meta")).toContainText("Bei einer Foto-Aufgabe nimmst du ein Foto auf, wählst ein Bild aus oder zeichnest direkt auf einer weißen Fläche.");
   await expect(page.locator("#privacy-photo")).toBeVisible();
   await expect(page.locator("#privfull-ed")).toContainText("Bei einer Foto-Aufgabe gehört das Foto, das du aufnimmst oder auswählst, zu deinen Antworten");
   const w = page.locator("#a-1");
@@ -5721,11 +5721,11 @@ test("7s Antwortart Foto: Lehrkraft legt eine Foto-Aufgabe an (ohne Auftrag an d
   // Lehrkraft: Antwortart in den Blattdetails, Foto in den Details (vergrößern, herunterladen), Lösungs-PDF mit Foto
   await tp.click("#b-res-back");
   await expect(tp.locator("#t-sel-code")).toHaveText(shown);
-  await expect(tp.locator("#t-sel-tasks .ansinfo").nth(0)).toContainText("Antwortart: Foto");
+  await expect(tp.locator("#t-sel-tasks .ansinfo").nth(0)).toContainText("Antwortart: Foto oder Zeichnung");
   await expect(tp.locator("#t-sel-tasks .si").nth(0).locator(".sol")).toHaveCount(0);   // kein „Auftrag an die KI“
   await tp.locator("#t-subs-body tr.main").first().click();
   const det = tp.locator("#t-subs-body tr.details").first();
-  await expect(det.locator(".dtask").nth(0).locator(".task-label").first()).toHaveText("Aufgabe 1 · Foto");
+  await expect(det.locator(".dtask").nth(0).locator(".task-label").first()).toHaveText("Aufgabe 1 · Foto oder Zeichnung");
   await expect(det.locator(".dtask").nth(0).locator("table.cmp th")).toHaveText(["Abgegebenes Foto"]);
   await expect(det.locator(".dtask").nth(0).locator(".dphoto img")).toHaveAttribute("src", photo2);
   await expect(det.locator(".dtask").nth(0).locator(".dphoto .photo-meta")).toHaveText(/^400 × 300 Pixel · \d+ KB$/);
@@ -5758,7 +5758,7 @@ test("7s Antwortart Foto: Lehrkraft legt eine Foto-Aufgabe an (ohne Auftrag an d
   const xpdf = await readFile(await xdl.path());
   const rec = sheetRecordOf(xpdf);
   expect(rec.tasks.map((x) => [x.answer || { type: "text" }, x.solution])).toEqual([[{ type: "photo" }, ""], [{ type: "text" }, "- Farben\n- Licht"]]);
-  expect(pdfShownText(xpdf)).toContain("Antwortart: Foto – die Schüler:innen nehmen ein Foto auf oder wählen ein Bild aus (kein Auftrag an die KI)");
+  expect(pdfShownText(xpdf)).toContain("Antwortart: Foto oder Zeichnung – die Schüler:innen nehmen ein Foto auf, wählen ein Bild aus oder zeichnen auf einer weißen Fläche (kein Auftrag an die KI)");
   await tp.setInputFiles("#t-import-file", { name: "p.pdf", mimeType: "application/pdf", buffer: xpdf });
   await expect(tp.locator("#tv-builder")).toBeVisible({ timeout: 30_000 });
   expect(await tp.$$eval(".bans-type", (l) => l.map((x) => x.value))).toEqual(["photo", "text"]);
@@ -10152,6 +10152,266 @@ test("7v Lückentext: Lehrkraft wählt die Variante (mit Bausteinen bzw. ohne Vo
   await expect(tp.locator("#bg-2")).toHaveValue("Paris liegt in [Frankreich|Gallien]. Es ist eine [Großstadt].");
   await tp.click("#b-back");
   await expect(tp.locator("#t-sel-code")).toHaveText(shown);
+  await tp.click("#t-del-sheet");
+  await confirmDialog(tp, "Feibeitsblatt löschen?");
+  await expect(tp.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");
+  await closePage(t);
+});
+
+/* ---------- Zeichenfläche der Foto-Aufgabe (Block DRAW) ---------- */
+const DRAW_HINT_E2E = "Oder zeichne direkt auf der weißen Fläche – mit dem Finger, einem Stift oder bei gedrückter linker Maustaste. " +
+  "Ist deine Zeichnung fertig, klicke auf „Zeichnung speichern“: Dann lässt sie sich nicht mehr versehentlich ändern. Abgegeben wird genau ein Bild – ein Foto oder deine Zeichnung.";
+const DRAW_SAVED_E2E = "Zeichnung gespeichert – sie lässt sich jetzt nicht mehr versehentlich ändern. Mit „Zeichnung ändern“ kannst du weiterzeichnen.";
+// Farbe eines Punktes der Fläche (Koordinaten der Fläche: 1280 × 960)
+const drawPx = (page, n, x, y) => page.evaluate(([n, x, y]) => Array.from(document.getElementById("dc-" + n).getContext("2d").getImageData(x, y, 1, 1).data.slice(0, 3)), [n, x, y]);
+const isWhite = (c) => c.every((v) => v > 235), isDark = (c) => c.every((v) => v < 70);
+const isRed = (c) => c[0] > 150 && c[1] < 110 && c[2] < 110, isBlue = (c) => c[2] > 120 && c[0] < 90;
+// mit der Maus ziehen (pts in Koordinaten der Fläche); button "right": nicht zeichnen; up: false = Taste gedrückt lassen
+async function drawWith(page, n, pts, { button = "left", up = true } = {}) {
+  const c = page.locator("#dc-" + n);
+  await c.scrollIntoViewIfNeeded();
+  const box = await c.boundingBox(), at = ([x, y]) => [box.x + (x / 1280) * box.width, box.y + (y / 960) * box.height];
+  await page.mouse.move(...at(pts[0]));
+  await page.mouse.down({ button });
+  for (const q of pts.slice(1)) await page.mouse.move(...at(q), { steps: 10 });
+  if (up) await page.mouse.up({ button });
+}
+// Stift bzw. Finger (Pointer Events wie auf dem Tablet): [art, Kennung, Punkte] nacheinander
+const pointerStrokes = (page, n, strokes) => page.evaluate(([n, strokes]) => {
+  const c = document.getElementById("dc-" + n), r = c.getBoundingClientRect();
+  const ev = (type, pointerType, pointerId, [x, y]) => c.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId, pointerType, isPrimary: true,
+    button: type === "pointermove" ? -1 : 0, buttons: type === "pointerup" ? 0 : 1, clientX: r.left + (x * r.width) / 1280, clientY: r.top + (y * r.height) / 960 }));
+  for (const [kind, id, pts, step] of strokes) {
+    if (step !== "up") { ev("pointerdown", kind, id, pts[0]); for (const q of pts.slice(1)) ev("pointermove", kind, id, q); }
+    if (step !== "down") ev("pointerup", kind, id, pts[pts.length - 1]);
+  }
+}, [n, strokes]);
+
+test("7w Zeichenfläche: bei einer Foto-Aufgabe zeichnen Schüler:innen direkt auf einer weißen Fläche (Maus mit gedrückter linker Taste, Stift, Finger; fünf Farben – Schwarz vorausgewählt –, dünn/dick, Radierer, Rückgängig, Alles löschen) oder laden ein Bild hoch (je ein Bild, Wechsel nur nach Rückfrage); „Zeichnung speichern“ sperrt, „Zeichnung ändern“ gibt frei; jeder Strich steht sofort im Zwischenstand (auch der Zustand), Neuladen stellt die Zeichnung wieder her; der Abgabe-Dialog nennt eine noch offene Zeichnung, sie zählt trotzdem (verschlüsselt mit drawn) → Lösungs-PDF und Lehrkraft („Abgegebene Zeichnung“); Live-Gruppenarbeit: die anderen Geräte sehen die Zeichnung und ihren Zustand, gesperrt, solange gezeichnet wird", async ({ browser, request }) => {
+  const shots = process.env.DRAW_SHOTS_OUT;   // DRAW_SHOTS_OUT=<Ordner>: Bildschirmfotos der Zeichenfläche (Schreibbereich, gespeichert, Lehrkraft)
+  if (shots) await mkdir(shots, { recursive: true });
+  const t = await openPage(browser);
+  const tp = t.page;
+  await teacherLogin(tp, PW);
+  await tp.click("#t-new");
+  await tp.fill("#b-title", "Schaubild Wasserkreislauf");
+  await tp.fill("#bq-1", "Zeichne ein Schaubild zum Wasserkreislauf.");
+  await tp.selectOption("#bt-1", "photo");
+  await expect(tp.locator("#b-rows > tr").nth(0).locator(".bans-photo")).toContainText("Sie können auch direkt im Feibeitsblatt auf einer weißen Fläche zeichnen (Finger, Stift oder Maus; fünf Farben, Radierer) – z. B. ein Schaubild. Abgegeben wird genau ein Bild.");
+  await tp.fill("#bq-2", "Nenne zwei Stationen des Kreislaufs.");
+  await tp.click("#b-gen");
+  await expect(tp.locator("#b-result")).toBeVisible();
+  const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
+
+  /* ---- Einzelarbeit: erst ein Foto, dann „Stattdessen zeichnen“ ---- */
+  const s = await openPage(browser);
+  const { page } = s;
+  await enterCode(page, shown);
+  await fillPerson(page, { vorname: "ze", nachname: "ic", geb: "--03-04", klasse: "9a" });
+  await expect(page.locator("#sheet-meta")).toContainText("Bei einer Foto-Aufgabe nimmst du ein Foto auf, wählst ein Bild aus oder zeichnest direkt auf einer weißen Fläche.");
+  await expect(page.locator("#privacy-photo")).toContainText("Für eine Zeichnung, die du direkt auf der weißen Fläche zeichnest, gilt dasselbe.");
+  const w = page.locator("#a-1");
+  await expect(w.locator(".draww")).toBeVisible();
+  await expect(w.locator(".draw-hint")).toHaveText(DRAW_HINT_E2E);
+  await expect(page.locator("#dc-1")).toHaveAccessibleDescription(DRAW_HINT_E2E);
+  await expect(page.locator("#dc-1")).toHaveAttribute("aria-label", "Zeichenfläche zu Aufgabe 1 – noch leer");
+  expect(await page.$eval("#dc-1", (c) => [c.width, c.height, getComputedStyle(c).touchAction])).toEqual([1280, 960, "none"]);
+  expect(await w.locator(".draw-color").evaluateAll((l) => l.map((b) => [b.title, b.getAttribute("aria-pressed")]))).toEqual([["Schwarz", "true"], ["Rot", "false"], ["Grün", "false"], ["Blau", "false"], ["Gelb", "false"]]);
+  await expect(w.getByRole("button", { name: "Farbe Rot – Zeichnung zu Aufgabe 1", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(w.locator(".draw-thin")).toHaveAttribute("aria-pressed", "true");
+  await expect(w.locator(".draw-thick")).toHaveAttribute("aria-pressed", "false");
+  await expect(w.locator(".draw-erase")).toHaveAttribute("aria-pressed", "false");
+  await expect(w.locator(".draw-undo")).toBeDisabled();
+  await expect(w.locator(".draw-clear")).toBeDisabled();
+  await expect(w.locator(".draw-save")).toHaveText("Zeichnung speichern");
+  await expect(w.locator(".draw-save")).toBeDisabled();   // nichts gezeichnet
+  await expect(w.locator(".draw-instead")).toBeHidden();
+  expect(isWhite(await drawPx(page, 1, 640, 480))).toBe(true);
+  await w.locator("input.photo-file").nth(1).setInputFiles({ name: "skizze.png", mimeType: "image/png", buffer: makePng(800, 600, [30, 90, 160]) });
+  await expect(w.locator(".photo-stat")).toHaveText("Foto übernommen.");
+  await expect(w.locator(".draww")).toBeHidden();   // ein Bild: Foto oder Zeichnung
+  await expect(w.locator(".draw-instead")).toBeVisible();
+  await w.locator(".draw-instead").click();
+  expect(await confirmDialog(page, "Stattdessen zeichnen?", false)).toBe("Dein Foto zu Aufgabe 1 wird entfernt; danach kannst du auf der weißen Fläche zeichnen. Abgegeben wird nur ein Bild.");
+  await expect(w.locator(".photo-view")).toBeVisible();
+  await w.locator(".draw-instead").click();
+  await confirmDialog(page, "Stattdessen zeichnen?");
+  await expect(w.locator(".photo-pic")).toBeHidden();
+  await expect(w.locator(".draww")).toBeVisible();
+  await expect(w.locator(".draw-color").first()).toBeFocused();
+  const draftOf = () => page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith("feibeitsblatt:draft:")); return k ? JSON.parse(localStorage.getItem(k)) : null; });
+  await expect.poll(async () => ((await draftOf()) || {}).answers).toEqual(["", ""]);
+
+  /* ---- Maus: nur mit gedrückter linker Taste ---- */
+  await drawWith(page, 1, [[200, 300], [600, 300]]);
+  expect(isDark(await drawPx(page, 1, 400, 300))).toBe(true);   // Schwarz, dünn
+  await page.mouse.move(100, 100); await page.mouse.move(400, 120, { steps: 6 });   // bewegen ohne Taste: kein Strich
+  const c1 = page.locator("#dc-1"), b1 = await c1.boundingBox();
+  await page.mouse.move(b1.x + b1.width * 0.1, b1.y + b1.height * 0.75);
+  await page.mouse.move(b1.x + b1.width * 0.4, b1.y + b1.height * 0.75, { steps: 10 });
+  expect(isWhite(await drawPx(page, 1, 320, 720))).toBe(true);
+  await drawWith(page, 1, [[100, 820], [500, 820]], { button: "right" });   // rechte Maustaste: kein Strich
+  expect(isWhite(await drawPx(page, 1, 300, 820))).toBe(true);
+  await expect(page.locator("#dc-1")).toHaveAttribute("aria-label", "Zeichenfläche zu Aufgabe 1 – mit deiner Zeichnung");
+  await expect(w.locator(".draw-undo")).toBeEnabled();
+  await expect(w.locator(".draw-save")).toBeEnabled();
+  // jeder Strich steht gleich im Zwischenstand: Textform „[Foto]“, das Bild als JPEG (1280 × 960), Zustand „open“
+  await expect.poll(async () => ((await draftOf()) || {}).drawings).toEqual(["open", null]);
+  let d = await draftOf();
+  expect(d.answers).toEqual(["[Foto]", ""]);
+  expect(d.photos[0]).toMatch(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/);
+  expect(d.photos[1]).toBeNull();
+  // Rot, dick; Radierer; Rückgängig
+  await w.getByRole("button", { name: "Farbe Rot – Zeichnung zu Aufgabe 1", exact: true }).click();
+  await w.locator(".draw-thick").click();
+  await expect(w.locator(".draw-color").nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(w.locator(".draw-color").first()).toHaveAttribute("aria-pressed", "false");
+  await drawWith(page, 1, [[200, 500], [900, 500]]);
+  expect(isRed(await drawPx(page, 1, 700, 500))).toBe(true);
+  expect(isRed(await drawPx(page, 1, 700, 505))).toBe(true);   // dick: 12 Pixel
+  await w.locator(".draw-erase").click();
+  await expect(w.locator(".draw-erase")).toHaveAttribute("aria-pressed", "true");
+  await expect(w.locator(".draw-color[aria-pressed=true]")).toHaveCount(0);
+  await drawWith(page, 1, [[700, 440], [700, 560]]);
+  expect(isWhite(await drawPx(page, 1, 700, 500))).toBe(true);
+  await w.locator(".draw-undo").click();
+  expect(isRed(await drawPx(page, 1, 700, 500))).toBe(true);   // radiert – und zurückgenommen
+  // Stift (Pointer Events wie auf dem Tablet): zeichnet; eine Berührung kurz danach (Handballen) nicht; liegt die Hand zuerst auf,
+  // verwirft der Stift diesen Strich
+  await w.getByRole("button", { name: "Farbe Blau – Zeichnung zu Aufgabe 1", exact: true }).click();
+  await w.locator(".draw-thin").click();
+  await pointerStrokes(page, 1, [["pen", 11, [[200, 120], [500, 120]]], ["touch", 12, [[200, 620], [500, 620]]]]);
+  expect(isBlue(await drawPx(page, 1, 350, 120))).toBe(true);
+  expect(isWhite(await drawPx(page, 1, 350, 620))).toBe(true);
+  await page.waitForTimeout(2700);   // eine Weile kein Stift: der Finger zeichnet
+  await pointerStrokes(page, 1, [["touch", 15, [[1000, 200], [1000, 400]]]]);
+  expect(isBlue(await drawPx(page, 1, 1000, 300))).toBe(true);
+  // die Hand liegt zuerst auf (Berührung, noch kein Stift), dann setzt der Stift auf: der Strich der Hand verschwindet
+  await pointerStrokes(page, 1, [["touch", 13, [[600, 700], [900, 700]], "down"]]);
+  expect(isBlue(await drawPx(page, 1, 750, 700))).toBe(true);
+  await pointerStrokes(page, 1, [["pen", 14, [[600, 760], [900, 760]]], ["touch", 13, [[900, 700]], "up"]]);
+  expect(isWhite(await drawPx(page, 1, 750, 700))).toBe(true);
+  expect(isBlue(await drawPx(page, 1, 750, 760))).toBe(true);
+  if (shots) {
+    await page.locator("#t-1").screenshot({ path: join(shots, "7w-zeichnen.png") });
+    await page.setViewportSize({ width: 390, height: 844 });   // Handy: Werkzeuge brechen um, die Fläche bleibt 4:3
+    await page.locator("#a-1 .draww").screenshot({ path: join(shots, "7w-zeichnen-handy.png") });
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
+
+  /* ---- Alles löschen (mit Rückfrage) und Rückgängig; ein Bild ersetzt die Zeichnung nur nach Rückfrage ---- */
+  await w.locator(".draw-clear").click();
+  expect(await confirmDialog(page, "Zeichnung löschen?")).toBe("Deine Zeichnung zu Aufgabe 1 wird gelöscht. Mit „Rückgängig“ kannst du das danach noch zurücknehmen.");
+  expect(isWhite(await drawPx(page, 1, 400, 300))).toBe(true);
+  await expect(w.locator(".draw-save")).toBeDisabled();
+  await expect(w.locator(".draw-undo")).toBeFocused();
+  await expect.poll(async () => ((await draftOf()) || {}).answers).toEqual(["", ""]);   // leer: kein Bild mehr im Zwischenstand
+  expect((await draftOf()).photos).toBeUndefined();
+  await w.locator(".draw-undo").click();
+  expect(isDark(await drawPx(page, 1, 400, 300))).toBe(true);
+  await expect.poll(async () => ((await draftOf()) || {}).answers).toEqual(["[Foto]", ""]);
+  await w.locator("input.photo-file").nth(1).setInputFiles({ name: "anders.png", mimeType: "image/png", buffer: makePng(400, 300, [200, 60, 30]) });
+  expect(await confirmDialog(page, "Zeichnung ersetzen?", false)).toBe("Deine Zeichnung zu Aufgabe 1 wird durch das ausgewählte Bild ersetzt. Abgegeben wird nur ein Bild.");
+  await expect(w.locator(".photo-stat")).toHaveText("Deine Zeichnung bleibt.");
+  await expect(w.locator(".draww")).toBeVisible();
+  expect(isDark(await drawPx(page, 1, 400, 300))).toBe(true);
+
+  /* ---- „Zeichnung speichern“ sperrt, Neuladen stellt alles wieder her, „Zeichnung ändern“ gibt frei ---- */
+  await w.locator(".draw-save").click();
+  await expect(w.locator(".draw-stat")).toHaveText(DRAW_SAVED_E2E);
+  await expect(w.locator(".draw-save")).toHaveText("Zeichnung ändern");
+  await expect(w.locator(".draw-save")).toBeFocused();
+  await expect(page.locator("#dc-1")).toHaveAttribute("aria-label", "Zeichenfläche zu Aufgabe 1 – Zeichnung gespeichert");
+  for (const sel of [".draw-color", ".draw-thin", ".draw-thick", ".draw-erase", ".draw-undo", ".draw-clear"]) await expect(w.locator(sel).first()).toBeDisabled();
+  await drawWith(page, 1, [[200, 880], [700, 880]]);   // gesperrt: nichts ändert sich
+  expect(isWhite(await drawPx(page, 1, 450, 880))).toBe(true);
+  await expect.poll(async () => ((await draftOf()) || {}).drawings).toEqual(["saved", null]);
+  const savedPhoto = (await draftOf()).photos[0];
+  if (shots) await page.locator("#t-1").screenshot({ path: join(shots, "7w-gespeichert.png") });
+  await typeAt(page, "#a-2", "Verdunstung und Niederschlag.");
+  await page.waitForTimeout(700);
+  await page.reload();
+  await page.click("#resume-btn");
+  await expect(page.locator("#screen-editor")).toHaveClass(/active/);
+  await expect(w.locator(".draw-save")).toHaveText("Zeichnung ändern");
+  await expect.poll(async () => isDark(await drawPx(page, 1, 400, 300))).toBe(true);   // die Zeichnung als Ausgangsbild
+  expect(isRed(await drawPx(page, 1, 300, 500))).toBe(true);
+  await expect(w.locator(".draw-undo")).toBeDisabled();   // die einzelnen Striche kennt nur der Arbeitsspeicher
+  await w.locator(".draw-save").click();
+  await expect(w.locator(".draw-stat")).toHaveText("Du kannst weiterzeichnen. Ist deine Zeichnung fertig, klicke wieder auf „Zeichnung speichern“.");
+  await expect(w.locator(".draw-save")).toHaveText("Zeichnung speichern");
+  await expect.poll(async () => ((await draftOf()) || {}).drawings).toEqual(["open", null]);
+  await drawWith(page, 1, [[200, 880], [700, 880]]);
+  expect(isDark(await drawPx(page, 1, 450, 880))).toBe(true);
+  expect(isDark(await drawPx(page, 1, 400, 300))).toBe(true);   // weiter auf der bisherigen Zeichnung
+  await expect.poll(async () => ((await draftOf()) || {}).photos[0]).not.toBe(savedPhoto);
+
+  /* ---- Abgabe: der Dialog nennt die noch offene Zeichnung – sie zählt trotzdem ---- */
+  await page.click("#submit-btn");
+  expect(await confirmDialog(page, "Jetzt abgeben?")).toBe("Deine Zeichnung zu Aufgabe 1 hast du noch nicht mit „Zeichnung speichern“ abgeschlossen – sie wird so abgegeben, wie sie jetzt ist.\n" +
+    "Nach der Abgabe kannst du deine Antworten nicht mehr ändern. Deine Antworten gehen verschlüsselt an deine Lehrkraft; nur sie kann sie lesen.");
+  await expect(page.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
+  const priv = await teacherPriv();
+  const row = (await d1Query(`SELECT stage, envelope FROM submissions WHERE sheet_code='${code}'`))[0];
+  expect(row.stage).toBe("final");
+  const fin = await openEnvelope(priv, JSON.parse(row.envelope));
+  expect(Object.keys(fin.answers[0]).sort()).toEqual(["drawn", "final", "first", "photo"]);
+  expect(fin.answers[0].drawn).toBe(true);
+  expect(fin.answers[0].final).toBe("[Foto]");
+  expect(fin.answers[0].photo).toMatch(/^data:image\/jpeg;base64,\/9j\//);
+  expect(row.envelope).not.toContain(fin.answers[0].photo.slice(23, 120));
+  expect(fin.answers[1]).toEqual({ first: "Verdunstung und Niederschlag.", final: "Verdunstung und Niederschlag." });
+  const [sdl] = await Promise.all([page.waitForEvent("download"), page.click("#done-pdf")]);
+  const st = pdfStructure(await readFile(await sdl.path()));
+  expect(st.s).toMatch(/\/Type \/XObject \/Subtype \/Image \/Width 1280 \/Height 960 \/ColorSpace \/DeviceRGB \/BitsPerComponent 8 \/Filter \/DCTDecode/);
+  await closePage(s);
+
+  /* ---- Lehrkraft: „Abgegebene Zeichnung“, herunterladen als Zeichnung ---- */
+  await tp.click("#b-res-back");
+  await expect(tp.locator("#t-sel-code")).toHaveText(shown);
+  await expect(tp.locator("#t-sel-tasks .ansinfo").nth(0)).toContainText("Antwortart: Foto oder Zeichnung");
+  await expect(tp.locator("#t-sel-tasks .ansinfo").nth(0)).toContainText("oder zeichnen direkt auf einer weißen Fläche (z. B. ein Schaubild)");
+  await tp.locator("#t-subs-body tr.main").first().click();
+  const det = tp.locator("#t-subs-body tr.details").first();
+  await expect(det.locator(".dtask").nth(0).locator("table.cmp th")).toHaveText(["Abgegebene Zeichnung"]);
+  await expect(det.locator(".dtask").nth(0).locator(".dphoto img")).toHaveAttribute("src", fin.answers[0].photo);
+  await expect(det.locator(".dtask").nth(0).locator(".dphoto .photo-meta")).toHaveText(/^1280 × 960 Pixel · \d+ KB$/);
+  await expect(det.locator(".dtask").nth(0).locator(".dphoto-view")).toHaveAccessibleName("Zeichnung zu Aufgabe 1 – vergrößern");
+  if (shots) await det.locator(".dtask").nth(0).screenshot({ path: join(shots, "7w-lehrkraft.png") });
+  await expect(det.locator(".dphoto-dl")).toHaveText("Zeichnung herunterladen");
+  const [pdl] = await Promise.all([tp.waitForEvent("download"), det.locator(".dphoto-dl").click()]);
+  expect(pdl.suggestedFilename()).toBe(`Feibeitsblatt-Zeichnung-${shown}-9a-ZeIc-Aufgabe-1.jpg`);
+  expect((await readFile(await pdl.path())).toString("base64")).toBe(fin.answers[0].photo.slice(23));
+
+  /* ---- Live-Gruppenarbeit: A zeichnet – B sieht die Aufgabe gesperrt, dann die Zeichnung; der Zustand gilt für alle ---- */
+  const a = await openPage(browser), b = await openPage(browser);
+  const A = a.page, B = b.page;
+  await enterCode(A, shown);
+  const { word, num } = await startGroupHost(A, ["MaxMu", "LiMu"], "8b");
+  await openGroupSheet(A);
+  await enterCode(B, shown);
+  await joinGroup(B, word, num);
+  await expect(B.locator("#screen-editor")).toHaveClass(/active/, { timeout: 30_000 });
+  await expect(B.locator("#live-state")).toHaveText(/^Live verbunden · 2 Geräte/, { timeout: 30_000 });
+  await drawWith(A, 1, [[200, 300], [600, 300], [600, 600]], { up: false });   // die Taste noch gedrückt: B sieht die Aufgabe belegt
+  await expect(B.locator("#t-1")).toHaveClass(/live-locked/, { timeout: 15_000 });
+  await expect(B.locator("#a-1 .draw-color").first()).toBeDisabled();
+  await A.mouse.up();
+  await expect.poll(async () => isDark(await drawPx(B, 1, 400, 300)), { timeout: 20_000 }).toBe(true);
+  await expect(B.locator("#t-1")).not.toHaveClass(/live-locked/, { timeout: 20_000 });
+  await expect(B.locator("#a-1 .draw-save")).toBeEnabled();
+  await A.locator("#a-1 .draw-save").click();
+  await expect(A.locator("#a-1 .draw-save")).toHaveText("Zeichnung ändern");
+  await expect(B.locator("#a-1 .draw-save")).toHaveText("Zeichnung ändern", { timeout: 20_000 });
+  await B.locator("#a-1 .draw-save").click();   // B gibt frei – auch für A
+  await expect(A.locator("#a-1 .draw-save")).toHaveText("Zeichnung speichern", { timeout: 20_000 });
+  await drawWith(B, 1, [[800, 200], [1100, 200]]);
+  await expect.poll(async () => isDark(await drawPx(A, 1, 950, 200)), { timeout: 20_000 }).toBe(true);
+  expect(isDark(await drawPx(A, 1, 400, 300))).toBe(true);   // die Zeichnung von A bleibt
+  await closePage(a);
+  await closePage(b);
+
+  // aufräumen
   await tp.click("#t-del-sheet");
   await confirmDialog(tp, "Feibeitsblatt löschen?");
   await expect(tp.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");

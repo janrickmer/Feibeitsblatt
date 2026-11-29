@@ -15,8 +15,9 @@ Arbeitsblatt zum Ausdrucken herunterladen – mit Schreiblinien und einem QR-Cod
 Schüler:innen selbst abhaken, ob ihre Antworten die Erwartungen erfüllen. Unter dem Material einer Aufgabe lassen sich
 YouTube-Videos einbetten: Die Schüler:innen laden ein Video erst mit einem eigenen Klick (vorher lädt die Seite nichts von YouTube),
 auf dem analogen Arbeitsblatt führt ein QR-Code zum Video. Statt eines Textes kann die Antwort auch eine Tabelle, eine
-Weltkarten-Zuordnung oder ein **Foto** sein (z. B. vom eigenen Plakat – der Browser verkleinert es und gibt es nur
-verschlüsselt mit der Abgabe an Sie, nie an eine KI). Ein Feibeitsblatt kann auch das Finale eines
+Weltkarten-Zuordnung oder ein **Foto bzw. eine Zeichnung** sein (z. B. ein Foto vom eigenen Plakat oder ein Schaubild, das die
+Schüler:innen am Tablet direkt im Feibeitsblatt zeichnen – der Browser verkleinert das Bild und gibt es nur verschlüsselt mit der
+Abgabe an Sie, nie an eine KI). Ein Feibeitsblatt kann auch das Finale eines
 Escape-Rooms der Reihe sein: Dann kommen die Schüler:innen über den Link am Ende des Escape-Rooms (oder dessen
 Überblick-PDF) mit ihren Angaben und Ergebnissen aus dem Raum an (siehe [Lehrkraft, Schritt 8](#so-arbeiten-sie-als-lehrkraft)).
 Wer nicht fertig wird, klickt auf **„Zwischenstand sichern (online und als PDF-Datei)“**: Der Stand wird verschlüsselt
@@ -195,6 +196,20 @@ und auf der Seite „Impressum & Datenschutz“ (Link unten auf jeder Seite, sie
    ohne Foto gespeichert …“); bis die Seite neu lädt, bleibt das Foto trotzdem da, danach muss es neu aufgenommen werden
    (das Foto-Feld sagt es). Einfügen-Sperre und Tippzeit-Messung gibt es hier nicht. Zu dieser Antwortart gibt es kein
    KI-Feedback; in der Lösungs-PDF steht das Foto selbst.
+   **Zeichnung:** Statt eines Fotos können die Schüler:innen direkt auf einer weißen Fläche unter den Foto-Knöpfen
+   zeichnen (z. B. ein Schaubild) – am Tablet mit dem Finger oder dem Stift (Apple Pencil), am Laptop mit der Maus bei
+   gedrückter linker Taste. Zur Wahl stehen Schwarz (vorausgewählt), Rot, Grün, Blau und Gelb, dünne oder dicke Striche,
+   ein Radierer, „Rückgängig“ und „Alles löschen“ (mit Rückfrage). Wer außerhalb von Feibeitsblatt zeichnet, lädt den
+   Screenshot über „Bild auswählen“ hoch. Abgegeben wird genau ein Bild: Ein Foto ersetzt eine Zeichnung nur nach
+   Rückfrage („Zeichnung ersetzen?“), und ist ein Foto da, führt „Stattdessen zeichnen“ (mit Rückfrage) zur Fläche zurück.
+   Jeder Strich steht sofort im Zwischenstand (die Zeichnung als JPEG wie ein Foto, 1280 × 960 Pixel); **„Zeichnung
+   speichern“** sperrt sie gegen versehentliches Ändern, **„Zeichnung ändern“** gibt sie wieder frei. Auch eine nicht
+   gespeicherte Zeichnung zählt – der Abgabe-Dialog weist darauf hin („Deine Zeichnung zu Aufgabe 1 hast du noch nicht mit
+   „Zeichnung speichern“ abgeschlossen – sie wird so abgegeben, wie sie jetzt ist.“). Die einzelnen Striche kennt nur der
+   Arbeitsspeicher: Nach dem Neuladen ist die Zeichnung ein Bild, auf dem weitergezeichnet werden kann („Rückgängig“ greift
+   erst für neue Striche). Liegt beim Schreiben mit dem Stift die Hand auf, zeichnet sie nicht mit. In der
+   Live-Gruppenarbeit sehen die anderen Geräte die Zeichnung nach jedem Strich; solange auf einem Gerät gezeichnet wird,
+   ist die Aufgabe für die anderen gesperrt, und „Zeichnung speichern“ bzw. „Zeichnung ändern“ gilt für alle.
    **Lückentext:** Der Text steht mit seinen Lücken im Fließtext. **Mit Bausteinen** stehen die Wörter darunter (alphabetisch,
    vielleicht mit falschen dazwischen): Baustein antippen, dann die Lücke – oder ihn hineinziehen (Maus, Finger, Stift); per
    Tastatur dasselbe mit Enter. Eine gefüllte Lücke antippen legt ihren Baustein zurück. **Ohne Vorgaben** hat jede Lücke ein
@@ -545,7 +560,7 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    Datenschutzhinweis eines solchen Blattes nennt YouTube (Google) von selbst. Videos gehen nie an die KI – sie kennt also
    weder den Link noch den Inhalt eines Videos. Auf dem analogen Arbeitsblatt steht je Video ein QR-Code (Schritt 7).
    **Antwortart:** Unter „Antwortart“ wählen Sie je Aufgabe, wie die Schüler:innen antworten: **Textfeld** (Vorgabe),
-   **Tabelle**, **Weltkarten-Zuordnung** oder **Foto**. Bei der Tabelle tragen Sie die Spaltenüberschriften ein (eine je Zeile
+   **Tabelle**, **Weltkarten-Zuordnung**, **Foto oder Zeichnung** oder **Lückentext**. Bei der Tabelle tragen Sie die Spaltenüberschriften ein (eine je Zeile
    oder durch „;“ getrennt, höchstens 8 mit je 60 Zeichen) und die Zahl der vorgegebenen Zeilen (1 bis 30); eine
    Vorschau zeigt den Tabellenkopf. Darunter können Sie in einem Raster **Vorgaben** eintragen (optional, je Zelle
    höchstens 200 Zeichen, zusammen höchstens 3.000): Was dort steht, sehen die Schüler:innen schon in ihrer Tabelle – grau
@@ -563,9 +578,10 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    auf höchstens 400 Pixel; sie zählen nicht zu den fünf Bildern je Aufgabe, aber zur Speichergrenze von 12 MB je
    Blatt. Die richtigen Länder gibt der Server den Schüler:innen nie im Klartext, sondern nur als Prüfwerte (SHA-256
    aus Code, Karte und Land) – wer sich auskennt, kann diese mit etwas Aufwand allen Ländern zuordnen; geheim ist die
-   Lösung damit also nicht. Beim **Foto** nehmen die Schüler:innen ein Foto auf oder wählen ein Bild aus (z. B. ihr
-   Plakat); was darauf zu sehen sein soll, schreiben Sie in die Aufgabenstellung – weitere Angaben gibt es nicht. Der
-   Browser verkleinert das Foto (längste Seite 1280 Pixel, je höchstens 200 KB, bei drei Foto-Aufgaben je etwa 133 KB)
+   Lösung damit also nicht. Bei **Foto oder Zeichnung** nehmen die Schüler:innen ein Foto auf, wählen ein Bild aus (z. B. ihr
+   Plakat oder einen Screenshot) oder zeichnen direkt auf einer weißen Fläche (z. B. ein Schaubild; Finger, Stift oder Maus,
+   fünf Farben, Radierer); abgegeben wird genau ein Bild. Was darauf zu sehen sein soll, schreiben Sie in die
+   Aufgabenstellung – weitere Angaben gibt es nicht. Der Browser verkleinert das Bild (längste Seite 1280 Pixel, je höchstens 200 KB, bei drei Foto-Aufgaben je etwa 133 KB)
    und gibt es nur verschlüsselt mit der Abgabe an Sie; höchstens drei Foto-Aufgaben je Blatt, weil alle Fotos in den
    einen verschlüsselten Umschlag der Abgabe passen müssen. Auch diese Antwortart braucht keinen Auftrag an die KI und
    geht nie an die KI (ein vorher eingetragener Auftrag wird verworfen); eine Checkliste (Schritt 7) können Sie trotzdem
@@ -639,7 +655,9 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    erscheint dort als Tabelle, eine Weltkarten-Zuordnung als Liste („Kaffee → Brasilien“) mit „Zugeordnet: x von n“.
    Ein **Foto** steht in einer eigenen Spalte „Abgegebenes Foto“ als Vorschau mit Größe; ein Klick vergrößert es,
    „Foto herunterladen“ speichert es als JPEG (im Dateinamen Code, Klasse, Kürzel und Aufgabe, nie der Geburtstag), und in
-   der Lösungs-PDF steht es eingebettet. Ein Erstversuch enthält noch kein Foto („ein Foto kommt erst mit der Abgabe“).
+   der Lösungs-PDF steht es eingebettet. Hat die Schüler:in direkt im Feibeitsblatt gezeichnet, heißt die Spalte „Abgegebene
+   Zeichnung“ (Knopf „Zeichnung herunterladen“, Datei `Feibeitsblatt-Zeichnung-…`). Ein Erstversuch enthält noch kein Foto
+   („ein Foto kommt erst mit der Abgabe“).
    Mit Fotos sind Abgaben deutlich größer (je Foto etwa 0,15–0,3 MB, verschlüsselt) – das Laden der Abgaben dauert dann
    entsprechend länger.
    In den aufgeklappten „Aufgaben und Aufträge an die KI“ eines Blattes steht je Aufgabe die Antwortart, bei der Weltkarte
@@ -1565,7 +1583,10 @@ der Cloudflare-Dokumentation prüfen); und die Fragen zu Art. 26/28 DSGVO für D
   weder der Server noch Sie lesen können. Für das KI-Feedback und die finale KI-Rückmeldung schickt der
   Browser statt des Fotos nur den Vermerk „[Foto]“, und die Foto-Aufgabe selbst steht nie im Prompt. Der
   Datenschutzhinweis eines Blattes mit Foto-Aufgabe sagt das in einem eigenen Absatz (Kurzfassung und „Welche Daten?“),
-  die Seite „Impressum & Datenschutz“ in einem eigenen Abschnitt.
+  die Seite „Impressum & Datenschutz“ in einem eigenen Abschnitt. Eine **Zeichnung**, die direkt im Feibeitsblatt
+  entsteht, behandelt die Seite genauso (JPEG im Zwischenstand und in der Abgabe, dazu nur der Vermerk, ob sie gezeichnet
+  und ob sie mit „Zeichnung speichern“ abgeschlossen ist); die Hinweise sagen das je in einem Satz. Die Zeichenfläche liest
+  nur die Zeigerbewegungen auf der Fläche selbst (Pointer Events), nichts davon wird gespeichert außer dem fertigen Bild.
 - **Checkliste (Lehrkraft):** Gleich nach „Code generieren“ (bei älteren Blättern beim ersten Öffnen von „Analoges
   Arbeitsblatt als PDF herunterladen“, außerdem bei „Neu von der KI vorschlagen lassen“) schickt der Server
   **Aufgabenstellungen, den Text des Materials (ohne Link-Adressen), die Spalten von Tabellen und Ihre Aufträge an die
