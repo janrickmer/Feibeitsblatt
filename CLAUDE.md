@@ -2,7 +2,7 @@
 
 Schreibeditor mit Aufgabencodes (Design und Tippzeit-Messung wie im Feiditor – die Färbung sieht nur die Lehrkraft; die Kurzfassung
 des Datenschutzhinweises nennt die Messung in einem Satz, Widerspruch per Schalter im eigenen Abschnitt des ausführlichen Hinweises): Lehrkraft legt Aufgaben +
-Aufträge an die KI an (worauf sie beim Feedback achten soll; intern `solution`; Aufgabenstellung und Material formatierbar; bis zu 3 YouTube-Videos je Aufgabe unter dem Material, geladen erst nach Klick; Antwort als Textfeld, Tabelle, Weltkarten-Zuordnung oder Foto) → Code → Einzel- oder Partner-/Gruppenarbeit (Gruppen live an einem oder mehreren Geräten mit Zugangswort und Zahlencode, siehe Live-Gruppenarbeit) → Schüler:innen schreiben (Einfügen gesperrt), LanguageTool-Prüfung, KI-Feedback (freiwillig, je Aufgabe
+Aufträge an die KI an (worauf sie beim Feedback achten soll; intern `solution`; Aufgabenstellung und Material formatierbar; bis zu 3 YouTube-Videos je Aufgabe unter dem Material, geladen erst nach Klick; Antwort als Textfeld, Tabelle, Weltkarten-Zuordnung, Foto oder Lückentext) → Code → Einzel- oder Partner-/Gruppenarbeit (Gruppen live an einem oder mehreren Geräten mit Zugangswort und Zahlencode, siehe Live-Gruppenarbeit) → Schüler:innen schreiben (Einfügen gesperrt), LanguageTool-Prüfung, KI-Feedback (freiwillig, je Aufgabe
 höchstens einmal – einzeln per „KI-Feedback nur zu dieser Aufgabe“ oder für die übrigen zusammen, siehe KI-Feedback je Aufgabe),
 überarbeiten, verschlüsselt abgeben (danach finale KI-Rückmeldung zur abgegebenen Fassung – abwählbar, der Server legt sie verschlüsselt
 für die Lehrkraft zur Abgabe, Download höchstens 30/60/90 s gesperrt (Einstellung der Lehrkraft), sonst steht die Checkliste in der
@@ -1095,6 +1095,34 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Zwischenstand, Neuladen, Ersetzen (400 × 300), Entfernen abgebrochen, kein Bild → Meldung, KI-Feedback nur mit „[Foto]“ (Prompt ohne die
   Aufgabe), Erstversuch ohne Foto, Abgabe in D1 entschlüsselt mit `photo`, `final_env` passt (`ah`), Lösungs-PDF mit `/DCTDecode`,
   Lehrkraft-Details, Vergrößern, Herunterladen (Name und Bytes), Lösungs-PDF der Übersicht, analoges Arbeitsblatt, Sicherung und Import.
+- **Antwortart Lückentext** (Wunsch der Lehrkraft vom 29.11.2026; Entscheidungen: beurteilt nur über das KI-Feedback – keine Sofortprüfung –,
+  Ablenker optional, Antippen + Ziehen, auch in Unterricks): `{type:"gap", mode:"bank"|"free", parts:[gaps+1 × Text], gaps:[{a, alts?}], extra?}`
+  (`validateGap` in lib.js, `LIMITS.gapCount` 40, `gapText` 4000, `gapWord` 80, `gapAlts` 5 nur "free", `gapExtra` 20 nur "bank"; „[“/„]“ → „(“/„)“,
+  in Wörtern „|“ → „/“). `teacherAnswer` ganz, `publicAnswer` per `gapOut(a, false)` **nie die Lösungen** – mit Bausteinen `bank` = alle Lösungen und
+  Ablenker alphabetisch. Der Auftrag an die KI bleibt (optional); `wantsFeedback` ist beim Lückentext **immer** wahr (auch ohne Auftrag; `aiTasks`,
+  `ckWants` im Browser ebenso). Prompt (ai.js): im Block der Aufgabe (gecachter Teil, nicht im System-Prompt – Blätter ohne Lückentext bleiben
+  byte-gleich) „Lückentext (mit vorgegebenen Bausteinen|ohne Vorgaben) – `GAP_RULE_BANK`/`GAP_RULE_FREE`“ (ohne Vorgaben: Synonyme und Wörter mit
+  gleicher Bedeutung gelten, kleine Rechtschreibfehler machen ein passendes Wort nicht falsch), der Text mit „[Lücke n]“ (`gapPromptText`), bei
+  Bausteinen „Vorgegebene Bausteine“, „Lösungen der Lehrkraft“ (`gapSolutionText`, „(ebenfalls richtig: …)“), ohne Auftrag `GAP_BRIEF`; die Antwort
+  mit „Antwort als Lückentext: je Zeile „Lücke n: eingesetztes Wort“ …“. Ob das richtige Wort genannt wird, regeln die System-Prompts (vor der
+  Abgabe nur mit Erlaubnis des Auftrags, final immer). Checklisten-Prompt: nur der Text mit nummerierten Lücken, **nie die Lösungen**. Mock:
+  `gapSolutions`/`mockGap` („Lücke n stimmt.“ / „Lücke n: prüfe das Wort noch einmal.“). **Browser:** Block `/* GAP:BEGIN` … `/* GAP:END */` (reine
+  Funktionen, `test/unit/gap.test.mjs`): `GAP_LIMITS` (= LIMITS), `gapParse(src, bank)` (Schreibweise des Blatt-Editors und von Unterricks: Lösung in
+  eckigen Klammern, weitere richtige Wörter mit „|“ – nur ohne Vorgaben; Meldungen in Sie-Form), `gapSource`, `gapExtras`, `cleanGap(a, full)`,
+  **Textform** `gapText`/`gapVals` (je gefüllter Lücke „Lücke n: Wort“, leere fehlen, alles leer `""`), `gapFilled`/`gapReadable` (lesbar mit „[Wort]“
+  bzw. „[___]“ – PDF-Dateien über `gapParts`/`gapPartsOf`), `gapPlace` (Bausteine je Lücke, jeder einmal), Texte `GAP_HINT_FREE`/`GAP_HINT_BANK`/
+  `GAP_BUILDER_HINT`/`GAP_MODE_TEXT`. `gapWidget` (`div.gapw#a-n`, `p#gh-n`, `.gapw-text` mit `input.ginput` je Lücke bzw. `button.gslot` + `.gbank`
+  mit `button.gchip` (`aria-pressed`), Antippen Baustein → Lücke, gefüllte Lücke antippen legt zurück, Ziehen per Pointer Events ab `TAP_SLOP`
+  mit `.gghost`, Esc hebt die Wahl auf, `_apply` für die Live-Gruppenarbeit, `_typed` an den Feldern → `liveInput` getippt). `NO_TYPING_KINDS`/`TT_UNTYPED`
+  enthalten "gap" (keine Tippzeiten), die Einfügesperre gilt über `answerOf` (`input.ginput`), `autoGrow` nur für Textfelder; Knopf „KI-Feedback nur
+  zu dieser Aufgabe“ auch beim Lückentext. Blatt-Editor: Option „Lückentext“ (`.bans-gap`: Radios `.bgap-mode` ohne Vorauswahl – `b-gen` verlangt die
+  Wahl –, `#bg-n` Text, `#bx-n` Ablenker nur mit Bausteinen, `.bgap-stat` „n Lücken erkannt.“ bzw. die Meldung), `GAP_SOL_TEXT` unter dem (sichtbaren)
+  Auftrag. Lehrkraft: `gapSpecDom` (Blattdetails: Lösungen `.gsol` „[n: Wort / Synonym]“, Ablenker), `answerDom` (`.gfill`/`.gempty`), Sicherung (Datensatz
+  samt Lösungen, sichtbar in Klammer-Schreibweise), Vorlage/Import (`builderAnswer` → `gapSource`). Lösungs-, Zwischenstand- und Live-PDF zeigen den
+  Text mit den Einträgen, das analoge Arbeitsblatt `analogGap` (nummerierte Schreiblinien, mit Bausteinen „Bausteine: …“ alphabetisch). `#sheet-meta`
+  „Beim Lückentext füllst du die Lücken direkt im Text.“ Datenschutz unverändert (dieselben Daten wie eine Textantwort). E2E 7v (eigenes Blatt, wird
+  gelöscht; `GAP_SHOTS_OUT=<Ordner>` speichert Bildschirmfotos). Unterricks übernimmt den Block GAP per `scripts/fbanalog-sync.mjs` und vergleicht seinen
+  eigenen `fbGapParse` damit.
 - **Tippzeit-Messung (nur im Browser; Server, KI und Lösungs-PDF unverändert; nur Einzelarbeit):** **Partner- und Gruppenarbeit misst
   nie Tippzeiten** (Entscheidung des Betreibers vom 24.11.2026 – mehrere schreiben am selben Text; auch im Rückfall ohne Live-Verbindung
   und bei weitergeschriebenen älteren Gruppen-Ständen): `ttMeasured(sh, group)` ist für Gruppen falsch (kein `TT_SHORT`, kein Abschnitt

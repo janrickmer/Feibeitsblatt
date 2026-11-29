@@ -43,7 +43,8 @@ export function parseFeedbackPrompt(text) {
   const out = [];
   for (let i = 1; i < parts.length; i += 2) {
     const seg = parts[i + 1], nr = Number(parts[i]);
-    out.push({ nr, task: grab(seg, "Aufgabenstellung:"), material: grab(seg, "Material zur Aufgabe"), solution: grab(seg, "Auftrag der Lehrkraft für das Feedback:"), answer: answers.has(nr) ? answers.get(nr) : "" });
+    out.push({ nr, task: grab(seg, "Aufgabenstellung:"), material: grab(seg, "Material zur Aufgabe"), solution: grab(seg, "Auftrag der Lehrkraft für das Feedback:"), answer: answers.has(nr) ? answers.get(nr) : "",
+      gaps: gapSolutions(grab(seg, "Lösungen der Lehrkraft:")) });
   }
   return out;
 }
@@ -57,9 +58,24 @@ export function firstSignificantWord(point) {
   const words = String(point).match(/[\p{L}\p{N}]+/gu) || [];
   return words.find((w) => w.length >= 4 && !STOP.has(w.toLowerCase())) || words[0] || "";
 }
+// Lückentext: „Lücke n: Lösung (ebenfalls richtig: a, b)“ je Zeile → [{n, ok: [richtige Wörter, klein]}]; ohne Block null
+function gapSolutions(text) {
+  if (!text) return null;
+  return text.split("\n").map((l) => /^Lücke (\d+): (.*?)(?: \(ebenfalls richtig: (.*)\))?$/.exec(l)).filter(Boolean)
+    .map((m) => ({ n: Number(m[1]), ok: [m[2], ...(m[3] ? m[3].split(", ") : [])].map((w) => w.trim().toLowerCase()) }));
+}
+// Antwort als Lückentext („Lücke n: Wort“ je Zeile) → Map n → Wort (klein)
+const gapAnswers = (text) => new Map(String(text).split("\n").map((l) => /^Lücke (\d+): (.*)$/.exec(l)).filter(Boolean).map((m) => [Number(m[1]), m[2].trim().toLowerCase()]));
+// Mock-Urteil je Lücke: richtig, wenn das Wort einer der Lösungen gleicht → „Lücke n stimmt.“ bzw. „Lücke n: prüfe das Wort noch einmal.“
+export function mockGap(gaps, answer) {
+  const got = gapAnswers(answer), gut = [], tipps = [];
+  for (const g of gaps) (g.ok.includes(got.get(g.n)) ? gut : tipps).push(g.ok.includes(got.get(g.n)) ? "Lücke " + g.n + " stimmt." : "Lücke " + g.n + ": prüfe das Wort noch einmal.");
+  return { gut, tipps };
+}
 export function mockFeedback(blocks) {
   return {
     aufgaben: blocks.map((b) => {
+      if (b.gaps) return { nr: b.nr, ...mockGap(b.gaps, b.answer) };
       const answer = b.answer.toLowerCase(), gut = [], tipps = [];
       for (const p of pointsOf(b.solution)) {
         const w = firstSignificantWord(p).toLowerCase();

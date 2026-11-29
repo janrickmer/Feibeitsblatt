@@ -295,7 +295,7 @@ test("fbtask: Bildschirm – Buttons je Aufgabe, Datenschutzsatz unter dem Butto
   assert.ok(dom.includes('class: "status fbt-stat", id: "fbt-st-" + n, role: "status", "aria-live": "polite"'));
   assert.ok(!dom.includes("ltbtn"));   // eigene Klasse (E2E zählt die Buttons der Rechtschreibprüfung)
   const bt = body("function buildTasks() {", "\n}\n");
-  assert.ok(bt.includes("const fbt = perTask && (isText || spec.type === \"table\") && S.sheet.aiTasks.includes(n) ? fbtDom(n) : null;"));
+  assert.ok(bt.includes("const fbt = perTask && (isText || spec.type === \"table\" || spec.type === \"gap\") && S.sheet.aiTasks.includes(n) ? fbtDom(n) : null;"));
   assert.ok(bt.includes('{ class: "fbbox hidden", id: "fb-" + n, tabindex: "-1" }'));
   // Ablauf-Kasten: beim Senden 4, während einer Anfrage 2, mit KI-Feedback 3, sonst 1
   assert.ok(body("function renderSteps() {", "\n}\n").includes("const cur = ai ? (S.submitting ? 4 : S.busyFeedback ? 2 : S.feedback ? 3 : 1) : (S.submitting ? 2 : 1);"));

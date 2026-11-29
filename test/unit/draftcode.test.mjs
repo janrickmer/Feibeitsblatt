@@ -432,7 +432,7 @@ function fmtCode(c) { c = String(c || ""); return c.length === 6 ? c.slice(0, 3)
 const isGroup = (p) => !!(p && Array.isArray(p.gruppe));
 const personLabel = (p) => (isGroup(p) ? p.gruppe.join(", ") + " · Klasse " + p.klasse : p.vorname + " · " + p.nachname + " · Klasse " + p.klasse);
 const PUBLIC_URL = "https://feibeitsblatt.janrickmer.de/", FB_NOT_DONE = "Anfrage nicht abgeschlossen";
-${block}${blk("FBTASK")}${blk("PHOTO")}
+${block}${blk("FBTASK")}${blk("PHOTO")}${blk("GAP")}
 ${body("function normFb(r) {", "\n}\n")}
 }
 ${body("function pdfPager() {", "\n}\n")}

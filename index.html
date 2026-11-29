@@ -510,6 +510,27 @@
   input.bans-pre:focus{outline:none; box-shadow:inset 0 0 0 2px var(--accent2); background:#fff}
   .tpre-hint{margin:6px 0 0}
   .tablew-bar{margin:6px 0 0}
+  /* Antwortart Lückentext (Block GAP): Text mit Lücken; ohne Vorgaben Felder im Fließtext, mit Bausteinen Knöpfe zum Antippen/Ziehen */
+  .gapw-text{white-space:pre-wrap; overflow-wrap:anywhere; font-family:var(--serif); font-size:17px; line-height:2.2; background:var(--paper2); border:1px solid var(--line);
+    border-radius:8px; padding:10px 14px; margin:0 0 8px}
+  input.ginput{display:inline-block; max-width:100%; min-height:30px; margin:0 3px; padding:1px 6px; font:inherit; line-height:1.4; color:var(--ink); background:#fff;
+    border:0; border-bottom:2px solid var(--accent2); border-radius:4px 4px 0 0; vertical-align:baseline}
+  input.ginput:focus{outline:none; box-shadow:0 0 0 2px var(--accent2)}
+  input.ginput[readonly]{background:var(--soft)}
+  .gslot{display:inline-block; min-width:5.5em; min-height:32px; margin:0 3px; padding:1px 10px; font:inherit; line-height:1.4; vertical-align:baseline; cursor:pointer;
+    color:var(--muted); background:#fff; border:2px dashed var(--accent2); border-radius:6px; touch-action:none}
+  .gslot.filled{color:var(--ink); border-style:solid; background:#fff8e6}
+  .gslot.over{background:var(--orange-cur)}
+  .gslot:focus-visible, .gchip:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
+  .gbank{display:flex; flex-wrap:wrap; gap:8px; margin:0 0 6px}
+  .gchip{min-height:44px; padding:6px 14px; font-family:var(--serif); font-size:17px; color:var(--ink); background:#fff; border:1px solid var(--accent2); border-radius:8px;
+    box-shadow:0 1px 0 var(--line); cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none}
+  .gchip.sel{background:var(--orange-cur); border-color:var(--orange); box-shadow:0 0 0 2px var(--orange)}
+  .gchip[aria-disabled="true"], .gslot[aria-disabled="true"]{opacity:.6; cursor:default}
+  .gghost{position:fixed; z-index:1000; pointer-events:none; transform:translate(-50%, -60%); box-shadow:0 6px 18px var(--shadow); min-height:0}
+  .gfill{font-weight:700; text-decoration:underline; text-underline-offset:3px}
+  .gempty{color:var(--muted)}
+  .gsol{font-weight:700}
   /* Antwortart Foto (Schreibbereich: Vorschau, Knöpfe, Hinweis; Lehrkraft: Vorschau in den Details) */
   .photow{font-family:var(--sans)}
   .photo-pic{margin:0 0 8px}
@@ -597,6 +618,12 @@
   .bans .anslbl.minor{margin-top:10px}
   .bans-type{width:100%; max-width:320px; font-size:14px; padding:6px 8px; border-radius:7px}
   .bans-cols{font-family:var(--sans); font-size:14.5px}
+  .bgap-modes{border:0; margin:0; padding:0}
+  .bans label.bgap-opt{display:flex; flex-wrap:nowrap; gap:10px; min-height:44px; margin:4px 0 0; font-size:14px; align-items:center; text-transform:none; letter-spacing:0; color:var(--ink)}
+  .bgap-opt input{width:20px; height:20px; flex:0 0 auto; margin:0}
+  .bans .bgap-text{font-family:var(--serif); font-size:15.5px}
+  .bans input.bgap-extra{width:100%; font-size:15px; padding:6px 8px; font-family:var(--sans)}
+  .bgap-stat.bad{color:var(--red)}
   .bans-rowsline{display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center}
   .bans-rowsline .anslbl.minor{margin:6px 0 0; flex:0 0 100%}
   .bans input.bans-rows{width:90px; font-size:15px; padding:6px 8px; font-family:var(--sans)}
@@ -2476,7 +2503,7 @@ function liveCleanSol(o, d) {
     ? { ai: o.checklist.ai === true, points: o.checklist.points.slice(0, 30).map((ps) => (Array.isArray(ps) ? ps : []).filter((x) => typeof x === "string" && x.trim()).slice(0, 8).map((x) => x.slice(0, 160))) }
     : o.checklist === false ? false : null;
   return { code: o.code, title: str(o.title, 200), tasks: (Array.isArray(o.tasks) ? o.tasks : []).slice(0, n).map((t) => str(t, 4000)),
-    kinds: (Array.isArray(o.kinds) ? o.kinds : []).slice(0, n).map((k) => (["text", "table", "map", "photo"].includes(k) ? k : "text")),
+    kinds: (Array.isArray(o.kinds) ? o.kinds : []).slice(0, n).map((k) => (["text", "table", "map", "photo", "gap"].includes(k) ? k : "text")),
     person: { gruppe: person.gruppe, klasse: person.klasse }, answers, feedback: fb && fb.some(Boolean) ? fb : null, feedbackError: str(o.feedbackError, 200),
     noAi: ["declined", "unavailable", "none"].includes(o.noAi) ? o.noAi : "", receivedAt: Number.isSafeInteger(o.receivedAt) && o.receivedAt > 0 ? o.receivedAt : 0,
     finalWanted: typeof o.finalWanted === "boolean" ? o.finalWanted : undefined, feedback2: f2, fb2: f2 ? "done" : o.fb2 === "pending" ? "pending" : "none", checklist: ck };
@@ -2926,7 +2953,7 @@ function ttSummary(head, parts) {
    dazu die Zeile über alle Aufgaben – keine bei Blättern nur mit Weltkarten und Fotos (dort wird nichts gemessen). Ohne KI-Feedback (noFb)
    eine Fassung ohne Bezeichnung (die abgegebene), beim Erstversuch nur die erste. noFb ist ein Boolean (ganzer Eintrag) oder je Aufgabe ein
    Boolean (KI-Feedback nur zu einzelnen Aufgaben: ohne eigenes Feedback eine Fassung ohne Bezeichnung). Der Rot-Anteil steht nie in der Liste. */
-const TT_UNTYPED = ["map", "photo"];          // Antwortarten ohne Tippzeiten (= NO_TYPING_KINDS außerhalb des Blocks)
+const TT_UNTYPED = ["map", "photo", "gap"];   // Antwortarten ohne Tippzeiten (= NO_TYPING_KINDS außerhalb des Blocks)
 function ttDetail(p, types, n, isFirst, noFb) {
   const specs = Array.from({ length: n }, (_, i) => (types && types[i]) || "text");
   const out = { sum: null, per: specs.map(() => ({ first: null, fin: null, line: null })) };
@@ -3893,6 +3920,7 @@ const oneLine = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u00
 function cleanAnswer(a, full, imageRe) {   // imageRe: Kennung eines Kartenbildes (Server: 16 Hex, Sicherung: Ref „<exportId>-<k>“)
   if (!a || typeof a !== "object") return { type: "text" };
   if (a.type === "photo") return { type: "photo" };
+  if (a.type === "gap") return cleanGap(a, full) || { type: "text" };   // Lückentext (Block GAP)
   if (a.type === "table") {
     const columns = (Array.isArray(a.columns) ? a.columns : []).slice(0, ANS_LIMITS.columns).map((c) => oneLine(c, ANS_LIMITS.columnName).replace(/\|/g, "/")).filter(Boolean);
     if (!columns.length) return { type: "text" };
@@ -3918,11 +3946,11 @@ function cleanAnswer(a, full, imageRe) {   // imageRe: Kennung eines Kartenbilde
   }
   return items.length ? { type: "map", map: "world", items } : { type: "text" };
 }
-const ANSWER_TYPE_LABEL = { text: "Textfeld", table: "Tabelle", map: "Weltkarten-Zuordnung", photo: "Foto" };
+const ANSWER_TYPE_LABEL = { text: "Textfeld", table: "Tabelle", map: "Weltkarten-Zuordnung", photo: "Foto", gap: "Lückentext" };
 // Antwortarten ohne KI (kein Auftrag an die KI, kein KI-Feedback, keine KI-Rückmeldung) – wie NO_AI_ANSWER_TYPES im Worker
 const NO_AI_KINDS = new Set(["map", "photo"]);
-// … und ohne Tippen: keine Tippzeiten, keine Einfügesperre, keine Rechtschreibprüfung
-const NO_TYPING_KINDS = new Set(["map", "photo"]);
+// … und ohne Tippzeiten (der Lückentext: einzelne Wörter, die Einfügesperre gilt in seinen Feldern trotzdem); ohne Rechtschreibprüfung
+const NO_TYPING_KINDS = new Set(["map", "photo", "gap"]);
 /* PHOTO:BEGIN – Antwortart Foto, reine Funktionen ohne Abhängigkeiten (test/unit/photo.test.mjs liest diesen Block)
  * Ein Foto ist ein JPEG, das der Browser verkleinert und neu kodiert hat (längste Seite ≤ PHOTO_MAX_SIDE px, ≤ photoBudget(n) Bytes bei
  * n Foto-Aufgaben – zusammen ≤ PHOTO_TOTAL_BYTES), als data:-URL (PHOTO_PREFIX + Standard-Base64). Die Textform der Antwort ist
@@ -3988,7 +4016,107 @@ function jpegInfo(u) {
 // PDF (/DCTDecode): nur Baseline, erweitert oder progressiv, Graustufen oder RGB/YCbCr, höchstens 4096 px je Seite
 const pdfPhotoOk = (x) => !!x && (x.sof === 0xC0 || x.sof === 0xC1 || x.sof === 0xC2) && (x.comps === 1 || x.comps === 3) && x.w <= 4096 && x.h <= 4096;
 /* PHOTO:END */
+/* GAP:BEGIN – Antwortart Lückentext, reine Funktionen ohne Abhängigkeiten (test/unit/gap.test.mjs liest diesen Block)
+ * Gespeichert (Server, Lehrkraft-Ansicht, Sicherung): {type:"gap", mode:"bank"|"free", parts:[Text vor, zwischen und nach den Lücken],
+ * gaps:[{a: Lösung, alts: weitere richtige Wörter (nur "free")}], extra: Ablenker (nur "bank")}; Schüler:innen bekommen nur parts und –
+ * mit Bausteinen – bank (alle Lösungen und Ablenker, alphabetisch). Im Blatt-Editor (und in Unterricks) schreibt die Lehrkraft den Text
+ * mit Lücken in eckigen Klammern: „Die Hauptstadt ist [Paris|Lutetia].“ – „|“ trennt weitere richtige Wörter. Textform der Antwort
+ * (Zwischenstand, Erstversuch, Abgabe, KI-Anfrage): je gefüllter Lücke eine Zeile „Lücke n: Wort“, leere Lücken fehlen, alles leer = "".
+ * Beurteilt wird nur über das KI-Feedback (ohne Vorgaben gelten Wörter mit gleicher Bedeutung, Entscheidung der Lehrkraft vom 29.11.2026). */
+const GAP_LIMITS = { count: 40, text: 4000, word: 80, alts: 5, extra: 20 };   // = LIMITS.gapCount, gapText, gapWord, gapAlts, gapExtra im Worker
+// ein Wort (Lösung, Synonym, Ablenker, Eintrag der Schüler:innen): einzeilig, ohne „[“, „]“ und „|“ (Zeichen der Lücken-Schreibweise)
+const gapClean = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()
+  .replace(/\[/g, "(").replace(/\]/g, ")").replace(/\|/g, "/").slice(0, n);
+// Text mit Lücken in eckigen Klammern → {parts, gaps:[{a, alts}]} | {error}; bank: mit Bausteinen (dann kein „|“)
+function gapParse(src, bank) {
+  const s = String(src == null ? "" : src).replace(/\r\n?/g, "\n"), parts = [], gaps = [];
+  let cur = "", i = 0, total = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === "]") return { error: "Eine „]“ steht ohne „[“ davor – Lücken stehen in eckigen Klammern, z. B. [Paris]." };
+    if (c !== "[") { cur += c; i++; continue; }
+    const e = s.indexOf("]", i + 1), o = s.indexOf("[", i + 1), k = gaps.length + 1;
+    if (e < 0) return { error: `Lücke ${k} ist nicht geschlossen – zu jeder „[“ gehört eine „]“.` };
+    if (o >= 0 && o < e) return { error: `In Lücke ${k} steht eine weitere „[“ – Lücken lassen sich nicht ineinander schachteln.` };
+    const raw = s.slice(i + 1, e).split("|").map((w) => gapClean(w, 1000)), words = [];
+    for (const w of raw) if (w && !words.some((x) => x.toLowerCase() === w.toLowerCase())) words.push(w);
+    if (!words.length) return { error: `Lücke ${k} ist leer – schreiben Sie das richtige Wort in die Klammern, z. B. [Paris].` };
+    if (words.some((w) => w.length > GAP_LIMITS.word)) return { error: `Lücke ${k}: Ein Wort ist zu lang (höchstens ${GAP_LIMITS.word} Zeichen).` };
+    if (bank && words.length > 1) return { error: `Lücke ${k}: Mit Bausteinen gibt es je Lücke genau ein richtiges Wort – weitere Wörter mit „|“ nur ohne Vorgaben.` };
+    if (words.length - 1 > GAP_LIMITS.alts) return { error: `Lücke ${k}: Höchstens ${GAP_LIMITS.alts} weitere richtige Wörter.` };
+    parts.push(cur); total += cur.length + words.join("").length; cur = "";
+    gaps.push({ a: words[0], alts: words.slice(1) });
+    i = e + 1;
+  }
+  parts.push(cur); total += cur.length;
+  if (!gaps.length) return { error: "Der Lückentext braucht mindestens eine Lücke – setzen Sie das fehlende Wort in eckige Klammern, z. B. [Paris]." };
+  if (gaps.length > GAP_LIMITS.count) return { error: `Der Lückentext hat zu viele Lücken (${gaps.length}, höchstens ${GAP_LIMITS.count}).` };
+  if (total > GAP_LIMITS.text) return { error: `Der Lückentext ist zu lang (höchstens ${GAP_LIMITS.text.toLocaleString("de-DE")} Zeichen).` };
+  return { parts, gaps };
+}
+// gespeicherte Form → Schreibweise des Blatt-Editors
+const gapSource = (spec) => spec.parts.map((p, k) => p + (k < spec.gaps.length ? "[" + [spec.gaps[k].a].concat(spec.gaps[k].alts || []).join("|") + "]" : "")).join("");
+// Ablenker aus dem Eingabefeld (durch Komma, Semikolon oder Zeilenumbruch getrennt) → Liste | {error}
+function gapExtras(src) {
+  const out = [];
+  for (const x of String(src == null ? "" : src).split(/[,;\n]+/)) { const w = gapClean(x, 1000); if (w && !out.includes(w)) out.push(w); }
+  if (out.some((w) => w.length > GAP_LIMITS.word)) return { error: `Ein Ablenker ist zu lang (höchstens ${GAP_LIMITS.word} Zeichen).` };
+  if (out.length > GAP_LIMITS.extra) return { error: `Höchstens ${GAP_LIMITS.extra} Ablenker.` };
+  return out;
+}
+// Daten vom Server bzw. aus einer Sicherung prüfen und kappen; full = Lehrkraft (mit Lösungen), sonst Schüler:innen (Bausteine)
+function cleanGap(a, full) {
+  if (!a || typeof a !== "object" || !Array.isArray(a.parts)) return null;
+  const mode = a.mode === "bank" ? "bank" : "free", n = a.parts.length - 1;
+  if (n < 1 || n > GAP_LIMITS.count) return null;
+  const parts = a.parts.map((p) => String(p == null ? "" : p).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, " ").slice(0, GAP_LIMITS.text));
+  const o = { type: "gap", mode, parts };
+  if (full) {
+    if (!Array.isArray(a.gaps) || a.gaps.length !== n) return null;
+    o.gaps = a.gaps.map((g) => ({ a: gapClean(g && g.a, GAP_LIMITS.word),
+      alts: mode === "free" && g && Array.isArray(g.alts) ? g.alts.slice(0, GAP_LIMITS.alts).map((x) => gapClean(x, GAP_LIMITS.word)).filter(Boolean) : [] }));
+    if (o.gaps.some((g) => !g.a)) return null;
+    o.extra = mode === "bank" && Array.isArray(a.extra) ? a.extra.slice(0, GAP_LIMITS.extra).map((x) => gapClean(x, GAP_LIMITS.word)).filter(Boolean) : [];
+  } else if (mode === "bank") o.bank = (Array.isArray(a.bank) ? a.bank : []).slice(0, GAP_LIMITS.count + GAP_LIMITS.extra).map((x) => gapClean(x, GAP_LIMITS.word)).filter(Boolean);
+  return o;
+}
+// Einträge je Lücke ↔ Textform „Lücke n: Wort“
+const GAP_LINE_RE = /^Lücke (\d{1,2}): (.*)$/;
+const gapText = (vals) => vals.map((v, k) => { const w = gapClean(v, GAP_LIMITS.word); return w ? "Lücke " + (k + 1) + ": " + w : ""; }).filter(Boolean).join("\n");
+function gapVals(text, n) {
+  const out = Array.from({ length: n }, () => "");
+  for (const l of String(text == null ? "" : text).split("\n")) {
+    const m = GAP_LINE_RE.exec(l), k = m ? Number(m[1]) - 1 : -1;
+    if (k >= 0 && k < n) out[k] = gapClean(m[2], GAP_LIMITS.word);
+  }
+  return out;
+}
+// lesbar (PDF-Dateien, Lehrkraft): der Text mit den Einträgen in eckigen Klammern, leere Lücken „[___]“
+const gapFilled = (parts, text) => { const v = gapVals(text, parts.length - 1); return parts.map((p, k) => p + (k < v.length ? "[" + (v[k] || "___") + "]" : "")).join(""); };
+// Einträge → Index des Bausteins je Lücke (jeder Baustein höchstens einmal; erst genau, dann ohne Groß-/Kleinschreibung), -1 = leer
+function gapPlace(bank, vals) {
+  const used = new Set();
+  return vals.map((v) => {
+    if (!v) return -1;
+    let j = bank.findIndex((b, x) => !used.has(x) && b === v);
+    if (j < 0) j = bank.findIndex((b, x) => !used.has(x) && b.toLowerCase() === v.toLowerCase());
+    if (j >= 0) used.add(j);
+    return j;
+  });
+}
+const GAP_HINT_FREE = "Schreibe in jede Lücke das passende Wort. Ein Wort mit gleicher Bedeutung zählt auch.";
+const GAP_HINT_BANK = "Tippe einen Baustein an und dann die Lücke, in die er gehört – oder ziehe ihn hinein. Tippst du eine gefüllte Lücke an, kommt ihr Baustein zurück. Jeder Baustein passt nur in eine Lücke; vielleicht bleiben welche übrig.";
+const GAP_BUILDER_HINT = "Schreiben Sie den Text und setzen Sie jedes Wort, das zur Lücke werden soll, in eckige Klammern: „Die Hauptstadt von Frankreich ist [Paris].“ " +
+  "Ohne Vorgaben können Sie weitere richtige Wörter mit „|“ anhängen: „[Großstadt|Metropole]“ – Wörter mit gleicher Bedeutung beurteilt die KI auch sonst als richtig. " +
+  `Höchstens ${GAP_LIMITS.count} Lücken. Die Lösungen bekommt die KI automatisch; die Schüler:innen sehen sie nicht.`;
+// Texte der Lückentexte je Aufgabe (null = andere Antwortart) – für die PDF-Dateien (gapFilled)
+const gapPartsOf = (specs) => (Array.isArray(specs) ? specs : []).map((a) => (a && a.type === "gap" && Array.isArray(a.parts) ? a.parts.map(String) : null));
+// eine Antwort lesbar: beim Lückentext der Text mit den Einträgen, sonst unverändert
+const gapReadable = (parts, text) => (Array.isArray(parts) && parts.length > 1 && String(text || "").trim() ? gapFilled(parts, text) : String(text || ""));
+const GAP_MODE_TEXT = { bank: "mit Bausteinen", free: "ohne Vorgaben (Wörter mit gleicher Bedeutung gelten auch)" };
+/* GAP:END */
 // Zahl der Foto-Aufgaben eines Blattes (S.sheet: answers = je Aufgabe die geprüfte Antwortart)
+const sheetHasGap = (sh) => !!(sh && Array.isArray(sh.answers) && sh.answers.some((a) => a && a.type === "gap"));
 const sheetPhotoCount = (sh) => (sh && Array.isArray(sh.answers) ? sh.answers.filter((a) => a && a.type === "photo").length : 0);
 /* Tabelle ↔ Text (cellText, tableText, tableRows): im Block TYPING oben, damit der Unit-Test die Tippzeit-Spiegel gegen sie prüft */
 /* Weltkarte ↔ Text: je zugeordneter Karte „Bezeichnung → Land“ in der Reihenfolge der Zuordnung, zuletzt „Zugeordnet: x von n“ */
@@ -4032,6 +4160,11 @@ function answerDom(text, spec, codes, info) {
       h("thead", null, [h("tr", null, row(lines[0]).map((c) => h("th", { scope: "col", text: c.v })))]),
       h("tbody", null, body.map((l, d) => h("tr", null, row(l).map((c, k) => cell(c, d, k)))))])]);
     return pre ? h("div", { class: "anspre" }, [tbl, h("p", { class: "fhint anspre-note", text: PRE_NOTE_TEACHER })]) : tbl;
+  }
+  if (spec && spec.type === "gap" && t.trim()) {   // der Text mit den Einträgen (unterstrichen), leere Lücken „___“
+    const N = spec.parts.length - 1, v = gapVals(t, N);
+    return h("p", { class: "gapw-text ro" }, spec.parts.flatMap((p, k) => [p ? document.createTextNode(p) : null,
+      k < N ? h("span", { class: v[k] ? "gfill" : "gempty", text: v[k] ? "[" + v[k] + "]" : "[___]" }) : null]).filter(Boolean));
   }
   if (spec && spec.type === "map" && t.trim()) {
     const pairs = mapLines(t), last = t.split("\n").filter((l) => /^Zugeordnet: /.test(l)).pop();
@@ -4083,7 +4216,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 function autoGrow(ta) {
-  if (!ta.isConnected || ta.offsetWidth === 0) return;
+  if (ta.tagName !== "TEXTAREA" || !ta.isConnected || ta.offsetWidth === 0) return;   // nur Textfelder (eine Lücke wächst in der Breite)
   let m = ta._measure;
   if (!m) {
     m = ta.cloneNode(false);
@@ -5535,7 +5668,7 @@ async function openEditor(fromPerson) {
   $("ed-title").textContent = sh.title;
   $("sheet-title").textContent = sh.title;
   $("sheet-meta").textContent = `${sh.tasks.length} ${sh.tasks.length === 1 ? "Aufgabe" : "Aufgaben"}` + (esc ? ` · Finale des Escape-Rooms „${sh.escape.name}“` : "") +
-    " · Schreibe deine Antwort jeweils in das Feld unter der Aufgabe." + (sheetPhotoCount(sh) ? " Bei einer Foto-Aufgabe nimmst du ein Foto auf oder wählst ein Bild aus." : "");
+    " · Schreibe deine Antwort jeweils in das Feld unter der Aufgabe." + (sheetPhotoCount(sh) ? " Bei einer Foto-Aufgabe nimmst du ein Foto auf oder wählst ein Bild aus." : "") + (sheetHasGap(sh) ? " Beim Lückentext füllst du die Lücken direkt im Text." : "");
   $("submit-esc").classList.add("hidden");
   const upd = $("esc-updated"); upd.textContent = ""; upd.classList.add("hidden");
   renderDraftCode();   // Zwischenstand-Code einer früheren Bearbeitung weg (der dieser Bearbeitung folgt unten)
@@ -5673,6 +5806,7 @@ function buildTasks() {
     if (spec.type === "table") ta = tableWidget(i, spec, pe);
     else if (spec.type === "map") ta = mapWidget(i, spec, pe);
     else if (spec.type === "photo") ta = photoWidget(i, photoBudget(sheetPhotoCount(S.sheet)));
+    else if (spec.type === "gap") ta = gapWidget(i, spec, pe);
     else ta = h("textarea", { class: "answer", id: "a-" + n, rows: "3", maxlength: String(MAX_ANSWER), autocomplete: "off", autocapitalize: "sentences",
       spellcheck: "true", writingsuggestions: "false", "aria-describedby": "q-" + n, placeholder: "Deine Antwort …" });
     const cnt = isText ? h("p", { class: "charcount", id: "cc-" + n, "aria-live": "polite" }) : null;
@@ -5681,7 +5815,7 @@ function buildTasks() {
     const ltStat = h("span", { class: "ltstat", role: "status", "aria-live": "polite" });
     const out = h("div", { class: "lt-out hidden", "aria-live": "polite" });
     // KI-Feedback nur zu dieser Aufgabe (Text und Tabelle mit Auftrag): danach springt der Fokus in die Box der Aufgabe
-    const fbt = perTask && (isText || spec.type === "table") && S.sheet.aiTasks.includes(n) ? fbtDom(n) : null;
+    const fbt = perTask && (isText || spec.type === "table" || spec.type === "gap") && S.sheet.aiTasks.includes(n) ? fbtDom(n) : null;
     const fb = h("div", fbt ? { class: "fbbox hidden", id: "fb-" + n, tabindex: "-1" } : { class: "fbbox hidden" });
     // Live-Gruppenarbeit: Hinweis unter dem Feld, solange ein anderes Gerät die Aufgabe hält (Statusmeldung; leer = nichts zu sehen)
     const lh = S.live ? h("p", { class: "live-hint", id: "lh-" + n, role: "status" }) : null;
@@ -5818,6 +5952,118 @@ function photoWidget(i, budget) {
   });
   w.focus = (o) => { try { camBtn.focus(o); } catch (e) { /* egal */ } };
   w._lost = () => setStatus(stat, PHOTO_LOST, "bad");   // beim Wiederherstellen: Textform „[Foto]“, aber kein Foto im Zwischenstand
+  render();
+  return w;
+}
+/* ---------- Antwortart Lückentext (Block GAP): der Text mit Lücken im Fließtext.
+ * Ohne Vorgaben: je Lücke ein einzeiliges Feld (Einfügesperre wie im Textfeld, wächst mit dem Wort; Enter springt zur nächsten Lücke).
+ * Mit Bausteinen: Bausteine darunter; Baustein antippen, dann die Lücke (Tastatur: dasselbe mit Enter/Leertaste) – oder ziehen (Maus,
+ * Finger, Stift über Pointer Events); eine gefüllte Lücke antippen legt ihren Baustein zurück. Beurteilt wird nur über das KI-Feedback. */
+function gapWidget(i, spec, pe) {
+  const n = i + 1, N = spec.parts.length - 1, bank = spec.mode === "bank" ? spec.bank || [] : null;
+  const stat = h("p", { class: "sr-only gap-stat", role: "status", "aria-live": "polite" });
+  const text = h("div", { class: "gapw-text" });
+  const left = bank ? h("p", { class: "fhint gap-empty hidden", text: "Alle Bausteine sind eingesetzt." }) : null;
+  const pool = bank ? h("div", { class: "gbank", role: "group", "aria-label": `Bausteine zu Aufgabe ${n}` }) : null;
+  const el = h("div", { class: "gapw" + (bank ? " bank" : ""), id: "a-" + n, role: "group", "aria-labelledby": "l-" + n, "aria-describedby": `q-${n} gh-${n}` }, [
+    h("p", { class: "fhint gap-hint", id: "gh-" + n, text: bank ? GAP_HINT_BANK : GAP_HINT_FREE }), text, pool, left, stat]);
+  const w = { el }, slots = [], at = Array.from({ length: N }, () => -1);
+  let ro = false, sel = -1, drag = null, noClick = false;
+  const say = (t) => { stat.textContent = ""; setTimeout(() => { stat.textContent = t; }, 30); };
+  const size = (inp) => { inp.style.width = Math.min(30, Math.max(7, inp.value.length + 2)) + "ch"; };
+  const chips = bank ? bank.map((b, j) => {
+    const c = h("button", { type: "button", class: "gchip", text: b, "aria-pressed": "false" });
+    c._j = j; pool.appendChild(c);
+    return c;
+  }) : [];
+  spec.parts.forEach((p, k) => {
+    if (p) text.appendChild(document.createTextNode(p));
+    if (k >= N) return;
+    let sl;
+    if (bank) sl = h("button", { type: "button", class: "gslot" });
+    else {
+      sl = h("input", { type: "text", class: "ginput", maxlength: String(GAP_LIMITS.word), autocomplete: "off", autocapitalize: "off", spellcheck: "false",
+        "aria-label": `Lücke ${k + 1} (Aufgabe ${n})` });
+      sl._w = w; sl._pe = pe; sl._typed = true; size(sl);
+      sl.addEventListener("input", () => { size(sl); answerChanged(sl); });
+      sl.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); const nx = slots[k + 1]; if (nx) nx.focus(); } });
+    }
+    sl._k = k; slots.push(sl); text.appendChild(sl);
+  });
+  const render = () => {
+    if (!bank) return;
+    const used = new Set(at.filter((j) => j >= 0));
+    chips.forEach((c, j) => { c.classList.toggle("hidden", used.has(j)); c.classList.toggle("sel", j === sel); c.setAttribute("aria-pressed", String(j === sel)); c.setAttribute("aria-disabled", String(ro)); });
+    slots.forEach((sl, k) => {
+      const j = at[k], word = j >= 0 ? bank[j] : "";
+      sl.textContent = word || String(k + 1);
+      sl.classList.toggle("filled", !!word); sl.setAttribute("aria-disabled", String(ro));
+      sl.setAttribute("aria-label", word ? `Lücke ${k + 1}: „${word}“ – antippen legt den Baustein zurück` : sel >= 0 ? `Lücke ${k + 1}, leer – „${bank[sel]}“ hier einsetzen` : `Lücke ${k + 1}, leer`);
+    });
+    left.classList.toggle("hidden", !chips.length || chips.some((c) => !c.classList.contains("hidden")));
+  };
+  const place = (k, j) => {   // Baustein j in Lücke k (ein Baustein dort kommt zurück); j = -1: Lücke leeren
+    if (j >= 0) { const prev = at.indexOf(j); if (prev >= 0) at[prev] = -1; }
+    at[k] = j; sel = -1; render(); answerChanged(w);
+  };
+  if (bank) {
+    chips.forEach((c) => c.addEventListener("click", () => {
+      if (ro || noClick) return;
+      sel = sel === c._j ? -1 : c._j; render();
+      if (sel >= 0) say(`„${bank[sel]}“ gewählt – jetzt die Lücke antippen.`);
+    }));
+    slots.forEach((sl) => sl.addEventListener("click", () => {
+      if (ro || noClick) return;
+      const k = sl._k;
+      if (sel >= 0) { const word = bank[sel]; place(k, sel); say(`„${word}“ in Lücke ${k + 1} eingesetzt.`); }
+      else if (at[k] >= 0) { const word = bank[at[k]]; place(k, -1); say(`„${word}“ aus Lücke ${k + 1} zurückgelegt.`); }
+      else say("Wähle zuerst einen Baustein aus.");
+    }));
+    el.addEventListener("keydown", (e) => { if (e.key === "Escape" && sel >= 0) { sel = -1; render(); } });
+    // Ziehen: ab TAP_SLOP Pixeln Bewegung folgt ein Abbild dem Zeiger; losgelassen über einer Lücke → einsetzen, sonst (aus einer Lücke) zurücklegen
+    const down = (e, j, from) => {
+      if (ro || (e.button != null && e.button > 0) || j < 0) return;
+      drag = { j, from, x: e.clientX, y: e.clientY, id: e.pointerId, src: e.currentTarget, ghost: null, over: null };
+    };
+    const target = (x, y) => { const t = document.elementFromPoint(x, y); const sl = t && t.closest && t.closest(".gslot"); return sl && slots.includes(sl) ? sl : null; };
+    const move = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag.ghost) {
+        if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < TAP_SLOP) return;
+        drag.ghost = h("span", { class: "gchip gghost", text: bank[drag.j], "aria-hidden": "true" });
+        document.body.appendChild(drag.ghost);
+        try { drag.src.setPointerCapture(drag.id); } catch (x) { /* egal */ }
+      }
+      e.preventDefault();
+      drag.ghost.style.left = e.clientX + "px"; drag.ghost.style.top = e.clientY + "px";
+      const over = target(e.clientX, e.clientY);
+      if (over !== drag.over) { if (drag.over) drag.over.classList.remove("over"); if (over) over.classList.add("over"); drag.over = over; }
+    };
+    const up = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag; drag = null;
+      if (!d.ghost) return;   // nur angetippt: das erledigt click
+      d.ghost.remove(); if (d.over) d.over.classList.remove("over");
+      noClick = true; setTimeout(() => { noClick = false; }, 0);
+      const over = e.type === "pointerup" ? target(e.clientX, e.clientY) : null;
+      if (over) { place(over._k, d.j); say(`„${bank[d.j]}“ in Lücke ${over._k + 1} eingesetzt.`); }
+      else if (d.from >= 0 && e.type === "pointerup") { place(d.from, -1); say(`„${bank[d.j]}“ aus Lücke ${d.from + 1} zurückgelegt.`); }
+    };
+    chips.forEach((c) => c.addEventListener("pointerdown", (e) => down(e, c._j, -1)));
+    slots.forEach((sl) => sl.addEventListener("pointerdown", (e) => down(e, at[sl._k], sl._k)));
+    for (const x of chips.concat(slots)) { x.addEventListener("pointermove", move); x.addEventListener("pointerup", up); x.addEventListener("pointercancel", up); }
+  }
+  const apply = (v) => {
+    const vals = gapVals(v, N);
+    if (bank) { gapPlace(bank, vals).forEach((j, k) => { at[k] = j; }); sel = -1; render(); }
+    else slots.forEach((sl, k) => { if (sl.value !== vals[k]) { sl.value = vals[k]; sl._ok = sl.value; size(sl); } });
+  };
+  Object.defineProperties(w, {
+    value: { get: () => gapText(bank ? at.map((j) => (j >= 0 ? bank[j] : "")) : slots.map((sl) => sl.value)), set: apply },
+    readOnly: { get: () => ro, set: (b) => { ro = !!b; if (bank) { sel = -1; render(); } else slots.forEach((sl) => { sl.readOnly = ro; }); } }
+  });
+  w._apply = apply;   // Live-Gruppenarbeit: ohne Neuaufbau, der Fokus bleibt
+  w.focus = (o) => { const t = bank ? chips.find((c) => !c.classList.contains("hidden")) || slots[0] : slots.find((sl) => !sl.value) || slots[0]; if (t) t.focus(o); };
   render();
   return w;
 }
@@ -6390,7 +6636,7 @@ function answerChanged(el) {
     const st = out.querySelector(".lt-stale"); if (st) st.classList.toggle("hidden", !stale);
   }
   // Live-Gruppenarbeit: an den Raum (getippt: Vorschau oft, Speichern selten; Weltkarte und Foto sofort) – sonst Zwischenstand auf dem Gerät
-  if (S.live) liveInput(ta._idx, el.tagName === "TEXTAREA"); else scheduleSave();
+  if (S.live) liveInput(ta._idx, el.tagName === "TEXTAREA" || !!el._typed); else scheduleSave();   // _typed: Lücke ohne Vorgaben
 }
 
 /* ---------- Zwischenstand auf diesem Gerät ---------- */
@@ -6585,8 +6831,8 @@ function makeDraftPdf(d, withAi = true, escName = "", perTask = false, online = 
   const tasks = Array.isArray(x.tasks) ? x.tasks : [], kinds = Array.isArray(x.kinds) ? x.kinds : [];
   pp(DRAFT_PDF_ANSWERS, 16, true); gap(10);
   answers.forEach((ans, i) => {
-    const kind = kinds[i] || "text", text = String(ans || "");
-    const f = Array.isArray(d.feedback) && d.feedback[i] ? normFb(d.feedback[i]) : null, first = Array.isArray(d.first) ? d.first[i] : null;
+    const gp = Array.isArray(x.gapParts) ? x.gapParts[i] : null, kind = kinds[i] || "text", text = gapReadable(gp, ans);   // Lückentext lesbar
+    const f = Array.isArray(d.feedback) && d.feedback[i] ? normFb(d.feedback[i]) : null, first = Array.isArray(d.first) ? gapReadable(gp, d.first[i]) : null;
     pg.room(70);
     pp("Aufgabe " + (i + 1), 13, true); gap(2);
     if (tasks[i]) pp(String(tasks[i]), 10.5, false, { color: "0.25 0.25 0.25" });
@@ -6990,7 +7236,7 @@ $("ed-pdf").addEventListener("click", async () => {
     const nPh = Array.isArray(d.photos) ? d.photos.filter(Boolean).length : 0;
     let lines = null;
     try { lines = await draftTextLines(Object.assign({}, d, { photos: null, photosOmitted: nPh })); } catch (e) { lines = null; }
-    const extra = { tasks: S.sheet.tasks.map(String), kinds: S.tas.map((x) => x._kind || "text"), lines };
+    const extra = { tasks: S.sheet.tasks.map(String), kinds: S.tas.map((x) => x._kind || "text"), gapParts: gapPartsOf(S.sheet.answers), lines };
     downloadBlob(new Blob([makeDraftPdf(d, withAi, escName, perTask, online ? { code: code8, at: online.at, until: online.until } : null, extra)],
       { type: escName ? "application/octet-stream" : "application/pdf" }), `Feibeitsblatt-Zwischenstand-${fmtCode(sheetCode)}-${stamp}.pdf`);
     if (same) setSaveState(online ? dcSavedText(code8) : dcFailText(fail.code, fail.status), !online);
@@ -7142,7 +7388,8 @@ function makeSolutionsPdf(sub) {
   // Lehrkraft darunter (falls hinterlegt). Nur die Abschluss-PDF einer technisch gescheiterten Abgabe (failed, noch nichts abgegeben)
   // zeigt wie bisher die erste Fassung mit Feedback.
   const items = Array.from({ length: Math.max(tasks.length, answers.length) }, (_, i) => {
-    const a = answers[i] || {}, fin = typeof a.final === "string" ? a.final : "", first = typeof a.first === "string" ? a.first : "";
+    const gp = Array.isArray(sub.gapParts) ? sub.gapParts[i] : null;   // Lückentext: der Text mit den Einträgen
+    const a = answers[i] || {}, fin = gapReadable(gp, typeof a.final === "string" ? a.final : ""), first = gapReadable(gp, typeof a.first === "string" ? a.first : "");
     const kind = sub.kinds && sub.kinds[i], isMap = kind === "map";   // Weltkarte: kein KI-Feedback, also auch keine Notiz dazu
     const noAi = NO_AI_KINDS.has(kind);   // … ebenso das Foto (die Checkliste der Lehrkraft gilt dort aber, z. B. für ein Plakat)
     const fb = failed && !noAi && Array.isArray(sub.feedback) && sub.feedback[i] ? normFb(sub.feedback[i]) : null;
@@ -7409,7 +7656,7 @@ function typedTooBig(type, text) {
   if (type === "insertCompositionText" || type === "insertFromComposition") return s.length > MAX_COMPOSED;
   return s.length > MAX_JUMP;
 }
-const answerOf = (t) => (t && t.nodeType === 1 && t.closest) ? t.closest("textarea.answer:not(.measure), textarea.tcell:not(.measure)") : null;   // Textfelder und Tabellenzellen
+const answerOf = (t) => (t && t.nodeType === 1 && t.closest) ? t.closest("textarea.answer:not(.measure), textarea.tcell:not(.measure), input.ginput") : null;   // Textfelder, Tabellenzellen und Lücken
 function warnPaste(ta) {
   const pe = ta._pe; if (!pe) return;
   pe.textContent = PASTE_MSG;
@@ -8761,7 +9008,7 @@ async function submitAll() {
     $("done-del").textContent = days ? `Bei deiner Lehrkraft wird deine Abgabe nach ${days} Tagen automatisch gelöscht (am ${fmtD(d.getTime() + days * 864e5)} oder kurz danach). Wenn du deine Lösungen behalten möchtest, lade sie dir herunter.` : "";
     $("done-del").classList.toggle("hidden", !days);
     // Für den Download-Button (#done-pdf) auf der Bestätigungsseite (nur im Arbeitsspeicher, bis die Seite verlassen wird)
-    S.lastSubmission = { code: S.code, title: S.sheet.title, tasks: S.sheet.tasks.slice(), kinds: S.tas.map((t) => t._kind || "text"), person: payload.person,
+    S.lastSubmission = { code: S.code, title: S.sheet.title, tasks: S.sheet.tasks.slice(), kinds: S.tas.map((t) => t._kind || "text"), gapParts: gapPartsOf(S.sheet.answers), person: payload.person,
       answers: payload.answers.map((a) => Object.assign({ first: a.first, final: a.final }, a.photo ? { photo: a.photo } : null)),   // Fotos für die Lösungs-PDF
       feedback: payload.feedback, feedbackError: payload.feedbackError || "", noAi: payload.noAi || "", receivedAt: d.getTime(),
       recipients: (S.sheet.aiRecipients || []).map((x) => x.id), feedback2: null, fb2State: "", fb2Manual: 0, fb2Final: false,
@@ -8861,7 +9108,7 @@ $("submit-esc-pdf").addEventListener("click", () => {
   if (S.submitted || !S.sheet || !S.person || !S.escape || !S.sheet.escape) return;
   try {
     const texts = S.tas.map((t) => t.value), withFb = !!S.feedback;   // nur die Texte – nie Tippzeiten
-    const sub = { code: S.code, title: S.sheet.title, tasks: S.sheet.tasks.slice(), kinds: S.tas.map((t) => t._kind || "text"), person: personOut(S.person),
+    const sub = { code: S.code, title: S.sheet.title, tasks: S.sheet.tasks.slice(), kinds: S.tas.map((t) => t._kind || "text"), gapParts: gapPartsOf(S.sheet.answers), person: personOut(S.person),
       answers: texts.map((fin, i) => Object.assign({ first: withFb && S.first && S.first[i] != null ? S.first[i] : fin, final: fin }, S.tas[i]._kind === "photo" && S.tas[i].photo ? { photo: S.tas[i].photo } : null)),
       feedback: withFb ? S.feedback.map(fbOut) : null, receivedAt: Date.now(), feedback2: null, failed: true, escape: { rec: S.escape.rec, name: S.sheet.escape.name } };
     const t = new Date(), stamp = `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`;
@@ -9275,6 +9522,7 @@ function liveApply(i, v) {
   if (t._kind === "photo") { if ((t.photo || "") !== (v.p || "")) t.photo = v.p || ""; }
   else if (t._kind === "table") { if (t.value !== text) t._apply(text); }
   else if (t._kind === "map") { if (t.value !== text) t.value = text; }
+  else if (t._kind === "gap") { if (t.value !== text) t._apply(text); }
   else if (t.value !== text) { t.value = text; t._ok = text; autoGrow(t); updateCounter(t); }
   const out = S.outs[i];   // Ergebnis der Rechtschreibprüfung gehört zu einem älteren Text
   if (out && !out.classList.contains("hidden") && out._text != null) {
@@ -9734,7 +9982,7 @@ async function liveOpenEditor() {
   $("ed-title").textContent = sh.title;
   $("sheet-title").textContent = sh.title;
   $("sheet-meta").textContent = `${sh.tasks.length} ${sh.tasks.length === 1 ? "Aufgabe" : "Aufgaben"} · Schreibe deine Antwort jeweils in das Feld unter der Aufgabe.` +
-    (sheetPhotoCount(sh) ? " Bei einer Foto-Aufgabe nimmst du ein Foto auf oder wählst ein Bild aus." : "");
+    (sheetPhotoCount(sh) ? " Bei einer Foto-Aufgabe nimmst du ein Foto auf oder wählst ein Bild aus." : "") + (sheetHasGap(sh) ? " Beim Lückentext füllst du die Lücken direkt im Text." : "");
   $("submit-esc").classList.add("hidden");
   const upd = $("esc-updated"); upd.textContent = ""; upd.classList.add("hidden");
   renderDraftCode();
@@ -9789,7 +10037,7 @@ function makeLivePdf(o) {
   if (hasAi) { gap(4); para(AI_PDF_NOTE, 10.5, false, GREY); }
   gap(14);
   o.tasks.forEach((task, i) => {
-    const a = o.answers[i] || {}, text = String(a.text || ""), f = fbs[i];
+    const a = o.answers[i] || {}, text = gapReadable(Array.isArray(o.gapParts) ? o.gapParts[i] : null, a.text), f = fbs[i];
     pg.room(80);
     para("Aufgabe " + (i + 1), 13, true);
     gap(2);
@@ -9822,7 +10070,7 @@ function livePdfClick() {
   try {
     const t = new Date(), stamp = `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}_${pad2(t.getHours())}-${pad2(t.getMinutes())}`;
     const pdf = makeLivePdf({ title: S.sheet.title, code: S.code, word: L.word, num: L.num, person: personOut(S.person), tasks: S.sheet.tasks.slice(),
-      kinds: S.tas.map((x) => x._kind || "text"), answers: S.tas.map((x) => ({ text: x.value, photo: x._kind === "photo" ? x.photo || "" : "" })), feedback: S.feedback, when: t });
+      kinds: S.tas.map((x) => x._kind || "text"), gapParts: gapPartsOf(S.sheet.answers), answers: S.tas.map((x) => ({ text: x.value, photo: x._kind === "photo" ? x.photo || "" : "" })), feedback: S.feedback, when: t });
     downloadBlob(new Blob([pdf], { type: "application/pdf" }), `Feibeitsblatt-Gruppenarbeit-${fmtCode(S.code)}-${stamp}.pdf`);
     setSaveState(LIVE_PDF_DONE, false);
   } catch (e) { setSaveState("Die PDF-Datei konnte nicht erstellt werden", true); }
@@ -9871,6 +10119,7 @@ function answerSpecDom(code, spec, cards) {
       h("thead", null, [h("tr", null, spec.columns.map((c) => h("th", { scope: "col", text: c })))]),
       h("tbody", null, Array.from({ length: spec.rows }, (_, r) => h("tr", null, spec.columns.map((_, k) => (preLocked(spec.cells, r, k) ? h("td", { class: "tpre", text: spec.cells[r][k] }) : h("td"))))))])]) : null]);
   if (spec.type === "photo") return h("div", { class: "ansinfo" }, [h("span", { class: "task-label", text: "Antwortart: Foto" }), h("p", { text: PHOTO_SPEC_TEXT })]);
+  if (spec.type === "gap") return gapSpecDom(spec);
   if (spec.type !== "map") return null;
   const known = new Set((cards || []).map((m) => m.id));
   return h("div", { class: "ansinfo" }, [h("span", { class: "task-label", text: `Antwortart: Weltkarten-Zuordnung (${spec.items.length} ${spec.items.length === 1 ? "Karte" : "Karten"})` }),
@@ -9880,6 +10129,15 @@ function answerSpecDom(code, spec, cards) {
       return h("li", null, [pic, h("b", { text: it.label }), it.hint ? h("span", { class: "ansmap-hint", text: " – " + it.hint }) : null,
         h("span", { text: ": " + (it.countries.map((c) => (worldIndex().byId.get(c.id) || c).name).join(", ") || "–") })]);
     }))]);
+}
+// Lückentext in den Blattdetails: Variante, der Text mit den Lösungen (fett, weitere richtige Wörter dahinter) und die Ablenker
+function gapSpecDom(spec) {
+  const N = spec.parts.length - 1, gaps = spec.gaps || [];
+  const txt = h("p", { class: "gapw-text ro" }, spec.parts.flatMap((p, k) => [p ? document.createTextNode(p) : null, k < N ? h("span", { class: "gsol",
+    text: "[" + (k + 1) + ": " + ((gaps[k] && [gaps[k].a].concat(gaps[k].alts || []).join(" / ")) || "–") + "]" }) : null]).filter(Boolean));
+  return h("div", { class: "ansinfo" }, [h("span", { class: "task-label", text: `Antwortart: Lückentext ${GAP_MODE_TEXT[spec.mode]} – ${N} ${N === 1 ? "Lücke" : "Lücken"}` }), txt,
+    spec.mode === "bank" && spec.extra && spec.extra.length ? h("p", { text: "Ablenker: " + spec.extra.join(", ") }) : null,
+    h("p", { class: "fhint", text: "Die Lösungen sehen die Schüler:innen nicht; die KI bekommt sie fürs KI-Feedback und die finale KI-Rückmeldung." })]);
 }
 function teacherFiles(code, metas, n) {
   const list = cleanFiles(metas);
@@ -10137,7 +10395,8 @@ async function selectSheet(code) {
       teacherFiles(code, t.files, i + 1),
       answerSpecDom(code, cleanAnswer(t.answer, true), cleanImages(t.images, true)),
       NO_AI_KINDS.has(cleanAnswer(t.answer).type) ? null : h("span", { class: "task-label", style: "margin-top:6px", text: "Auftrag an die KI" }),
-      NO_AI_KINDS.has(cleanAnswer(t.answer).type) ? null : h("p", { class: "sol", text: t.solution ? String(t.solution) : "– keiner (kein KI-Feedback) –" })
+      NO_AI_KINDS.has(cleanAnswer(t.answer).type) ? null : h("p", { class: "sol", text: t.solution ? String(t.solution)
+        : cleanAnswer(t.answer).type === "gap" ? "– keiner (die KI beurteilt die Lücken anhand der Lösungen) –" : "– keiner (kein KI-Feedback) –" })
     ])));
     await loadSubs();
   } catch (e) { if (!handleAuthError(e)) setStatus($("t-subs-status"), errMsg(e, "t"), "bad"); }
@@ -10338,6 +10597,7 @@ function teacherSolutionsSub(s, checklist) {
   const fb2 = fb2Of(p), withFb = Array.isArray(p.feedback);
   return { code: T.sel, title: (T.selSheet && T.selSheet.title) || "", tasks: Array.from({ length: n }, (_, i) => (tasks[i] ? String(tasks[i].text || "") : "")),
     kinds: Array.from({ length: n }, (_, i) => (tasks[i] ? cleanAnswer(tasks[i].answer).type : "text")), person: p.person,
+    gapParts: gapPartsOf(Array.from({ length: n }, (_, i) => (tasks[i] ? cleanAnswer(tasks[i].answer, true) : null))),
     answers: Array.from({ length: n }, (_, i) => Object.assign({ first: (p.answers[i] || {}).first || "", final: (p.answers[i] || {}).final || "" },
       (p.answers[i] || {}).photo ? { photo: p.answers[i].photo } : null)),   // Antwortart Foto: das Foto für die Lösungs-PDF
     // ältere Abgaben ohne noAi: wie in den Details „nicht möglich“ (noAiNote)
@@ -10733,6 +10993,8 @@ async function sheetPdfData(code, sheet, onStep) {
     const task = { text: String(t.text || ""), ...(textFmt.length ? { textFmt } : null), solution: String(t.solution || ""), material, ...(videos.length ? { videos } : null), images, files };
     if (spec.type === "table") task.answer = Object.assign({ type: "table", columns: spec.columns, rows: spec.rows }, spec.cells ? { cells: spec.cells } : null);
     if (spec.type === "photo") task.answer = { type: "photo" };
+    if (spec.type === "gap") task.answer = Object.assign({ type: "gap", mode: spec.mode, parts: spec.parts, gaps: spec.gaps.map((g) => (g.alts.length ? { a: g.a, alts: g.alts } : { a: g.a })) },
+      spec.extra.length ? { extra: spec.extra } : null);   // Lückentext samt Lösungen (die Sicherung enthält ohnehin die Aufträge an die KI)
     if (spec.type === "map") task.answer = { type: "map", map: "world", items: spec.items.map((it) => Object.assign({ id: it.id, label: it.label }, it.hint ? { hint: it.hint } : null,
       refOf.has(it.image) ? { image: refOf.get(it.image) } : null, { countries: it.countries })) };
     tasks.push(task);
@@ -10818,6 +11080,11 @@ async function makeSheetPdf(rec, blobs, shows) {
     if (an && an.type === "photo") {
       gap(8);
       para("Antwortart: Foto – die Schüler:innen nehmen ein Foto auf oder wählen ein Bild aus (kein Auftrag an die KI)", 10.5, true, { color: "0.35 0.35 0.35" });
+    } else if (an && an.type === "gap") {
+      gap(8);
+      para(`Antwortart: Lückentext ${GAP_MODE_TEXT[an.mode]} – Lösungen in eckigen Klammern, weitere richtige Wörter durch „|“ getrennt:`, 10.5, true, { color: "0.35 0.35 0.35" });
+      para(gapSource({ parts: an.parts, gaps: an.gaps.map((g) => ({ a: g.a, alts: g.alts || [] })) }), 10.5, false, { indent: 10, color: "0.2 0.2 0.2" });
+      if (an.extra && an.extra.length) para("Ablenker: " + an.extra.join(", "), 10.5, false, { indent: 10, color: "0.2 0.2 0.2" });
     } else if (an && an.type === "table") {
       gap(8);
       para(`Antwortart: Tabelle mit den Spalten ${an.columns.map((c) => "„" + c + "“").join(", ")} (${an.rows} ${an.rows === 1 ? "Zeile" : "Zeilen"} vorgegeben)${an.cells ? " – mit Vorgaben in diesen Zellen:" : ""}`, 10.5, true, { color: "0.35 0.35 0.35" });
@@ -11122,7 +11389,7 @@ const CK_FAIL_TAIL = "Sie können die Punkte selbst eintragen oder es später er
 const CK_NO_AI_SHEET_CK = "Zu keiner Aufgabe dieses Blattes gibt es einen Auftrag an die KI – die KI schlägt deshalb keine Checkliste vor; tragen Sie die Punkte selbst ein.";
 const CK_NO_AI_SHEET = "Zu keiner Aufgabe dieses Blattes gibt es einen Auftrag an die KI. Deshalb steht im PDF kein Satz zur KI-Rückmeldung (digital gibt es zu diesem Blatt keine), und die KI schlägt keine Checkliste vor – tragen Sie die Punkte selbst ein.";
 const checkUrlOf = (code) => PUBLIC_URL.replace(/#.*$/, "") + "#checkliste=" + normCode(code);   // Ziel des QR-Codes (Code ohne Bindestrich)
-const ckWants = (t) => !!String((t && t.solution) || "").trim() && !NO_AI_KINDS.has(cleanAnswer(t && t.answer).type);   // wie wantsFeedback im Worker
+const ckWants = (t) => cleanAnswer(t && t.answer).type === "gap" || (!!String((t && t.solution) || "").trim() && !NO_AI_KINDS.has(cleanAnswer(t && t.answer).type));   // wie wantsFeedback im Worker (Lückentext immer)
 let ckDirty = false, CK = null;   // CK: {code, sheet, run, mode, view, ai, final, updatedAt, aiFeedback, aiReady, loaded, saving ("put"|"pdf"|""), leaving (offene Rückfrage)}
 const analogStillWanted = (run) => !!CK && run === T.analogRun && run === CK.run && !!T.authKey && !$(CK.view).classList.contains("hidden") &&
   (CK.mode !== "create" || !$("b-result").classList.contains("hidden")) && $("screen-teacher").classList.contains("active");
@@ -11689,7 +11956,7 @@ async function makeAnalogPdf(o) {
     let firstRow = 0;
     for (const [k, sh] of thumbs.entries()) { const [dw, dh] = sizeOf(sh, Math.min(TW, 220), 190); if (k && thumbs.slice(0, k).reduce((x, s2) => x + sizeOf(s2, Math.min(TW, 220), 190)[0] + 10, 0) + dw > TW) break; firstRow = Math.max(firstRow, dh); }
     const firstBlock = thumbs.length ? 10 + firstRow : figs.length ? 10 + sizeOf(figs[0], TW, 330)[1] : mat.length ? 12 + 13 + 14.5
-      : vids.length ? 12 + vids[0].need : files.length ? 10 + 13.5 : spec.type === "table" ? 10 + tableHead(spec).hh + ANALOG_ROW_PT : spec.type === "map" ? 10 + TW * WORLD_MAP.h / WORLD_MAP.w : spec.type === "photo" ? 10 + ANALOG_PHOTO_PT : 6 + 3 * ANALOG_LINE_PT + 4;
+      : vids.length ? 12 + vids[0].need : files.length ? 10 + 13.5 : spec.type === "table" ? 10 + tableHead(spec).hh + ANALOG_ROW_PT : spec.type === "map" ? 10 + TW * WORLD_MAP.h / WORLD_MAP.w : spec.type === "photo" ? 10 + ANALOG_PHOTO_PT : spec.type === "gap" ? 8 + 2 * 22 : 6 + 3 * ANALOG_LINE_PT + 4;
     const est = 20 + parasH(paras, 11, 15.2, TW) + firstBlock;
     y += 18;
     if (y + est > MAXY && TOP + est <= MAXY) newPage();
@@ -11740,6 +12007,7 @@ async function makeAnalogPdf(o) {
     if (spec.type === "table") analogTable(spec);
     else if (spec.type === "map") analogMap(spec, t);
     else if (spec.type === "photo") analogPhoto();
+    else if (spec.type === "gap") analogGap(spec);
     else {
       y += 6;
       if (!fits(3 * ANALOG_LINE_PT + 4)) newPage();   // mindestens 3 Linien auf dieser Seite, die übrigen dürfen weitergehen
@@ -11809,6 +12077,21 @@ async function makeAnalogPdf(o) {
       y += rh; bottoms.push(y);
     }
     grid();
+  }
+  // Lückentext: der Text mit nummerierten Schreiblinien an den Lücken; mit Bausteinen darüber alle Bausteine (alphabetisch, wie digital) –
+  // nie die Zuordnung, ohne Vorgaben nie die Lösungen
+  function analogGap(spec) {
+    const N = spec.parts.length - 1, run = (t, b) => ({ t, b: !!b, i: false, u: false, h: "" });
+    if (spec.mode === "bank") {
+      const words = spec.gaps.map((g) => g.a).concat(spec.extra || []).sort((x, z) => x.localeCompare(z, "de"));
+      y += 8;
+      if (!fits(15)) newPage();
+      flow([[run("Bausteine: ", true), run(words.join("  ·  "))]], 10.5, { lh: 14.5, color: "0.15 0.15 0.15" });
+    }
+    y += 8;
+    if (!fits(2 * 22)) newPage();
+    const txt = spec.parts.map((p, k) => p + (k < N ? " (" + (k + 1) + ") ________________ " : "")).join("");
+    flow(txt.split("\n").map((l) => [run(l)]), 11.5, { lh: 22, color: "0.08 0.08 0.08" });
   }
   // Foto: auf Papier ein Rahmen über die volle Breite – digital nehmen die Schüler:innen ein Foto auf
   function analogPhoto() {
@@ -12128,15 +12411,18 @@ const countryKnown = (id) => worldIndex().byId.has(id);
 function builderAnswer(spec, cards) {
   if (!spec || spec.type === "text") return { type: "text" };
   if (spec.type === "photo") return { type: "photo" };
+  if (spec.type === "gap") return { type: "gap", mode: spec.mode, src: gapSource(spec), extra: (spec.extra || []).join(", ") };   // Schreibweise mit [ ] (Block GAP)
   if (spec.type === "table") return { type: "table", columns: spec.columns.slice(), rows: spec.rows, cells: (spec.cells || []).map((r) => r.slice()) };
   return { type: "map", items: spec.items.map((it) => ({ label: it.label, hint: it.hint || "", img: (it.image && cards && cards.get(it.image)) || null, countries: (it.countries || []).slice(0, ANS_LIMITS.countries) })) };
 }
 function answerEditor(tr, init) {
-  const a = tr._ans = { type: init && (init.type === "table" || init.type === "map" || init.type === "photo") ? init.type : "text", columns: init && init.columns ? init.columns.slice(0, ANS_LIMITS.columns) : [],
+  const a = tr._ans = { type: init && (init.type === "table" || init.type === "map" || init.type === "photo" || init.type === "gap") ? init.type : "text",
+    mode: init && (init.mode === "bank" || init.mode === "free") ? init.mode : "", src: (init && init.src) || "", extra: (init && init.extra) || "",
+    columns: init && init.columns ? init.columns.slice(0, ANS_LIMITS.columns) : [],
     rows: init && Number.isInteger(init.rows) ? init.rows : 3, cells: ((init && init.cells) || []).map((r) => (Array.isArray(r) ? r.map(String) : [])), items: ((init && init.items) || []).slice(0, ANS_LIMITS.items).map((it) => ({ label: it.label || "", hint: it.hint || "", img: it.img || null, countries: (it.countries || []).slice() })) };
   const dirty = () => { T.builderDirty = true; };
   const sel = h("select", { class: "bans-type" }, [h("option", { value: "text", text: "Textfeld (Vorgabe)" }), h("option", { value: "table", text: "Tabelle" }), h("option", { value: "map", text: "Weltkarten-Zuordnung" }),
-    h("option", { value: "photo", text: "Foto" })]);
+    h("option", { value: "photo", text: "Foto" }), h("option", { value: "gap", text: "Lückentext" })]);
   sel.value = a.type;
   const lbl = h("label", { class: "anslbl" });
   // Tabelle
@@ -12157,7 +12443,37 @@ function answerEditor(tr, init) {
   const photo = h("div", { class: "bans-photo" }, [h("p", { class: "fhint", text: `Die Schüler:innen nehmen ein Foto auf (auf Handy und Tablet direkt mit der Kamera) oder wählen ein Bild aus – z. B. ihr Plakat. Schreiben Sie in die Aufgabenstellung, was auf dem Foto zu sehen sein soll. ` +
     `Der Browser verkleinert das Foto (längste Seite ${PHOTO_MAX_SIDE} Pixel, höchstens ${Math.round(PHOTO_MAX_BYTES / 1024)} KB) und gibt es nur verschlüsselt mit der Abgabe an Sie; Sie sehen es in der Übersicht und in der Lösungs-PDF. ` +
     `Höchstens ${ANS_LIMITS.photoTasks} Foto-Aufgaben je Feibeitsblatt. Diese Aufgabe geht nicht an die KI und braucht deshalb keinen Auftrag an die KI.` })]);
-  const box = h("div", { class: "bans" }, [lbl, sel, tbl, map, photo]);
+  // Lückentext (Block GAP): Variante – mit Bausteinen oder ohne Vorgaben (bewusst ohne Vorauswahl: die Lehrkraft wählt nach der
+  // Schwierigkeit) –, der Text mit Lücken in eckigen Klammern und – nur mit Bausteinen – Ablenker
+  answerEditor.seq = (answerEditor.seq || 0) + 1;
+  const gmName = "bgm-" + answerEditor.seq;
+  const gapSrc = h("textarea", { class: "grow bgap-text", rows: "5", maxlength: String(GAP_LIMITS.text + 2000), spellcheck: "true", placeholder: "z. B. Die Hauptstadt von Frankreich ist [Paris]." });
+  gapSrc.value = a.src;
+  const gapLbl = h("label", { class: "anslbl minor" }), extraLbl = h("label", { class: "anslbl minor" });
+  const extraIn = h("input", { type: "text", class: "bgap-extra", maxlength: "2000", autocomplete: "off", spellcheck: "true", placeholder: "z. B. London, Rom" });
+  extraIn.value = a.extra;
+  const gapStat = h("p", { class: "fhint bgap-stat", role: "status", "aria-live": "polite" });
+  const extraRow = h("div", { class: "bgap-extrarow" }, [extraLbl, extraIn, h("p", { class: "fhint", text: `Falsche Bausteine (optional), durch Komma getrennt – höchstens ${GAP_LIMITS.extra}. Alle Bausteine stehen alphabetisch unter dem Text.` })]);
+  const gapCheck = () => {
+    if (!gapSrc.value.trim()) { gapStat.textContent = ""; gapStat.classList.remove("bad"); return; }
+    const r = gapParse(gapSrc.value, a.mode === "bank");
+    gapStat.textContent = r.error || `${r.gaps.length} ${r.gaps.length === 1 ? "Lücke" : "Lücken"} erkannt.`; gapStat.classList.toggle("bad", !!r.error);
+  };
+  const modeRadio = (v, text) => {
+    const r = h("input", { type: "radio", name: gmName, value: v, class: "bgap-mode" }); r.checked = a.mode === v;
+    r.addEventListener("change", () => { if (!r.checked) return; a.mode = v; dirty(); gapCheck(); extraRow.classList.toggle("hidden", a.mode !== "bank"); });
+    return h("label", { class: "checkrow bgap-opt" }, [r, h("span", { text })]);
+  };
+  const gap = h("div", { class: "bans-gap" }, [
+    h("fieldset", { class: "bgap-modes" }, [h("legend", { class: "anslbl minor", text: "Variante (je nach Schwierigkeit)" }),
+      modeRadio("bank", "Mit Bausteinen – die Schüler:innen setzen vorgegebene Wörter in die Lücken ein (leichter)"),
+      modeRadio("free", "Ohne Vorgaben – die Schüler:innen finden die Wörter selbst; Wörter mit gleicher Bedeutung gelten auch (schwerer)")]),
+    gapLbl, gapSrc, h("p", { class: "fhint", text: GAP_BUILDER_HINT }), extraRow, gapStat]);
+  extraRow.classList.toggle("hidden", a.mode !== "bank");
+  gapSrc.addEventListener("input", () => { a.src = gapSrc.value; gapSrc.classList.remove("invalid"); dirty(); gapCheck(); });
+  extraIn.addEventListener("input", () => { a.extra = extraIn.value; extraIn.classList.remove("invalid"); dirty(); });
+  tr._gapSrc = gapSrc; tr._gapLbl = gapLbl; tr._gapExtra = extraIn; tr._gapExtraLbl = extraLbl;
+  const box = h("div", { class: "bans" }, [lbl, sel, tbl, map, photo, gap]);
   tr._ansSel = sel; tr._ansLbl = lbl; tr._colsLbl = colsLbl; tr._rowsLbl = rowsLbl; tr._colsIn = cols; tr._rowsIn = rowsIn;
   const renderPrev = () => {
     prev.textContent = "";
@@ -12180,7 +12496,9 @@ function answerEditor(tr, init) {
   };
   const sync = () => {
     tbl.classList.toggle("hidden", a.type !== "table"); map.classList.toggle("hidden", a.type !== "map"); photo.classList.toggle("hidden", a.type !== "photo");
-    if (tr._solSync) tr._solSync(NO_AI_KINDS.has(a.type) ? a.type : "");
+    gap.classList.toggle("hidden", a.type !== "gap");
+    if (tr._solSync) tr._solSync(NO_AI_KINDS.has(a.type) || a.type === "gap" ? a.type : "");
+    if (a.type === "gap") gapCheck();
     if (a.type === "table") renderPrev();
     if (a.type === "map") renderItems();
     growAll();
@@ -12266,6 +12584,8 @@ const NO_SOL_TEXT = {
   map: "Für die Weltkarten-Zuordnung gibt es keinen Auftrag an die KI: Die richtigen Länder stehen bei den Karten links, und diese Aufgabe geht nicht an die KI.",
   photo: "Für eine Foto-Aufgabe gibt es keinen Auftrag an die KI: Das Foto geht nie an die KI – nur Sie sehen es (in der Übersicht und in der Lösungs-PDF).",
 };
+// Lückentext: der Auftrag an die KI bleibt (optional) – die Lösungen bekommt sie ohnehin
+const GAP_SOL_TEXT = "Beim Lückentext optional: Die Lösungen bekommt die KI automatisch. Hier können Sie ergänzen, worauf sie zusätzlich achten soll – z. B. auf die Rechtschreibung.";
 function addRow(text, solution, images, material, files, answer, textFmt, videos) {
   const tb = $("b-rows");
   const dirty = () => { T.builderDirty = true; };
@@ -12312,9 +12632,9 @@ function addRow(text, solution, images, material, files, answer, textFmt, videos
   tr._l1 = l1; tr._l2 = l2;
   // Weltkarte und Foto: kein Auftrag an die KI (das Feld ist verborgen, b-gen sendet "") – stattdessen der Grund
   tr._solSync = (kind) => {
-    const why = NO_SOL_TEXT[kind] || "";
-    ta2.classList.toggle("hidden", !!why); noSol.classList.toggle("hidden", !why);
-    if (why && noSol.textContent !== why) noSol.textContent = why;
+    const why = NO_SOL_TEXT[kind] || "", note = why || (kind === "gap" ? GAP_SOL_TEXT : "");   // Lückentext: Feld bleibt, mit Hinweis
+    ta2.classList.toggle("hidden", !!why); noSol.classList.toggle("hidden", !note);
+    if (note && noSol.textContent !== note) noSol.textContent = note;
   };
   tr.querySelector("td.c1").appendChild(answerEditor(tr, answer));
   tr._images = []; tr._imgList = imgList; tr._imgAdd = imgAdd; tr._imgStat = imgStat; tr._matEd = matEd; tr._matLbl = matLbl; tr._qEd = qEd;
@@ -12367,6 +12687,8 @@ function renumber() {
     tr._ansSel.id = "bt-" + n; tr._ansLbl.htmlFor = tr._ansSel.id; tr._ansLbl.textContent = `Antwortart ${n}`;
     tr._colsIn.id = "bc-" + n; tr._colsLbl.htmlFor = tr._colsIn.id; tr._colsLbl.textContent = "Spaltenüberschriften";
     tr._rowsIn.id = "br-" + n; tr._rowsLbl.htmlFor = tr._rowsIn.id; tr._rowsLbl.textContent = "Zeilen";
+    tr._gapSrc.id = "bg-" + n; tr._gapLbl.htmlFor = tr._gapSrc.id; tr._gapLbl.textContent = "Text mit Lücken";
+    tr._gapExtra.id = "bx-" + n; tr._gapExtraLbl.htmlFor = tr._gapExtra.id; tr._gapExtraLbl.textContent = "Ablenker";
     if (tr._ans.type === "map") tr._renderItems();
     tr.querySelector(".up").disabled = i === 0;
     tr.querySelector(".down").disabled = i === rows.length - 1;
@@ -12455,6 +12777,13 @@ $("b-gen").addEventListener("click", async () => {
       const pc = prefillCheck(ans.cells, columns.length, ans.rows);   // Vorgaben: dieselben Grenzen wie der Server
       if (pc.err) fail(tr.querySelector(".bans-pre") || tr._colsIn, pc.err);
       answer = Object.assign({ type: "table", columns, rows: ans.rows }, pc.cells ? { cells: pc.cells } : null);
+    } else if (ans.type === "gap") {   // Lückentext (Block GAP): dieselben Grenzen wie der Server
+      if (ans.mode !== "bank" && ans.mode !== "free") fail(tr.querySelector(".bgap-mode"), "Bitte wählen Sie die Variante des Lückentexts: mit Bausteinen oder ohne Vorgaben.");
+      const r = gapParse(ans.src, ans.mode === "bank"), ex = ans.mode === "bank" ? gapExtras(ans.extra) : [];
+      if (r.error) { fail(tr._gapSrc, "Lückentext: " + r.error); tr._gapSrc.classList.add("invalid"); }
+      if (ex.error) { fail(tr._gapExtra, "Lückentext: " + ex.error); tr._gapExtra.classList.add("invalid"); }
+      if (!r.error && !ex.error) answer = Object.assign({ type: "gap", mode: ans.mode, parts: r.parts, gaps: r.gaps.map((g) => (g.alts.length ? { a: g.a, alts: g.alts } : { a: g.a })) },
+        ex.length ? { extra: ex } : null);
     } else if (ans.type === "photo") {
       photos++;
       if (photos > ANS_LIMITS.photoTasks) fail(tr._ansSel, `Höchstens ${ANS_LIMITS.photoTasks} Aufgaben mit der Antwortart Foto je Feibeitsblatt – die Fotos gehen zusammen mit der Abgabe an Sie.`);
