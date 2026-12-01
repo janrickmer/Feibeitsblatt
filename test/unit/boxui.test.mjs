@@ -1,4 +1,4 @@
-// boxui.test.mjs – Textfelder vor und hinter Aufgaben im Browser (Wunsch der Lehrkraft vom 01.12.2026): Block BOX in index.html (Grenzen und
+// boxui.test.mjs – Infokästen vor und hinter Aufgaben im Browser (Wunsch der Lehrkraft vom 01.12.2026): Block BOX in index.html (Grenzen und
 // Farben wie der Server, fremde Daten, Lücken ↔ before/after, Zeilen des Blatt-Editors), CSS-Töne = PDF-Töne, die Zwischenstand-PDF mit einer
 // farbigen Fläche und die Stellen im Skript (Schreibbereich, Blatt-Editor, Lehrkraft-Ansicht, Vorlage, Sicherung, PDFs, Live-Gruppenarbeit).
 // Server und KI prüft test/unit/boxes.test.mjs.
@@ -26,7 +26,7 @@ test("Block BOX: nur reine Funktionen – kein $, S, h, document oder api", () =
   for (const re of [/\$\(/, /\bS\./, /\bh\(/, /\bdocument\b/, /\bapi\(/, /\bwindow\b/, /\bcleanMaterial\(/]) assert.equal(re.test(code), false, String(re));
 });
 
-test("Textfelder: Grenzen und Farben wie der Server; deutsche Namen, Vorgabe „wie die Aufgaben“", () => {
+test("Infokästen: Grenzen und Farben wie der Server; deutsche Namen, Vorgabe „wie die Aufgaben“", () => {
   assert.deepEqual(B.BOX_LIMITS, { perSheet: LIMITS.boxes, title: LIMITS.boxTitle, text: LIMITS.boxText });
   assert.deepEqual(B.BOX_COLOR_IDS, SERVER_COLORS);
   assert.deepEqual(B.BOX_COLORS.map((c) => c[1]), ["Rot", "Orange", "Gelb", "Grün", "Blau"]);
@@ -35,7 +35,7 @@ test("Textfelder: Grenzen und Farben wie der Server; deutsche Namen, Vorgabe „
   assert.equal(B.boxColorName("pink"), "");
 });
 
-test("Textfelder: die Töne im CSS (zart, Text darauf gut lesbar) sind dieselben wie in den PDF-Dateien", () => {
+test("Infokästen: die Töne im CSS (zart, Text darauf gut lesbar) sind dieselben wie in den PDF-Dateien", () => {
   const hex = (name) => { const m = html.match(new RegExp("--" + name + ":#([0-9a-f]{6})")); assert.ok(m, name); return [0, 2, 4].map((k) => parseInt(m[1].slice(k, k + 2), 16) / 255); };
   const lum = (c) => { const l = c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
   const ink = lum(hex("ink"));
@@ -99,7 +99,7 @@ test("Hin und zurück: Lücken → before/after → Server (validateSheetInput, 
   assert.deepEqual(B.boxOut({ title: "", body: [], color: "" }), {});
 });
 
-test("boxRows (Vorlage, Import): Textfelder vor ihrer Aufgaben-Zeile, die letzten am Ende; boxGapList (Live): genau n + 1 Lücken", () => {
+test("boxRows (Vorlage, Import): Infokästen vor ihrer Aufgaben-Zeile, die letzten am Ende; boxGapList (Live): genau n + 1 Lücken", () => {
   const r = B.boxRows([{ text: "A" }, { text: "B" }], [[{ title: "x" }], [], [{ title: "y" }, { title: "z" }]]);
   assert.deepEqual(r.map((x) => (x.box ? "box:" + x.box.title : x.text)), ["box:x", "A", "B", "box:y", "box:z"]);
   assert.deepEqual(B.boxRows([{ text: "A" }], null).map((x) => x.text), ["A"]);
@@ -109,7 +109,7 @@ test("boxRows (Vorlage, Import): Textfelder vor ihrer Aufgaben-Zeile, die letzte
   assert.deepEqual(B.boxGapList(null, 1, cm), [[], []]);
 });
 
-/* Zwischenstand-PDF mit Textfeldern: makeDraftPdf aus index.html (wie in draftcode.test.mjs) samt Block BOX und materialPlain */
+/* Zwischenstand-PDF mit Infokästen: makeDraftPdf aus index.html (wie in draftcode.test.mjs) samt Block BOX und materialPlain */
 const PDF = new Function(`
 const te = new TextEncoder();
 const pad2 = (n) => String(n).padStart(2, "0");
@@ -128,7 +128,7 @@ ${body("function pdfPager() {", "\n}\n")}
 ${body("const PDF_W_REG = ", "/* PDF-Leser (Zwischenstand")}
 return { makeDraftPdf, pdfPager };`)();
 
-test("Zwischenstand-PDF: Textfelder als Fläche in ihrer Farbe vor den Aufgaben und nach der letzten – Titel fett, Text mit Link-Adresse", () => {
+test("Zwischenstand-PDF: Infokästen als Fläche in ihrer Farbe vor den Aufgaben und nach der letzten – Titel fett, Text mit Link-Adresse", () => {
   const gaps = [[{ title: "Einstieg", body: [[{ t: "Lies ", f: "", h: "" }, { t: "M1", f: "b", h: "https://example.org/m1" }]], color: "blue" }], [], [{ title: "Geschafft!", body: [], color: "" }]];
   const d = { kind: "feibeitsblatt-draft", v: 1, t: Date.UTC(2026, 11, 1, 9), code: "ABC234", sheetTitle: "Test", person: { vorname: "Max", nachname: "Mu", geburtsdatum: "--05-03", klasse: "8b" },
     answers: ["eins", "zwei"], first: null, feedback: null };
@@ -141,16 +141,16 @@ test("Zwischenstand-PDF: Textfelder als Fläche in ihrer Farbe vor den Aufgaben 
   assert.ok(at("/F2 13.5 Tf") > 0 && at("(Einstieg)") > 0 && at("(Einstieg)") < at("(Aufgabe 1)"), "Titel fett vor Aufgabe 1");
   assert.ok(at("(Lies M1 \\(https://example.org/m1\\))") > at("(Einstieg)"), "Text mit Link-Adresse");
   assert.ok(at("(Geschafft!)") > at("(Aufgabe 2)"), "nach der letzten Aufgabe");
-  // ohne Textfelder: keine Fläche
+  // ohne Infokästen: keine Fläche
   const plain = Buffer.from(PDF.makeDraftPdf(d, false, "", false, null, { tasks: ["Erkläre A.", "Erkläre B."], kinds: ["text", "text"] })).toString("latin1");
   assert.equal(/re f\n/.test(plain.slice(plain.indexOf("11 0 obj"))), false);
 });
 
-test("pg.panel: große Textfelder werden an Seitenenden geteilt (je Seite ein Stück Fläche), kleine bleiben zusammen", () => {
+test("pg.panel: große Infokästen werden an Seitenenden geteilt (je Seite ein Stück Fläche), kleine bleiben zusammen", () => {
   const pg = PDF.pdfPager();
   pg.y = 740;   // fast unten
   pg.panel([{ str: "Kurz", size: 13.5, bold: true }, { str: "Text", size: 10.5 }], { fill: "1 0 0" });
-  assert.equal(pg.pages.length, 2, "kleines Textfeld: ganz auf der nächsten Seite");
+  assert.equal(pg.pages.length, 2, "kleiner Infokasten: ganz auf der nächsten Seite");
   assert.equal(pg.pages[0].filter((o) => / re f$/.test(o)).length, 0);
   const pg2 = PDF.pdfPager();
   pg2.y = 400;
@@ -178,7 +178,7 @@ test("Stellen im Skript: Schreibbereich, Blatt-Editor, Lehrkraft-Ansicht, Vorlag
   assert.ok(bd.includes('"tbox" + (b.color ? " tbox-" + b.color : "")'));
   assert.equal(/innerHTML/.test(bd), false);
   // Blatt-Editor: Zeilen mit tr._box, Nummern nur für Aufgaben, ↑/↓ in der ganzen Liste, höchstens 20, Stelle per Auswahl
-  assert.ok(html.includes('<button type="button" class="btn ghost small" id="b-add-box" aria-describedby="b-add-box-hint">+ Textfeld hinzufügen</button>'));
+  assert.ok(html.includes('<button type="button" class="btn ghost small" id="b-add-box" aria-describedby="b-add-box-hint">+ Infokasten hinzufügen</button>'));
   assert.ok(html.includes("const renumberOf = (tr) => taskRowsOf().indexOf(tr) + 1 || taskRowsOf().length + 1;"));
   assert.ok(html.includes('$("b-add-box").disabled = all.length - rows.length >= BOX_LIMITS.perSheet;'));
   const add = body("function addBoxRow(b) {", "\n}\n");
@@ -189,7 +189,7 @@ test("Stellen im Skript: Schreibbereich, Blatt-Editor, Lehrkraft-Ansicht, Vorlag
   assert.ok(gen.includes("if (pending.length) { task.before = pending; pending = []; }"));
   assert.ok(gen.includes("if (pending.length && tasks.length) tasks[tasks.length - 1].after = pending;"));
   assert.ok(gen.includes('fmtLimitError(body, BOX_LIMITS.text, "Der Text", "im Text")'));
-  assert.ok(gen.includes("r.boxCount >= boxCountSent"), "ein älterer Server, der die Textfelder verwirft, wird bemerkt");
+  assert.ok(gen.includes("r.boxCount >= boxCountSent"), "ein älterer Server, der die Infokästen verwirft, wird bemerkt");
   // Lehrkraft-Ansicht, Vorlage, Sicherung (Export und Import)
   assert.ok(body("async function selectSheet(code) {", "\n}\n").includes("boxGaps(r.sheet.tasks, cleanMaterial)"));
   assert.ok(html.includes("openBuilder(T.selSheet.title, boxRows(rows, boxGaps(T.selSheet.tasks, cleanMaterial)), esc);"));

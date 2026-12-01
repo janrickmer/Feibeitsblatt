@@ -3,7 +3,7 @@
 Schreibeditor mit Aufgabencodes (Design und Tippzeit-Messung wie im Feiditor – die Färbung sieht nur die Lehrkraft; die Kurzfassung
 des Datenschutzhinweises nennt die Messung in einem Satz, Widerspruch per Schalter im eigenen Abschnitt des ausführlichen Hinweises): Lehrkraft legt Aufgaben +
 Aufträge an die KI an (worauf sie beim Feedback achten soll; intern `solution`; Aufgabenstellung und Material formatierbar; vor und hinter Aufgaben
-Textfelder mit Titel, formatiertem Text und zarter Hintergrundfarbe, siehe Textfelder; bis zu 3 YouTube-Videos je Aufgabe unter dem Material, geladen erst nach Klick; Antwort als Textfeld, Tabelle, Weltkarten-Zuordnung, Foto bzw. Zeichnung (direkt auf einer weißen Fläche) oder Lückentext) → Code → Einzel- oder Partner-/Gruppenarbeit (Gruppen live an einem oder mehreren Geräten mit Zugangswort und Zahlencode, siehe Live-Gruppenarbeit) → Schüler:innen schreiben (Einfügen gesperrt), LanguageTool-Prüfung, KI-Feedback (freiwillig, je Aufgabe
+Infokästen mit Titel, formatiertem Text und zarter Hintergrundfarbe, siehe Infokästen; bis zu 3 YouTube-Videos je Aufgabe unter dem Material, geladen erst nach Klick; Antwort als Textfeld, Tabelle, Weltkarten-Zuordnung, Foto bzw. Zeichnung (direkt auf einer weißen Fläche) oder Lückentext) → Code → Einzel- oder Partner-/Gruppenarbeit (Gruppen live an einem oder mehreren Geräten mit Zugangswort und Zahlencode, siehe Live-Gruppenarbeit) → Schüler:innen schreiben (Einfügen gesperrt), LanguageTool-Prüfung, KI-Feedback (freiwillig, je Aufgabe
 höchstens einmal – einzeln per „KI-Feedback nur zu dieser Aufgabe“ oder für die übrigen zusammen, siehe KI-Feedback je Aufgabe),
 überarbeiten, verschlüsselt abgeben (danach finale KI-Rückmeldung zur abgegebenen Fassung – abwählbar, der Server legt sie verschlüsselt
 für die Lehrkraft zur Abgabe, Download höchstens 30/60/90 s gesperrt (Einstellung der Lehrkraft), sonst steht die Checkliste in der
@@ -59,8 +59,8 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `material` (Absätze aus Läufen, siehe unten), `textFmt` (formatierte Aufgabenstellung, siehe unten; `[]` = nur `text`)
   und `files` (PDF-Dateien, siehe unten) und immer `videos: [{id, start?, title?}]` (`videosOut`, `[]` ohne Videos; nie eine URL – siehe
   YouTube-Videos; `POST /api/teacher/sheets` nimmt je Aufgabe optional `videos` und antwortet zusätzlich mit `videoCount`) und **nur wenn
-  vorhanden** `before`/`after` (Textfelder, siehe dort; `taskBoxes`, `after` nur bei der letzten Aufgabe – die Schlüsselliste je Aufgabe im
-  Smoke-Test bleibt ohne Textfelder gleich; `POST /api/teacher/sheets` nimmt sie je Aufgabe und antwortet mit `boxCount`). `GET /api/sheet/:code` liefert außerdem `aiFeedback` (Ja/Nein: mindestens eine
+  vorhanden** `before`/`after` (Infokästen, siehe dort; `taskBoxes`, `after` nur bei der letzten Aufgabe – die Schlüsselliste je Aufgabe im
+  Smoke-Test bleibt ohne Infokästen gleich; `POST /api/teacher/sheets` nimmt sie je Aufgabe und antwortet mit `boxCount`). `GET /api/sheet/:code` liefert außerdem `aiFeedback` (Ja/Nein: mindestens eine
   Aufgabe mit Auftrag an die KI, `wantsFeedback` aus ai.js; nie der Auftrag; fehlt bei älteren Workern = `true`), `aiTasks` (immer, auf
   Blattebene: aufsteigende 1-basierte Nummern genau der Aufgaben mit `wantsFeedback` – Text/Tabelle mit Auftrag, nie Weltkarte oder Foto –,
   `[]` ohne; `aiFeedback` = `aiTasks.length > 0`; nur Ja/Nein je Aufgabe, nie der Auftrag; aus derselben Zeile, keine zusätzliche Abfrage;
@@ -1318,21 +1318,23 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   (`cleanSheetRecord`: `capFmt(cleanMaterial(…), TASK_TEXT_MAX)`) tragen `textFmt` mit. E2E 7e: Fett per Strg+B, Link per
   Dialog, Einfügen aus HTML, Schüler:innen-Ansicht, Mock-Prompt ohne Link-Adresse, Lehrkraft-Ansichten, Vorlage,
   Sicherung → Import → neues Blatt.
-- **Textfelder vor und hinter Aufgaben** (Wunsch der Lehrkraft vom 01.12.2026; Entscheidungen: formatierbar wie das Material, ohne Bilder;
+- **Infokästen vor und hinter Aufgaben** (Wunsch der Lehrkraft vom 01.12.2026; zuerst „Textfelder“ genannt – umbenannt am selben Tag, weil
+  die Antwortart „Textfeld“ so heißt: in Oberfläche, Meldungen, KI-Text, PDF-Dateien und Unterricks immer „Infokasten“ bzw. „Infokästen“, nie
+  „Textfeld“; intern bleiben `before`/`after`, Block BOX, `.tbox`/`.bbox`. Entscheidungen: formatierbar wie das Material, ohne Bilder;
   gehen als Zusammenhang an die KI; in Notfall-, Lösungs- und Zwischenstand-PDF; auch in Unterricks): Texte der Lehrkraft zwischen den
-  Aufgaben, **keine Aufgaben** (keine Nummer, kein Antwortfeld). Ein Textfeld = `{title?, body?, color?}` – `title` einzeilig (`cleanLine`,
+  Aufgaben, **keine Aufgaben** (keine Nummer, kein Antwortfeld). Ein Infokasten = `{title?, body?, color?}` – `title` einzeilig (`cleanLine`,
   ≤ `LIMITS.boxTitle` 120; Schüler:innen sehen ihn groß und fett), `body` = Absätze aus Läufen wie `material` (`validateMaterial` mit
   `{chars: LIMITS.boxText 4000, the: "Der Text", inThe: "im Text", where}`; kleiner und nicht fett), `color` ∈ `BOX_COLORS` `["red", "orange",
   "yellow", "green", "blue"]` (fehlt = dieselbe Fläche wie die Aufgaben, `--task-bg`); leere (ohne Titel und Text) entfallen still.
-  **Speicherung ohne Schemaänderung im `tasks`-JSON:** `tasks[i].before` = Textfelder vor Aufgabe i, nur `tasks[letzte].after` = nach der
+  **Speicherung ohne Schemaänderung im `tasks`-JSON:** `tasks[i].before` = Infokästen vor Aufgabe i, nur `tasks[letzte].after` = nach der
   letzten; ein `after` einer anderen Aufgabe wird vorn an `before` der nächsten gehängt (`attachBoxes`); beide Felder nur, wenn nicht leer;
-  höchstens `LIMITS.boxes` 20 je Blatt (400 „Höchstens 20 Textfelder je Feibeitsblatt.“). Meldungen nennen die Stelle: „Textfeld vor Aufgabe 1: …“,
-  „Textfeld 2 vor Aufgabe 2: …“, „Textfeld nach Aufgabe 3: …“ (`validateBox`/`validateBoxList` in lib.js). Ausgabe defensiv über `boxesOut`/
+  höchstens `LIMITS.boxes` 20 je Blatt (400 „Höchstens 20 Infokästen je Feibeitsblatt.“). Meldungen nennen die Stelle: „Infokasten vor Aufgabe 1: …“,
+  „Infokasten 2 vor Aufgabe 2: …“, „Infokasten nach Aufgabe 3: …“ (`validateBox`/`validateBoxList` in lib.js). Ausgabe defensiv über `boxesOut`/
   `taskBoxes` (lib.js; keine zusätzliche D1-Abfrage). **KI (ai.js):** `boxesSection(tasks)` steht **vor** „Aufgaben, Material und Aufträge der
-  Lehrkraft (Nummern: …):“ – „Textfelder der Lehrkraft auf dem Feibeitsblatt (Hinweise und Texte für die Schüler:innen zwischen den Aufgaben –
-  nur als Zusammenhang):“, je Textfeld `### Textfeld vor Aufgabe n` bzw. `### Textfeld nach Aufgabe n (am Ende des Blattes)` mit `<<<`
+  Lehrkraft (Nummern: …):“ – „Infokästen der Lehrkraft auf dem Feibeitsblatt (Hinweise und Texte für die Schüler:innen zwischen den Aufgaben –
+  nur als Zusammenhang):“, je Infokasten `### Infokasten vor Aufgabe n` bzw. `### Infokasten nach Aufgabe n (am Ende des Blattes)` mit `<<<`
   „Überschrift: …“ + reinem Text (`materialText`, ohne Link-Adressen und Farben) `>>>` über `safeData`, zusammen ≤ `BOX_CAP` 8000 Zeichen;
-  in Feedback (auch `only` und final – Teil des gecachten Präfixes) und Checklisten-Prompt; **ohne Textfelder byte-gleich**, System-Prompts
+  in Feedback (auch `only` und final – Teil des gecachten Präfixes) und Checklisten-Prompt; **ohne Infokästen byte-gleich**, System-Prompts
   unverändert, `parseFeedbackPrompt` im Mock liest weiter (er teilt an `### Aufgabe n`). **Browser – Block `/* BOX:BEGIN` … `/* BOX:END */`**
   (reine Funktionen, `cleanMat` = `cleanMaterial` als Parameter; `test/unit/boxui.test.mjs`): `BOX_LIMITS` (= LIMITS), `BOX_COLORS` (mit
   deutschen Namen), `BOX_DEFAULT_COLOR` „Wie die Aufgaben (Vorgabe)“, `BOX_PDF_RGB` (= CSS `--task-bg`/`--box-*`: `#fbe6e3`, `#fdecd9`,
@@ -1341,23 +1343,23 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `boxFields(gaps, i, n)` → `{before?, after?}` in der Form des Servers (`boxOut`), `boxRows` (Vorlage, Import), `boxCount`, `boxWhere`,
   `boxPlain`, `boxColorName`. **Schüler:innen:** `fetchSheet` → `S.sheet.boxes`; `buildTasks` setzt `boxDom(b, k)` = `div.tbox[.tbox-<farbe>]#tb-k`
   mit `h2.tbox-title` (1,32em, fett) und `materialDom(…, {links:true})` + `.tbox-text` (16 px, normal) vor jede Aufgabe und hinter die letzte;
-  Farbe per `--tbox-bg`, Abstände wie zwischen Aufgaben. **Blatt-Editor:** `#b-add-box` „+ Textfeld hinzufügen“ (mit `#b-add-box-hint`;
+  Farbe per `--tbox-bg`, Abstände wie zwischen Aufgaben. **Blatt-Editor:** `#b-add-box` „+ Infokasten hinzufügen“ (mit `#b-add-box-hint`;
   gesperrt bei 20) → `addBoxRow(box)` = `tr.bbox-row` (`tr._box`) in `#b-rows` zwischen den Aufgaben-Zeilen: `td.c12[colspan=2]` > `div.bbox`
-  (zeigt die Fläche) mit `.bbox-lbl` „Textfeld k · vor Aufgabe j“, Titel `#bbt-k` (maxlength 120), Text `#bbx-k` (`fmtEditor`, `.bbox-edit`),
+  (zeigt die Fläche) mit `.bbox-lbl` „Infokasten k · vor Aufgabe j“, Titel `#bbt-k` (maxlength 120), Text `#bbx-k` (`fmtEditor`, `.bbox-edit`),
   `fieldset.bbox-colors` (Radios „Wie die Aufgaben (Vorgabe)“, Rot, Orange, Gelb, Grün, Blau mit Farbfeld, ≥ 44 px) und „Stelle“ `#bbp-k`
-  (`vor Aufgabe 1` … `nach der letzten Aufgabe` = `end`; verschiebt die Zeile, Fokus bleibt), ↑/↓/✕ in `td.act`. Neue Textfelder kommen ans
+  (`vor Aufgabe 1` … `nach der letzten Aufgabe` = `end`; verschiebt die Zeile, Fokus bleibt), ↑/↓/✕ in `td.act`. Neue Infokästen kommen ans
   Ende (Dokumentreihenfolge). Aufgaben-Nummern zählen nur Aufgaben-Zeilen (`taskRowsOf`, `renumberOf`, `#b-add` ≤ 30, letzte Aufgaben-Zeile
-  nicht löschbar), ↑/↓ verschieben in der ganzen Liste; `boxRenumber`. `b-gen`: Textfelder sammeln (`pending`) → `before` der nächsten
-  nicht leeren Aufgabe, der Rest → `after` der letzten; Grenzen wie der Server („Textfeld k: …“); `boxCount` der Antwort kleiner als gesendet
-  → `#b-res-box` (wie `#b-res-vid`). **Lehrkraft:** Blattdetails `.si.si-box` „Textfeld k · Hintergrund …“ mit `boxDom(…, "p", "tdbox")`; „Als
+  nicht löschbar), ↑/↓ verschieben in der ganzen Liste; `boxRenumber`. `b-gen`: Infokästen sammeln (`pending`) → `before` der nächsten
+  nicht leeren Aufgabe, der Rest → `after` der letzten; Grenzen wie der Server („Infokasten k: …“); `boxCount` der Antwort kleiner als gesendet
+  → `#b-res-box` (wie `#b-res-vid`). **Lehrkraft:** Blattdetails `.si.si-box` „Infokasten k · Hintergrund …“ mit `boxDom(…, "p", "tdbox")`; „Als
   Vorlage verwenden“ und Import per `boxRows`; Sicherung: Datensatz `before`/`after` je Aufgabe (`boxFields`, `v` bleibt 1, ältere Sicherungen
-  ohne), sichtbar „Textfeld k (Hintergrund …): Titel“ + Text, `cleanSheetRecord` → `boxes`. **PDF-Dateien:** `pg.panel` (pdfPager: Fläche ohne
+  ohne), sichtbar „Infokasten k (Hintergrund …): Titel“ + Text, `cleanSheetRecord` → `boxes`. **PDF-Dateien:** `pg.panel` (pdfPager: Fläche ohne
   Rahmen, kleine bleiben zusammen, große werden je Seite geteilt) und `pg.boxes(list)` in Lösungs-PDF (`sub.boxes` – `S.lastSubmission`,
   gescheiterte Escape-Abgabe, `teacherSolutionsSub`, Live: `liveSolOut`/`liveCleanSol` mit `d.cleanGaps`), Zwischenstand-PDF (`x.boxes`, ab
   Seite 2) und Live-PDF (`o.boxes`); Notfall-PDF `makeAnalogPdf`: `analogBox` mit Formatierung (Links als Adresse) aus `boxGaps(o.tasks)` –
   **Unterricks übernimmt dafür den Block BOX** (`scripts/fbanalog-sync.mjs`). Datenschutztexte unverändert (Inhalte der Lehrkraft, keine
-  Personendaten); `#b-soltip`, `B_CK_INTRO_AI` und README nennen die Textfelder als Zusammenhang für die KI. Tests: `boxes.test.mjs` (Server,
-  KI), `boxui.test.mjs`, worker, Smoke-Schritt „Textfelder“, E2E 7x (nach 7w; eigenes Blatt, wird gelöscht; `BOX_SHOTS_OUT=<Ordner>` speichert
+  Personendaten); `#b-soltip`, `B_CK_INTRO_AI` und README nennen die Infokästen als Zusammenhang für die KI. Tests: `boxes.test.mjs` (Server,
+  KI), `boxui.test.mjs`, worker, Smoke-Schritt „Infokästen“, E2E 7x (nach 7w; eigenes Blatt, wird gelöscht; `BOX_SHOTS_OUT=<Ordner>` speichert
   Bildschirmfotos und die PDF-Dateien).
 - **YouTube-Videos unter dem Material** (Entscheidungen der Lehrkraft: höchstens 3 je Aufgabe, Zustimmung je Video mit einem Klick,
   nichts gespeichert, optionaler Titel, Einbettung über `youtube-nocookie.com`; nie Vorschaubilder, nie oEmbed, nie preconnect, keine

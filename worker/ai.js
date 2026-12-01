@@ -847,10 +847,10 @@ export function tablePrefillText(t) {
   const rows = a.cells.filter(Array.isArray).map((r) => cols.map((_, k) => str(r[k]).trim() || "(offen)").join(" | "));
   return rows.length ? [cols.join(" | "), ...rows].join("\n") : "";
 }
-/* Textfelder der Lehrkraft vor und hinter den Aufgaben (Wunsch der Lehrkraft vom 01.12.2026): als Zusammenhang für die KI – Titel und
+/* Infokästen der Lehrkraft vor und hinter den Aufgaben (Wunsch der Lehrkraft vom 01.12.2026): als Zusammenhang für die KI – Titel und
    reiner Text (ohne Link-Adressen) mit ihrer Stelle auf dem Blatt, zusammen höchstens BOX_CAP Zeichen. Sie stehen ganz vorn in der
    Nachricht (vor „Aufgaben, Material und Aufträge …“): für alle Anfragen zu einem Blatt gleich – auch bei „only“ und final – und damit Teil
-   des gecachten Präfixes. Blätter ohne Textfelder: "" (die Nachricht bleibt byte-gleich wie bisher). */
+   des gecachten Präfixes. Blätter ohne Infokästen: "" (die Nachricht bleibt byte-gleich wie bisher). */
 const BOX_CAP = 8000;
 export function boxesSection(tasks) {
   const list = Array.isArray(tasks) ? tasks : [], out = [];
@@ -863,14 +863,14 @@ export function boxesSection(tasks) {
       if (!data) continue;
       if (data.length > left) data = data.slice(0, left).trimEnd() + " …";
       left -= data.length;
-      out.push("### Textfeld " + where + "\n<<<\n" + safeData(data) + "\n>>>");
+      out.push("### Infokasten " + where + "\n<<<\n" + safeData(data) + "\n>>>");
     }
   };
   list.forEach((t, i) => {
     add(t && t.before, "vor Aufgabe " + (i + 1));
     if (i === list.length - 1) add(t && t.after, "nach Aufgabe " + (i + 1) + " (am Ende des Blattes)");
   });
-  return out.length ? "Textfelder der Lehrkraft auf dem Feibeitsblatt (Hinweise und Texte für die Schüler:innen zwischen den Aufgaben – nur als Zusammenhang):\n\n" +
+  return out.length ? "Infokästen der Lehrkraft auf dem Feibeitsblatt (Hinweise und Texte für die Schüler:innen zwischen den Aufgaben – nur als Zusammenhang):\n\n" +
     out.join("\n\n") + "\n\n" : "";
 }
 export function buildFeedbackMessages(tasks, answers, only, { final = false } = {}) {

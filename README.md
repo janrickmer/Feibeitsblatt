@@ -91,7 +91,7 @@ und auf der Seite „Impressum & Datenschutz“ (Link unten auf jeder Seite, sie
    KI-Rückmeldung herunterladen (nur direkt nach der Abgabe auf der Bestätigungsseite); bei Blättern ohne KI-Feedback nur
    bearbeiten, abgeben, herunterladen. Der aktuelle Schritt ist fett und markiert; der Kasten scrollt mit dem Blatt.
    Die Arbeitsaufträge stehen untereinander. Unter jedem steht ein Textfeld, das mit dem Text
-   wächst; alles Folgende rückt dabei nach unten. Dazwischen können Textfelder der Lehrkraft stehen (Hinweise,
+   wächst; alles Folgende rückt dabei nach unten. Dazwischen können Infokästen der Lehrkraft stehen (Hinweise,
    Einleitungen, Überleitungen – mit großem, fettem Titel, in der Farbe der Aufgaben oder zart rot, orange, gelb, grün
    oder blau); sie sind keine Aufgaben. Jede Aufgabe steht mit ihrem Material, ihren Videos und Dateien,
    dem Antwortfeld und ihrem KI-Feedback auf einer eigenen, zart getönten Fläche (ohne Linie) – so ist klar, was
@@ -498,7 +498,7 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    KI-Rückmeldung dagegen konkret, was gefehlt hat und hätte vorkommen müssen – auch wenn Ihr Auftrag verlangt, die
    Lösung nicht zu verraten (Entscheidung des Betreibers vom 08.11.2026; siehe [KI-Anbieter, „Was die KI tut“](#ki-anbieter)). Noten
    oder Punkte vergibt sie nie. Sie sieht nur Texte
-   (Aufgabenstellung, Material, Ihren Auftrag und die Antwort, dazu als Zusammenhang die Textfelder des Blattes), keine
+   (Aufgabenstellung, Material, Ihren Auftrag und die Antwort, dazu als Zusammenhang die Infokästen des Blattes), keine
    Bilder, PDF-Dateien oder Inhalte verlinkter Seiten.
    Den Auftrag selbst sehen die Schüler:innen nicht, die Tipps beruhen aber darauf – schreiben Sie deshalb nichts
    hinein, was geheim bleiben muss (z. B. für eine Klassenarbeit). Beispiel zur Aufgabe „Erkläre, wozu Pflanzen Licht
@@ -562,17 +562,17 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    deshalb so, dass sie sich auch ohne das Video lösen lässt** (z. B. das Wichtigste zusätzlich im Material). Der
    Datenschutzhinweis eines solchen Blattes nennt YouTube (Google) von selbst. Videos gehen nie an die KI – sie kennt also
    weder den Link noch den Inhalt eines Videos. Auf dem analogen Arbeitsblatt steht je Video ein QR-Code (Schritt 7).
-   **Textfelder:** Mit **„+ Textfeld hinzufügen“** (unter den Aufgaben) fügen Sie vor und hinter Aufgaben Texte ein, die
+   **Infokästen:** Mit **„+ Infokasten hinzufügen“** (unter den Aufgaben) fügen Sie vor und hinter Aufgaben Texte ein, die
    keine Aufgaben sind – etwa eine Einleitung, Hinweise zu einem Teil des Blattes, eine Überleitung oder ein Schlusswort.
-   Ein Textfeld hat einen **Titel** (optional, bis 120 Zeichen – die Schüler:innen sehen ihn groß und fett) und einen
+   Ein Infokasten hat einen **Titel** (optional, bis 120 Zeichen – die Schüler:innen sehen ihn groß und fett) und einen
    **Text** (optional, bis 4000 Zeichen – kleiner und nicht fett, formatierbar wie das Material: fett, kursiv,
-   unterstrichen, Links). Es steht in einem Kasten in derselben Farbe wie die Aufgaben; unter „Hintergrund“ wählen Sie
-   stattdessen eine zarte Farbe: **Rot, Orange, Gelb, Grün oder Blau** (die Zeile im Editor zeigt sie gleich). Ein neues
-   Textfeld kommt ans Ende; unter **„Stelle“** wählen Sie, wo es steht („vor Aufgabe 1“ … „nach der letzten Aufgabe“), ↑/↓
-   verschieben es auch an Aufgaben vorbei. Leere Textfelder entfallen beim Anlegen; höchstens 20 je Blatt. Titel und reiner
-   Text der Textfelder (ohne Link-Adressen und Farben) gehen beim KI-Feedback, bei der finalen KI-Rückmeldung und beim
-   Vorschlag der Checkliste als Zusammenhang mit an die KI – schreiben Sie deshalb nichts hinein, was geheim bleiben muss.
-   Die Textfelder stehen auch in den Blattdetails, bei „Als Vorlage verwenden“, in der Sicherung als PDF-Datei, auf dem
+   unterstrichen, Links). Er hat dieselbe Farbe wie die Aufgaben; unter „Hintergrund“ wählen Sie stattdessen eine zarte
+   Farbe: **Rot, Orange, Gelb, Grün oder Blau** (die Zeile im Editor zeigt sie gleich). Ein neuer Infokasten kommt ans
+   Ende; unter **„Stelle“** wählen Sie, wo er steht („vor Aufgabe 1“ … „nach der letzten Aufgabe“), ↑/↓ verschieben ihn
+   auch an Aufgaben vorbei. Leere Infokästen entfallen beim Anlegen; höchstens 20 je Blatt. Titel und reiner Text der
+   Infokästen (ohne Link-Adressen und Farben) gehen beim KI-Feedback, bei der finalen KI-Rückmeldung und beim Vorschlag der
+   Checkliste als Zusammenhang mit an die KI – schreiben Sie deshalb nichts hinein, was geheim bleiben muss. Die
+   Infokästen stehen auch in den Blattdetails, bei „Als Vorlage verwenden“, in der Sicherung als PDF-Datei, auf dem
    analogen Arbeitsblatt und in den PDF-Dateien der Schüler:innen (Lösungs-PDF, Zwischenstand-PDF) – jeweils als farbige
    Fläche an ihrer Stelle.
    **Antwortart:** Unter „Antwortart“ wählen Sie je Aufgabe, wie die Schüler:innen antworten: **Textfeld** (Vorgabe),
@@ -1371,7 +1371,7 @@ machen kann – Feibeitsblatt speichert nicht, wer welches Video geladen hat.
 
 | Daten | Wo | Wie | Wie lange |
 |---|---|---|---|
-| Feibeitsblätter: Titel, Aufgaben, Material, Textfelder (Titel, Text, Farbe), **Aufträge an die KI**, ggf. YouTube-Videos (Kennung, Startzeit, Titel – nie ein Link) und Name und Kennung eines Escape-Rooms | Cloudflare D1, Datenbank in der EU-Jurisdiktion | unverschlüsselt (der Server braucht sie für das KI-Feedback; Videos, Name und Kennung des Escape-Rooms sind öffentlich abrufbar) | bis Sie das Blatt löschen |
+| Feibeitsblätter: Titel, Aufgaben, Material, Infokästen (Titel, Text, Farbe), **Aufträge an die KI**, ggf. YouTube-Videos (Kennung, Startzeit, Titel – nie ein Link) und Name und Kennung eines Escape-Rooms | Cloudflare D1, Datenbank in der EU-Jurisdiktion | unverschlüsselt (der Server braucht sie für das KI-Feedback; Videos, Name und Kennung des Escape-Rooms sind öffentlich abrufbar) | bis Sie das Blatt löschen |
 | Bilder zu Aufgaben (von Ihnen hochgeladen) | Cloudflare D1 (EU) | unverschlüsselt; abrufbar für alle, die den Code kennen | bis Sie das Blatt löschen |
 | PDF-Dateien zu Aufgaben (von Ihnen hochgeladen, mit Dateiname) | Cloudflare D1 (EU) | unverschlüsselt; abrufbar für alle, die den Code kennen; gehen nie an die KI | bis Sie das Blatt löschen |
 | Abgaben: Kürzel von Vor- und Nachname, Geburtstag (Tag und Monat; Abgaben von vor der Umstellung enthalten noch das volle Geburtsdatum – angezeigt wird auch dort nur Tag und Monat), Klasse – bei Partner- oder Gruppenarbeit stattdessen die Kürzel aller Mitglieder (2–10, „MaxMu“) und die Klasse, kein Geburtstag –, beide Fassungen der Antworten **mit ihren Tippzeiten** (nach einem Widerspruch nur der Vermerk `optOut`), bei Foto-Aufgaben das abgegebene Foto (JPEG, verkleinert, ohne EXIF; nur in der Abgabe, nicht im Erstversuch), KI-Feedback (bei Abgaben von vor dem 08.11.2026 auch die damals vom Browser nachgereichte finale KI-Rückmeldung bzw. bei noch älteren die Rückmeldung zur abgegebenen Fassung), ob die finale KI-Rückmeldung abgewählt wurde (`finalWanted`), Zeitpunkte; bei einer Abgabe ohne KI-Feedback nur eine Fassung und der Vermerk dazu (`noAi`: ohne Anfrage, KI-Feedback nicht möglich oder Blatt ohne KI; im zweiten Fall der Grund als `feedbackError`, z. B. „KI ausgelastet“); bei einem Escape-Room-Finale außerdem die Ergebnisse aus dem Escape-Room (Name und Kennung des Raums, Codewort, Abschlusszeitpunkt, je Station Versuche und Fehler im ersten Versuch, genutzte Zwischenstand-Dateien des Escape-Rooms mit Stelle und Zeitpunkten, ob die Prüfsumme stimmt) – ohne vollen Namen, Geburtsdatum, Bestätigungscode und Lösungserläuterungen | Cloudflare D1 (EU) | **nur verschlüsselt**; im Klartext stehen nur der Blatt-Code, der Eingangszeitpunkt, die Art (Erstversuch/Abgabe), eine zufällige Kennung der Bearbeitung und der Zeitpunkt, zu dem die finale KI-Rückmeldung geliefert wurde (danach ist die Abgabe abgeschlossen) | automatisch nach Ihrer Löschfrist (7–365 Tage nach dem Eingang, bei Neuinstallationen anfangs 30; ohne gespeicherte Frist erst, wenn Sie löschen), früher, wenn Sie den einzelnen Eintrag, alle Abgaben oder das Blatt löschen |
@@ -1527,7 +1527,7 @@ der Cloudflare-Dokumentation prüfen); und die Fragen zu Art. 26/28 DSGVO für D
   leer mit, dazu die Nummern der angefragten Aufgaben; Dialog und Hinweis unter dem Button sagen das. Wer ohne vorherige Anfrage ohne KI-Feedback abgibt, dessen
   Antworten gehen bis zur Abgabe an keine KI (danach nur für die finale KI-Rückmeldung, wenn sie nicht abgewählt wurde). Der Server leitet **Aufgabenstellungen und den Text des
   Materials (jeweils als reinen Text ohne Link-Adressen), Ihre Aufträge an die KI und die Antworten** an den ersten KI-Anbieter weiter – nur für Aufgaben mit
-  Auftrag an die KI –, dazu als Zusammenhang Titel und reinen Text der Textfelder des Blattes (Inhalte der Lehrkraft, keine Daten der Schüler:innen). Nur wenn dieser ausgelastet ist, sein Tageskontingent aufgebraucht hat, nicht antwortet, einen
+  Auftrag an die KI –, dazu als Zusammenhang Titel und reinen Text der Infokästen des Blattes (Inhalte der Lehrkraft, keine Daten der Schüler:innen). Nur wenn dieser ausgelastet ist, sein Tageskontingent aufgebraucht hat, nicht antwortet, einen
   Serverfehler meldet, die Anfrage als zu lang ablehnt oder keine verwertbare Antwort liefert, geht dieselbe Anfrage danach an die eingetragene
   [Reserve-KI](#reserve-ki-zweiter-anbieter) – nie an beide gleichzeitig, nie nach einem Inhaltsfilter. Ein Dienst,
   der erst nach dem Senden ausfällt (z. B. Zeitüberschreitung), hat die Texte trotzdem erhalten. **Nach der Abgabe**
