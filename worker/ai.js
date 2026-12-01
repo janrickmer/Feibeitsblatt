@@ -847,6 +847,32 @@ export function tablePrefillText(t) {
   const rows = a.cells.filter(Array.isArray).map((r) => cols.map((_, k) => str(r[k]).trim() || "(offen)").join(" | "));
   return rows.length ? [cols.join(" | "), ...rows].join("\n") : "";
 }
+/* Textfelder der Lehrkraft vor und hinter den Aufgaben (Wunsch der Lehrkraft vom 01.12.2026): als Zusammenhang für die KI – Titel und
+   reiner Text (ohne Link-Adressen) mit ihrer Stelle auf dem Blatt, zusammen höchstens BOX_CAP Zeichen. Sie stehen ganz vorn in der
+   Nachricht (vor „Aufgaben, Material und Aufträge …“): für alle Anfragen zu einem Blatt gleich – auch bei „only“ und final – und damit Teil
+   des gecachten Präfixes. Blätter ohne Textfelder: "" (die Nachricht bleibt byte-gleich wie bisher). */
+const BOX_CAP = 8000;
+export function boxesSection(tasks) {
+  const list = Array.isArray(tasks) ? tasks : [], out = [];
+  let left = BOX_CAP;
+  const add = (boxes, where) => {
+    for (const b of Array.isArray(boxes) ? boxes : []) {
+      if (left <= 0 || !b || typeof b !== "object") return;
+      const title = str(b.title).trim(), text = materialText(b.body);
+      let data = (title ? "Überschrift: " + title + (text ? "\n" : "") : "") + text;
+      if (!data) continue;
+      if (data.length > left) data = data.slice(0, left).trimEnd() + " …";
+      left -= data.length;
+      out.push("### Textfeld " + where + "\n<<<\n" + safeData(data) + "\n>>>");
+    }
+  };
+  list.forEach((t, i) => {
+    add(t && t.before, "vor Aufgabe " + (i + 1));
+    if (i === list.length - 1) add(t && t.after, "nach Aufgabe " + (i + 1) + " (am Ende des Blattes)");
+  });
+  return out.length ? "Textfelder der Lehrkraft auf dem Feibeitsblatt (Hinweise und Texte für die Schüler:innen zwischen den Aufgaben – nur als Zusammenhang):\n\n" +
+    out.join("\n\n") + "\n\n" : "";
+}
 export function buildFeedbackMessages(tasks, answers, only, { final = false } = {}) {
   const nrs = [], blocks = [], replies = [], pick = Array.isArray(only) ? new Set(only) : null;
   tasks.forEach((t, i) => {
@@ -872,7 +898,7 @@ export function buildFeedbackMessages(tasks, answers, only, { final = false } = 
   // Minuten-/Tageslimits) ab der zweiten Anfrage zum selben Blatt – nur die Antworten und die Ausgabe kosten Kontingent. Eine
   // Anfrage mit `only` (Feedback zu einer Aufgabe bzw. zu den übrigen) enthält nur die gewählten Aufgaben (gleiches Format, weniger
   // Token; Präfix nur bei gleicher Auswahl – „KI-Feedback nur zu Aufgabe n“ teilt ihn also mit allen Anfragen zu derselben Aufgabe).
-  const user = "Aufgaben, Material und Aufträge der Lehrkraft (Nummern: " + nrs.join(", ") + "):\n\n" + blocks.join("\n\n") +
+  const user = boxesSection(tasks) + "Aufgaben, Material und Aufträge der Lehrkraft (Nummern: " + nrs.join(", ") + "):\n\n" + blocks.join("\n\n") +
     "\n\nAntworten der Schülerin bzw. des Schülers:\n\n" + replies.join("\n\n") +
     "\n\nGib für jede der " + nrs.length + " Aufgaben (Nummern: " + nrs.join(", ") + ") dein Feedback als JSON zurück.";
   return { messages: [{ role: "system", content: final ? FEEDBACK_FINAL_SYSTEM : FEEDBACK_SYSTEM }, { role: "user", content: user }], nrs };
@@ -1027,7 +1053,7 @@ export function buildChecklistMessages(tasks) {
         ") – nenne in den Punkten nie die Wörter, die in die Lücken gehören:\n<<<\n" + safeData(gapPromptText(t)) + "\n>>>\n" : "") +
       "Auftrag der Lehrkraft für das Feedback:\n<<<\n" + safeData(str(t.solution).trim() || (answerType(t) === "gap" ? GAP_BRIEF : "")) + "\n>>>");
   });
-  const user = "Aufgaben, Material und Aufträge der Lehrkraft (Nummern: " + nrs.join(", ") + "):\n\n" + blocks.join("\n\n") +
+  const user = boxesSection(tasks) + "Aufgaben, Material und Aufträge der Lehrkraft (Nummern: " + nrs.join(", ") + "):\n\n" + blocks.join("\n\n") +
     "\n\nGib für jede der " + nrs.length + " Aufgaben (Nummern: " + nrs.join(", ") + ") die Punkte der Checkliste als JSON zurück.";
   return { messages: [{ role: "system", content: CHECKLIST_SYSTEM }, { role: "user", content: user }], nrs };
 }

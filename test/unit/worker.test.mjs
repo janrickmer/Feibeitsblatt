@@ -335,6 +335,58 @@ test("YouTube-Videos: nur Kennung, Startzeit und Titel gespeichert (nur wenn vor
   }
 });
 
+test("Textfelder vor und hinter Aufgaben: gespeichert im tasks-JSON (before, after nur bei der letzten), öffentlich und für die Lehrkraft nur wenn vorhanden, als Zusammenhang an die KI; ungültig → 400", async () => {
+  const rnd = Math.random; Math.random = () => 0.5;   // ohne das gelegentliche Aufräumen zählen
+  const B1 = { title: "Teil A", body: [[{ t: "Lies den " }, { t: "Text", f: "b", h: "https://example.org/text" }]], color: "blue" };
+  let r = await call("POST", "/api/teacher/sheets", { auth, body: { title: "Textfelder", tasks: [
+    { text: "Erkläre A.", solution: "Achte auf A.", before: [B1] }, { text: "Erkläre B.", solution: "Achte auf B.", after: [{ title: "Geschafft!", color: "green" }] }] } });
+  assert.equal(r.status, 200, r.text);
+  const c = r.json.code;
+  try {
+    assert.equal(r.json.boxCount, 2);
+    const stored = JSON.parse(d1.db.prepare("SELECT tasks FROM sheets WHERE code=?").get(c).tasks);
+    assert.deepEqual([stored[0].before, stored[0].after, stored[1].before, stored[1].after], [[B1], undefined, undefined, [{ title: "Geschafft!", color: "green" }]]);
+    // öffentlich und für die Lehrkraft: Felder nur, wenn vorhanden (die Schlüssel der übrigen Aufgaben bleiben wie bisher)
+    r = await call("GET", "/api/sheet/" + c);
+    assert.deepEqual(r.json.sheet.tasks.map((t) => [t.before, t.after]), [[[B1], undefined], [undefined, [{ title: "Geschafft!", color: "green" }]]]);
+    assert.equal(/Achte auf/.test(r.text), false);
+    assert.equal(r.queries, (await call("GET", "/api/sheet/" + code)).queries);   // keine zusätzliche D1-Abfrage
+    r = await call("GET", "/api/teacher/sheets/" + c, { auth });
+    assert.deepEqual(r.json.sheet.tasks.map((t) => [t.before, t.after]), [[[B1], undefined], [undefined, [{ title: "Geschafft!", color: "green" }]]]);
+    // KI: Titel und Text (ohne Link-Adresse) als Zusammenhang – im Feedback und im Vorschlag der Checkliste
+    const n0 = mock.state.requests.length;
+    r = await call("POST", "/api/feedback", { body: { code: c, answers: ["A ist so.", "B ist so."], recipients: ["custom:127.0.0.1:" + mock.port] } });
+    assert.equal(r.status, 200, r.text);
+    r = await call("POST", "/api/teacher/sheets/" + c + "/checklist", { auth, body: {} });
+    assert.equal(r.status, 200, r.text);
+    const sent = mock.state.requests.slice(n0);
+    assert.equal(sent.length, 2);
+    for (const q of sent) {
+      const user = q.messages[1].content;
+      assert.ok(user.startsWith("Textfelder der Lehrkraft auf dem Feibeitsblatt"), user);
+      assert.ok(user.includes("### Textfeld vor Aufgabe 1\n<<<\nÜberschrift: Teil A\nLies den Text\n>>>") && user.includes("Überschrift: Geschafft!"), user);
+      assert.equal(user.includes("example.org"), false);
+    }
+    // ungültig → 400, nichts angelegt
+    const s0 = d1.db.prepare("SELECT COUNT(*) AS n FROM sheets").get().n;
+    for (const [tasks, msg] of [
+      [[{ text: "A", before: [{ title: "x", color: "lila" }] }], "Textfeld vor Aufgabe 1: Die Farbe des Textfelds ist ungültig."],
+      [[{ text: "A" }, { text: "B", before: Array.from({ length: 21 }, () => ({ title: "x" })) }], "Höchstens 20 Textfelder je Feibeitsblatt."],
+    ]) {
+      r = await call("POST", "/api/teacher/sheets", { auth, body: { title: "x", tasks } });
+      assert.equal(r.status, 400); assert.equal(r.json.error, msg);
+    }
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM sheets").get().n, s0);
+    // ohne Textfelder: boxCount 0
+    r = await call("POST", "/api/teacher/sheets", { auth, body: { title: "Ohne", tasks: [{ text: "A" }] } });
+    assert.equal(r.json.boxCount, 0);
+    await call("DELETE", "/api/teacher/sheets/" + r.json.code, { auth });
+  } finally {
+    await call("DELETE", "/api/teacher/sheets/" + c, { auth });
+    Math.random = rnd;
+  }
+});
+
 test("sheet images: Grenzen je Aufgabe und je Blatt (12 MB), wiederholbarer Upload mit id, Bildbeschreibung", async () => {
   let r = await call("POST", "/api/teacher/sheets", { auth, body: { title: "Bilder", tasks: [{ text: "A" }, { text: "B" }] } });
   const c = r.json.code, png = makePng(4, 4).toString("base64");
