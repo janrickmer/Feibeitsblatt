@@ -1495,7 +1495,10 @@ test("Wartezeit auf die finale KI-Rückmeldung: PUT /api/teacher/final-wait nur 
   }
 });
 
-test("Online-Zwischenstand (PUT/POST load/DELETE /api/draft): nur verschlüsselt unter sha256(Kennung), ohne Namen; erneutes Sichern ersetzt; 30 Tage; Grenzen je Blatt und IP; gelöscht mit dem Blatt", async () => {
+test("Online-Zwischenstand (PUT/POST load/DELETE /api/draft): nur verschlüsselt unter sha256(Kennung), ohne Namen; erneutes Sichern ersetzt; 30 Tage; Grenzen je Blatt und IP; gelöscht mit dem Blatt", async (t) => {
+  // ohne das gelegentliche 2-%-Aufräumen zählen (sonst ab und zu mehr D1-Abfragen als erwartet)
+  const realRandom = Math.random; Math.random = () => 0.5;
+  t.after(() => { Math.random = realRandom; });
   const hex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
   const rnd = (n) => { const u = new Uint8Array(n); for (let i = 0; i < n; i += 65536) crypto.getRandomValues(u.subarray(i, Math.min(n, i + 65536))); return u; };
   const env = (bytes) => ({ v: 1, iv: b64(rnd(12)), ct: b64(rnd(bytes)) });
@@ -1616,7 +1619,10 @@ test("Online-Zwischenstand (PUT/POST load/DELETE /api/draft): nur verschlüsselt
   d1.db.prepare("DELETE FROM drafts").run();
 });
 
-test("Live-Gruppenarbeit (/api/live/*): Raum je Zugangswort + Zahlencode einmalig je Blatt, nur verschlüsselte Werte, WebSocket ohne D1-Abfrage; Grenzen; gelöscht mit dem Blatt", async () => {
+test("Live-Gruppenarbeit (/api/live/*): Raum je Zugangswort + Zahlencode einmalig je Blatt, nur verschlüsselte Werte, WebSocket ohne D1-Abfrage; Grenzen; gelöscht mit dem Blatt", async (t) => {
+  // ohne das gelegentliche 2-%-Aufräumen zählen (sonst ab und zu mehr D1-Abfragen als erwartet – so am 01.12.2026 im Deploy-Lauf: 10 statt ≤ 8)
+  const rnd = Math.random; Math.random = () => 0.5;
+  t.after(() => { Math.random = rnd; });
   installWebSocketPair();
   const hex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
   const val = (s) => b64(new TextEncoder().encode(s.padEnd(40, ".")));
@@ -1779,7 +1785,10 @@ test("Live-Gruppenarbeit (/api/live/*): Raum je Zugangswort + Zahlencode einmali
   d1.db.prepare("DELETE FROM rate_limits").run();
 });
 
-test("schema upgrade: old submissions/sheets tables without the later columns get them added (idempotent)", async () => {
+test("schema upgrade: old submissions/sheets tables without the later columns get them added (idempotent)", async (t) => {
+  // ohne das gelegentliche 2-%-Aufräumen zählen (sonst ab und zu mehr D1-Abfragen als erwartet)
+  const realRandom = Math.random; Math.random = () => 0.5;
+  t.after(() => { Math.random = realRandom; });
   const { ensureColumns } = await import("../../worker/index.js");
   d1.db.exec("CREATE TABLE old_submissions(id INTEGER PRIMARY KEY AUTOINCREMENT, sheet_code TEXT NOT NULL, received_at INTEGER NOT NULL, envelope TEXT NOT NULL)");
   d1.db.exec("ALTER TABLE submissions RENAME TO submissions_new; ALTER TABLE old_submissions RENAME TO submissions");
