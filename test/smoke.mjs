@@ -521,6 +521,35 @@ async function main() {
     }
     ok("YouTube-Videos: nur Kennung, Startzeit und Titel gespeichert und ausgeliefert (nie eine URL), ungültige → 400, nie im Prompt");
 
+    step = "Textfelder";
+    {
+      const bad = (before) => api("POST", "/api/teacher/sheets", { title: "x", tasks: [{ text: "a", before }] }, { auth });
+      expectErr(await bad([{ title: "x".repeat(121) }]), 400, "bad_request", "Textfeld vor Aufgabe 1: Der Titel ist zu lang (höchstens 120 Zeichen).");
+      expectErr(await bad([{ title: "a" }, { title: "b", color: "pink" }]), 400, "bad_request", "Textfeld 2 vor Aufgabe 1: Die Farbe des Textfelds ist ungültig.");
+      expectErr(await bad([{ body: [[{ t: "x", h: "javascript:alert(1)" }]] }]), 400, "bad_request", "Textfeld vor Aufgabe 1: Ein Link im Text ist ungültig (erlaubt sind nur Adressen mit http:// oder https://).");
+      expectErr(await bad(Array.from({ length: 21 }, () => ({ title: "t" }))), 400, "bad_request", "Höchstens 20 Textfelder je Feibeitsblatt.");
+      const B0 = { title: "Teil A", body: [[{ t: "Lies " }, { t: "M1", f: "b" }, { t: " hier", h: "https://example.org/m1" }]], color: "blue" }, B1 = { title: "Geschafft!", color: "green" };
+      r = await api("POST", "/api/teacher/sheets", { title: "Smoke: Textfelder", tasks: [{ text: "Erkläre A.", solution: "- Achte auf A", before: [B0, { title: " " }] },
+        { text: "Erkläre B.", after: [B1] }] }, { auth });
+      assert.equal(r.status, 200, r.text); assert.equal(r.json.boxCount, 2);
+      const bc = r.json.code, boxesOf = (j) => j.sheet.tasks.map((t) => [t.before || null, t.after || null]);
+      r = await api("GET", "/api/sheet/" + bc);
+      assert.equal(r.status, 200, r.text);
+      assert.deepEqual(boxesOf(r.json), [[[B0], null], [null, [B1]]]);   // leere entfallen; Felder nur, wenn vorhanden
+      assert.equal(/solution|Achte auf A/.test(r.text), false, r.text);
+      r = await api("GET", "/api/teacher/sheets/" + bc, undefined, { auth });
+      assert.deepEqual(boxesOf(r.json), [[[B0], null], [null, [B1]]]);
+      mock.reset();
+      r = await api("POST", "/api/feedback", { code: bc, answers: ["A ist so.", ""] }); feedbackCount++;
+      assert.equal(r.status, 200, r.text);
+      const msg = mock.state.requests[0].messages[1].content;
+      assert.ok(msg.startsWith("Textfelder der Lehrkraft auf dem Feibeitsblatt (Hinweise und Texte für die Schüler:innen zwischen den Aufgaben – nur als Zusammenhang):\n\n### Textfeld vor Aufgabe 1\n<<<\nÜberschrift: Teil A\nLies M1 hier\n>>>"), msg);
+      assert.ok(msg.includes("### Textfeld nach Aufgabe 2 (am Ende des Blattes)\n<<<\nÜberschrift: Geschafft!\n>>>"), msg);
+      assert.equal(/example\.org|"blue"/.test(msg), false, "keine Link-Adressen, keine Farben im Prompt");
+      r = await api("DELETE", "/api/teacher/sheets/" + bc, undefined, { auth }); assert.equal(r.status, 200, r.text);
+    }
+    ok("Textfelder vor und hinter Aufgaben: Titel, Text (Läufe wie das Material) und Farbe geprüft und gespeichert (before je Aufgabe, after nur bei der letzten), öffentlich und für die Lehrkraft geliefert, im Prompt ganz vorn als Zusammenhang (ohne Link-Adressen)");
+
     step = "KI-Feedback";
     const answers = ["Die Photosynthese braucht LICHT. Zebrafink-Marker", "Die Pause.", ""];
     mock.reset();

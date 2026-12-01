@@ -52,6 +52,8 @@
     --line:#ddd5c4; --accent:#6b4f2c; --accent2:#8a6a3c; --shadow:rgba(40,30,15,.10);
     --red:#b3261e; --green:#1f6b2a; --soft:#efe9dd;
     --task-bg:#f6f1e6;   /* zart getönte Fläche je Aufgabe im Schreibbereich – etwas dunkler als das Blatt (--paper2), ohne Linie */
+    /* Textfelder der Lehrkraft (Block BOX): zarte Flächen zur Auswahl – dieselben Töne stehen als BOX_PDF_RGB in den PDF-Dateien */
+    --box-red:#fbe6e3; --box-orange:#fdecd9; --box-yellow:#fbf3cc; --box-green:#e4f1df; --box-blue:#e2edf8;
     --orange:#c96a00; --orange-bg:#fff1de; --orange-cur:#ffd9a6; --orange-ink:#8a4500;   /* Ablauf-Kasten (Rand bzw. Text auf dem Kasten ≥ 3:1 bzw. ≥ 4,5:1) */
     --tt-r:#ffc4bd; --tt-y:#fff0a0; --tt-g:#cdeec6;   /* Tippzeit-Färbung (Textmarker hinter schwarzer Schrift, ≥ 13:1) */
     --serif:"Iowan Old Style","Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;
@@ -346,6 +348,17 @@
      Tabellen stehen darauf in der Blattfarbe und heben sich so von der Fläche ab. */
   #tasks .task{padding:18px 20px 20px; background:var(--task-bg); border-radius:12px}
   #tasks .task textarea.answer:not([readonly]), #tasks .task .task-material, #tasks .task .lt-out, #tasks .task table.anstable{background:var(--paper2)}
+  /* Textfelder der Lehrkraft vor und hinter Aufgaben (Block BOX): dieselbe Fläche wie eine Aufgabe oder eine zarte Farbe, Titel groß und
+     fett, Text kleiner und nicht fett */
+  .tbox{padding:16px 20px; background:var(--tbox-bg, var(--task-bg)); border-radius:12px}
+  .tbox-red{--tbox-bg:var(--box-red)} .tbox-orange{--tbox-bg:var(--box-orange)} .tbox-yellow{--tbox-bg:var(--box-yellow)}
+  .tbox-green{--tbox-bg:var(--box-green)} .tbox-blue{--tbox-bg:var(--box-blue)}
+  #tasks .tbox + .task, #tasks .task + .tbox, #tasks .tbox + .tbox{margin-top:calc(1.78em - 20px)}
+  .tbox-title{margin:0 0 6px; font-family:var(--serif); font-size:1.32em; line-height:1.3; font-weight:700; color:var(--ink); overflow-wrap:anywhere}
+  .tbox-title:last-child{margin:0}
+  .tbox-text{font-family:var(--serif); font-size:16px; line-height:1.6; font-weight:400; color:var(--ink)}
+  .tbox .tbox-text p{margin:0 0 6px; overflow-wrap:anywhere}
+  .tbox .tbox-text p:last-child{margin:0}
   .task.has-thumbs{grid-template-columns:minmax(0,1fr) 112px; grid-template-rows:auto 1fr; grid-template-areas:"q thumbs" "body thumbs"; column-gap:16px}
   .task-q{grid-area:q; align-self:start}
   .task-body{grid-area:body; min-width:0}
@@ -817,6 +830,10 @@
   .solist .si .sol{color:var(--muted)}
   .solist .si .qtext{margin:2px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; font-family:var(--serif); font-size:15.5px}
   .solist .si .qtext p{margin:0}
+  /* Textfelder in den Blattdetails der Lehrkraft (Block BOX) */
+  .solist .si-box .tbox{margin:4px 0 0; padding:10px 14px}
+  .solist .si-box .tbox .material{margin:0; padding:0; background:none; border:0; border-radius:0; font-size:15.5px}
+  .solist .si-box .tbox-title{margin:0 0 4px; font-size:1.2em; white-space:normal}
   .subhead{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px; margin:26px 0 10px}
   .subhead h3{margin:0}
   .detbox{max-width:100%; contain:inline-size}
@@ -891,6 +908,24 @@
   table.builder th:first-child, table.builder td.c1{width:44%}
   table.builder th.act, table.builder td.act{width:52px; padding-left:4px; padding-right:10px}
   table.builder .rowlbl{display:block; font-family:var(--sans); font-size:11.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:0 0 4px}
+  /* Textfeld-Zeilen im Blatt-Editor (Block BOX): die Zeile zeigt die gewählte Fläche; Titel, Text, Hintergrund und Stelle */
+  table.builder td.c12{padding:10px 12px}
+  .bbox{padding:12px 14px 14px; border-radius:10px; font-family:var(--sans); background:var(--tbox-bg, var(--task-bg))}
+  .bbox .field{margin:0 0 10px}
+  .bbox input.bbox-title{width:100%; font-family:var(--serif); font-size:19px; font-weight:700}
+  .bbox-edit{min-height:52px; padding:8px 12px; border-radius:9px; font-size:16px; line-height:1.6}
+  .bbox .fhint{margin:4px 0 0}
+  .bbox-opts{display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 22px; margin:10px 0 0}
+  .bbox-colors{border:0; margin:0; padding:0; min-width:0}
+  .bbox-colors legend{padding:0; margin:0 0 4px; font-size:11.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--muted)}
+  .bbox-colors .bbox-cl{display:flex; flex-wrap:wrap; gap:2px 6px}
+  label.bbox-color{display:inline-flex; align-items:center; gap:6px; min-height:44px; margin:0; padding:0 8px 0 4px; border-radius:8px; cursor:pointer; font-size:14px; letter-spacing:0; text-transform:none; color:var(--ink)}
+  label.bbox-color:hover{background:rgba(0,0,0,.04)}
+  label.bbox-color input{margin:0; width:18px; height:18px; accent-color:var(--accent)}
+  .bbox-sw{display:inline-block; width:22px; height:22px; border-radius:6px; border:1px solid rgba(0,0,0,.28); background:var(--tbox-bg, var(--task-bg))}
+  .bbox-posf label{display:block; font-size:11.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:0 0 4px}
+  .bbox-posf select{min-height:44px}
+  #b-add-box{margin-left:8px}
   textarea.grow{
     display:block; width:100%; min-height:calc(3 * 1.5em + 18px); resize:none; overflow:hidden; margin:0;
     font-family:var(--serif); font-size:16px; line-height:1.5; color:var(--ink);
@@ -946,7 +981,8 @@
   @media (max-width:640px){
     .task.has-thumbs{grid-template-columns:minmax(0,1fr); grid-template-areas:"q" "thumbs" "body"; column-gap:0}
     #tasks .task{padding:14px 12px 16px; border-radius:10px}
-    #tasks .task + .task{margin-top:calc(1.78em - 16px)}
+    #tasks .tbox{padding:14px 12px; border-radius:10px}
+    #tasks .task + .task, #tasks .tbox + .task, #tasks .task + .tbox, #tasks .tbox + .tbox{margin-top:calc(1.78em - 16px)}
     .filebtn{flex-wrap:wrap; row-gap:2px}   /* Größe und „herunterladen“ unter den Namen, sonst wird er zeichenweise umbrochen */
     .filebtn-meta{flex-basis:100%}
     .task-thumbs{flex-direction:row; flex-wrap:wrap; padding-top:0; margin:0 0 10px}
@@ -979,7 +1015,7 @@
     table.builder tr{display:grid; grid-template-columns:1fr auto; border-bottom:1px solid var(--line)}
     table.builder tbody tr:last-child{border-bottom:0}
     table.builder td{display:block; border-bottom:0 !important}
-    table.builder td.c1{grid-column:1; grid-row:1}
+    table.builder td.c1, table.builder td.c12{grid-column:1; grid-row:1}
     table.builder td.c2{grid-column:1; grid-row:2; padding-top:0}
     table.builder td.act{grid-column:2; grid-row:1 / span 2; width:auto}
     table.batch.sheets .hide-s{display:none}
@@ -1495,7 +1531,7 @@
             <p class="fhint" id="b-esc-hint">Kennung genau wie im Quelltext des Escape-Rooms (ESCAPE_ROOM.id): 3 bis 60 Zeichen, nur a–z, 0–9 und Bindestrich. Schüler:innen öffnen dieses Feibeitsblatt dann nur über den Escape-Room – über den Link am Ende oder mit ihrer Überblick-PDF; die Eingabe des Codes auf der Startseite ist gesperrt, es gibt nur Einzelarbeit und kein analoges Arbeitsblatt. Den Code tragen Sie nach dem Anlegen im Quelltext des Escape-Rooms ein (FEIBEITSBLATT_CODE). Liegt der Quelltext öffentlich (z. B. GitHub Pages), kann jede:r mit dem Code das Feibeitsblatt öffnen und abgeben – schreiben Sie in die Aufgaben und Aufträge an die KI nichts Vertrauliches. Die finale KI-Rückmeldung nach einer (auch erfundenen) Abgabe nennt konkret, was gefehlt hat, und die bestätigte Checkliste ist mit dem Code abrufbar – beides verrät, worauf Ihre Aufträge an die KI hinauslaufen.</p>
           </div>
         </fieldset>
-        <p class="note" id="b-soltip" style="margin:0 0 14px"><b>Auftrag an die KI:</b> Schreiben Sie der KI, worauf sie beim Feedback zu dieser Aufgabe achten soll – etwa welche Inhalte, Begriffe oder Argumente zu einer guten Antwort gehören, welche Fehler häufig vorkommen, worauf es nicht ankommt und wie ausführlich oder in welchem Ton sie antworten soll. Der Auftrag ist kein starres Ziel, das wörtlich erreicht werden muss, sondern die Grundlage, auf der die KI berät: Die Schüler:innen bekommen Stichpunkte dazu, was ihnen schon gelingt, und Tipps zum Überarbeiten; eigene Worte zählen genauso wie Ihre Formulierung. Sachliche Fehler benennt die KI; die richtige Lösung – auch einzelne Begriffe oder Zahlen daraus – verrät sie beim Feedback zum Überarbeiten nur, wenn Ihr Auftrag es ausdrücklich erlaubt. Nach der Abgabe nennt die finale KI-Rückmeldung dagegen konkret, was gefehlt hat und hätte vorkommen müssen – auch wenn Ihr Auftrag verlangt, die Lösung nicht zu verraten (das gilt nur vor der Abgabe). Noten vergibt sie nicht. Sie sieht nur Texte (Aufgabenstellung, Material, Ihren Auftrag und die Antwort), keine Bilder, Videos, PDF-Dateien oder Inhalte verlinkter Seiten. Den Auftrag sehen die Schüler:innen nicht, die Tipps beruhen aber darauf – schreiben Sie deshalb nichts hinein, was geheim bleiben muss (z. B. für eine Klassenarbeit). Ohne Auftrag gibt es zu dieser Aufgabe kein KI-Feedback.<br><b>Beispiel</b> zur Aufgabe „Erkläre, wozu Pflanzen Licht brauchen.“: „Eine gute Antwort erklärt, dass Licht die Energie für die Fotosynthese liefert und die Pflanze damit Zucker herstellt. Der Begriff ‚Fotosynthese‘ soll fallen. Rechtschreibung ist hier nicht wichtig. Verrate die Lösung nicht, sondern frage nach, wenn die Erklärung fehlt.“</p>
+        <p class="note" id="b-soltip" style="margin:0 0 14px"><b>Auftrag an die KI:</b> Schreiben Sie der KI, worauf sie beim Feedback zu dieser Aufgabe achten soll – etwa welche Inhalte, Begriffe oder Argumente zu einer guten Antwort gehören, welche Fehler häufig vorkommen, worauf es nicht ankommt und wie ausführlich oder in welchem Ton sie antworten soll. Der Auftrag ist kein starres Ziel, das wörtlich erreicht werden muss, sondern die Grundlage, auf der die KI berät: Die Schüler:innen bekommen Stichpunkte dazu, was ihnen schon gelingt, und Tipps zum Überarbeiten; eigene Worte zählen genauso wie Ihre Formulierung. Sachliche Fehler benennt die KI; die richtige Lösung – auch einzelne Begriffe oder Zahlen daraus – verrät sie beim Feedback zum Überarbeiten nur, wenn Ihr Auftrag es ausdrücklich erlaubt. Nach der Abgabe nennt die finale KI-Rückmeldung dagegen konkret, was gefehlt hat und hätte vorkommen müssen – auch wenn Ihr Auftrag verlangt, die Lösung nicht zu verraten (das gilt nur vor der Abgabe). Noten vergibt sie nicht. Sie sieht nur Texte (Aufgabenstellung, Material, Ihren Auftrag und die Antwort, dazu als Zusammenhang die Textfelder des Feibeitsblattes), keine Bilder, Videos, PDF-Dateien oder Inhalte verlinkter Seiten. Den Auftrag sehen die Schüler:innen nicht, die Tipps beruhen aber darauf – schreiben Sie deshalb nichts hinein, was geheim bleiben muss (z. B. für eine Klassenarbeit). Ohne Auftrag gibt es zu dieser Aufgabe kein KI-Feedback.<br><b>Beispiel</b> zur Aufgabe „Erkläre, wozu Pflanzen Licht brauchen.“: „Eine gute Antwort erklärt, dass Licht die Energie für die Fotosynthese liefert und die Pflanze damit Zucker herstellt. Der Begriff ‚Fotosynthese‘ soll fallen. Rechtschreibung ist hier nicht wichtig. Verrate die Lösung nicht, sondern frage nach, wenn die Erklärung fehlt.“</p>
         <div class="tablewrap">
           <table class="batch builder">
             <thead><tr>
@@ -1508,7 +1544,9 @@
         </div>
         <div class="row">
           <button type="button" class="btn ghost small" id="b-add">+ Aufgabe hinzufügen</button>
+          <button type="button" class="btn ghost small" id="b-add-box" aria-describedby="b-add-box-hint">+ Textfeld hinzufügen</button>
         </div>
+        <p class="fhint" id="b-add-box-hint" style="margin:6px 0 0; max-width:720px">Textfelder stehen zwischen den Aufgaben (oder am Ende) – für Hinweise, Einleitungen oder Überleitungen, mit einem Titel in großer, fetter Schrift. Unter „Stelle“ wählen Sie, vor welcher Aufgabe ein Textfeld steht. Höchstens 20 je Feibeitsblatt.</p>
         <p class="err" id="b-err" aria-live="polite"></p>
         <div class="row">
           <button type="button" class="btn" id="b-gen">Code generieren</button>
@@ -1523,6 +1561,7 @@
         </div>
         <p class="status" id="b-res-img" aria-live="polite"></p>
         <p class="status bad hidden" id="b-res-vid" role="status"></p>
+        <p class="status bad hidden" id="b-res-box" role="status"></p>
         <div class="ckcreate hidden" id="b-ck">
           <h2 class="pvh">Checkliste für die Schüler:innen</h2>
           <p class="note" id="b-ck-intro">Die KI schlägt aus Ihren Aufträgen an die KI Punkte vor, mit denen die Schüler:innen ihre Antworten selbst prüfen können – bitte prüfen, ändern und bestätigen Sie sie. Die Checkliste steht in der Lösungs-PDF der Schüler:innen unter jeder Antwort ohne KI-Rückmeldung (wenn die finale KI-Rückmeldung nicht rechtzeitig kommt oder abgewählt wurde und bei Aufgaben ohne Auftrag an die KI) und hinter dem QR-Code des analogen Arbeitsblattes. Für den Vorschlag bekommt die KI nur die Aufgabenstellungen, das Material und Ihre Aufträge, keine Daten der Schüler:innen. Nach dem Bestätigen ist die Checkliste für alle sichtbar, die den Link kennen – schreiben Sie deshalb nichts Geheimes hinein.</p>
@@ -2503,13 +2542,14 @@ const liveSig = (v) => (v && v.p ? String(v.t || "") + "\n" + v.p + (v.d ? "\n" 
 function liveSolOut(sub, withPhotos) {
   const f2 = sub.feedback2 && Array.isArray(sub.feedback2.results) ? { results: sub.feedback2.results, final: true, at: sub.feedback2.at || "" } : null;
   const pending = !f2 && sub.fb2Want === true && !sub.fb2Final && (sub.fb2State === "loading" || !sub.fb2State);
-  return { v: 1, code: sub.code, title: sub.title, tasks: sub.tasks, kinds: sub.kinds, person: sub.person,
+  return { v: 1, code: sub.code, title: sub.title, tasks: sub.tasks, kinds: sub.kinds, person: sub.person, ...(Array.isArray(sub.boxes) && sub.boxes.some((g) => g && g.length) ? { boxes: sub.boxes } : {}),
     answers: sub.answers.map((a) => Object.assign({ first: a.first, final: a.final }, withPhotos && a.photo ? { photo: a.photo } : null)),
     feedback: sub.feedback || null, feedbackError: sub.feedbackError || "", noAi: sub.noAi || "", receivedAt: sub.serverAt || sub.receivedAt || 0,
     ...(typeof sub.finalWanted === "boolean" ? { finalWanted: sub.finalWanted } : {}), feedback2: f2, fb2: f2 ? "done" : pending ? "pending" : "none",
     checklist: sub.checklist === false ? false : sub.checklist && Array.isArray(sub.checklist.points) ? { ai: !!sub.checklist.ai, points: sub.checklist.points } : null };
 }
-// … und zurück (fremde Eingabe): d = {cleanGroup, cleanPhoto, normFb, max}; → Datensatz für makeSolutionsPdf oder null. checklist: null =
+// … und zurück (fremde Eingabe): d = {cleanGroup, cleanPhoto, normFb, max, cleanGaps?}; → Datensatz für makeSolutionsPdf oder null. cleanGaps (Textfelder,
+// Block BOX): (roh, Aufgabenzahl) → Lücken; ohne nichts. checklist: null =
 // lag beim Senden noch nicht vor (die Abgabe-Ansicht holt sie dann selbst), false = keine
 function liveCleanSol(o, d) {
   if (!o || typeof o !== "object" || Array.isArray(o) || o.v !== 1 || !Array.isArray(o.answers) || typeof o.code !== "string" || !/^[A-Z0-9]{6}$/.test(o.code)) return null;
@@ -2531,7 +2571,8 @@ function liveCleanSol(o, d) {
     kinds: (Array.isArray(o.kinds) ? o.kinds : []).slice(0, n).map((k) => (["text", "table", "map", "photo", "gap"].includes(k) ? k : "text")),
     person: { gruppe: person.gruppe, klasse: person.klasse }, answers, feedback: fb && fb.some(Boolean) ? fb : null, feedbackError: str(o.feedbackError, 200),
     noAi: ["declined", "unavailable", "none"].includes(o.noAi) ? o.noAi : "", receivedAt: Number.isSafeInteger(o.receivedAt) && o.receivedAt > 0 ? o.receivedAt : 0,
-    finalWanted: typeof o.finalWanted === "boolean" ? o.finalWanted : undefined, feedback2: f2, fb2: f2 ? "done" : o.fb2 === "pending" ? "pending" : "none", checklist: ck };
+    finalWanted: typeof o.finalWanted === "boolean" ? o.finalWanted : undefined, feedback2: f2, fb2: f2 ? "done" : o.fb2 === "pending" ? "pending" : "none", checklist: ck,
+    boxes: d.cleanGaps && Array.isArray(o.boxes) ? d.cleanGaps(o.boxes, n) : [] };
 }
 /* Texte (du-Form; wo es um alle geht „ihr“; keine Wörter zur Tippzeit-Messung – bei Gruppen wird nie gemessen) */
 const LIVE_MODE_D = "Ihr arbeitet zu zweit oder in einer Gruppe (bis zu 10 Personen) live zusammen – an einem oder an mehreren Geräten – und gebt gemeinsam ab.";
@@ -3796,6 +3837,71 @@ function fmtVideoStart(sec) {
   return hh ? `${hh}:${p2(mm)}:${p2(ss)}` : `${mm}:${p2(ss)}`;
 }
 /* VIDEO:END */
+/* BOX:BEGIN – Textfelder vor und hinter Aufgaben (Wunsch der Lehrkraft vom 01.12.2026), reine Funktionen ohne Abhängigkeiten
+ * (test/unit/boxui.test.mjs liest diesen Block). Ein Textfeld ist ein Hinweis bzw. Text der Lehrkraft zwischen den Aufgaben – kein
+ * Antwortfeld, keine Nummer: {title, body, color} – title = Überschrift (groß und fett), body = Text als Absätze aus Läufen wie das Material
+ * (kleiner, nicht fett; fett/kursiv/unterstrichen und Links), color = "" (dieselbe Fläche wie die Aufgaben) oder eine der zarten Farben.
+ * Der Server liefert sie je Aufgabe als before (vor der Aufgabe) und – nur bei der letzten – after (nach ihr); im Browser stehen sie als
+ * Lücken: gaps[k] = Textfelder vor Aufgabe k+1, gaps[n] = nach der letzten Aufgabe. cleanMat = cleanMaterial (fremde Daten prüfen). */
+const BOX_LIMITS = { perSheet: 20, title: 120, text: 4000 };   // = LIMITS.boxes, boxTitle, boxText im Worker
+const BOX_COLORS = [["red", "Rot"], ["orange", "Orange"], ["yellow", "Gelb"], ["green", "Grün"], ["blue", "Blau"]];
+const BOX_COLOR_IDS = BOX_COLORS.map((c) => c[0]);
+const BOX_DEFAULT_COLOR = "Wie die Aufgaben (Vorgabe)";
+// Flächen in PDF-Dateien (RGB 0–1): dieselben Töne wie --task-bg und --box-* im CSS
+const BOX_PDF_RGB = { "": [0.965, 0.945, 0.902], red: [0.984, 0.902, 0.89], orange: [0.992, 0.925, 0.851], yellow: [0.984, 0.953, 0.8],
+  green: [0.894, 0.945, 0.875], blue: [0.886, 0.929, 0.973] };
+const boxLine = (v, max) => String(v == null ? "" : v).normalize("NFC").replace(/[\t\n\r\v\f\u0085\u2028\u2029]/g, " ")
+  .replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
+// leere Absätze am Anfang und Ende weg (wie validateMaterial im Worker)
+const boxTrim = (m) => { let a = 0, z = m.length; while (a < z && !m[a].length) a++; while (z > a && !m[z - 1].length) z--; return m.slice(a, z); };
+// ein Textfeld aus fremden Daten (Server, Sicherung, Unterricks) → {title, body, color} oder null (ohne Titel und Text)
+function cleanBox(b, cleanMat) {
+  if (!b || typeof b !== "object" || Array.isArray(b)) return null;
+  const title = typeof b.title === "string" ? boxLine(b.title.slice(0, 4 * BOX_LIMITS.title + 100), BOX_LIMITS.title) : "";
+  const body = boxTrim(cleanMat(b.body));
+  if (!title && !body.length) return null;
+  return { title, body, color: BOX_COLOR_IDS.includes(b.color) ? b.color : "" };
+}
+const cleanBoxes = (list, cleanMat) => (Array.isArray(list) ? list.slice(0, BOX_LIMITS.perSheet).map((b) => cleanBox(b, cleanMat)).filter(Boolean) : []);
+// Aufgaben (Objekte mit before/after) → Lücken (n + 1 Listen); ein after vor der letzten Aufgabe gehört in die Lücke danach; insgesamt
+// höchstens BOX_LIMITS.perSheet (was darüber liegt, entfällt – der Server ließe es nicht zu)
+function boxGaps(tasks, cleanMat) {
+  const list = Array.isArray(tasks) ? tasks : [], n = list.length, gaps = Array.from({ length: n + 1 }, () => []);
+  let left = BOX_LIMITS.perSheet;
+  const put = (k, raw) => { for (const b of cleanBoxes(raw, cleanMat)) { if (left <= 0) return; gaps[k].push(b); left--; } };
+  list.forEach((t, i) => { const o = t && typeof t === "object" ? t : {}; put(i, o.before); put(i + 1, o.after); });
+  return gaps;
+}
+// schon als Lücken gespeicherte Textfelder (Lösungen der Live-Gruppenarbeit) aus fremden Daten → genau n + 1 Lücken, insgesamt ≤ perSheet
+function boxGapList(raw, n, cleanMat) {
+  const g = Array.isArray(raw) ? raw : [];
+  let left = BOX_LIMITS.perSheet;
+  return Array.from({ length: n + 1 }, (_, k) => cleanBoxes(g[k], cleanMat).filter(() => left-- > 0));
+}
+const boxCount = (gaps) => (Array.isArray(gaps) ? gaps.reduce((k, g) => k + (Array.isArray(g) ? g.length : 0), 0) : 0);
+// so gehen Textfelder an den Server bzw. in die Sicherung: nur gefüllte Felder, Läufe in der Form des Servers ({t, f?, h?}), Farbe nur, wenn gewählt
+const boxOut = (b) => Object.assign({}, b.title ? { title: b.title } : null,
+  b.body.length ? { body: b.body.map((p) => p.map((r) => Object.assign({ t: r.t }, r.f ? { f: r.f } : null, r.h ? { h: r.h } : null))) } : null, b.color ? { color: b.color } : null);
+const boxColorName = (c) => (BOX_COLORS.find((x) => x[0] === c) || ["", ""])[1];
+// Lücken → Felder der Aufgabe i (von n): before bzw. bei der letzten zusätzlich after – nur, wenn vorhanden
+function boxFields(gaps, i, n) {
+  const o = {}, g = Array.isArray(gaps) ? gaps : [];
+  if (Array.isArray(g[i]) && g[i].length) o.before = g[i].map(boxOut);
+  if (i === n - 1 && Array.isArray(g[n]) && g[n].length) o.after = g[n].map(boxOut);
+  return o;
+}
+// Stelle eines Textfelds als Text: Lücke k von n Aufgaben
+const boxWhere = (k, n) => (k < n ? "vor Aufgabe " + (k + 1) : "nach der letzten Aufgabe");
+// Zeilen des Blatt-Editors (Vorlage, Import): vor jeder Aufgaben-Zeile die Textfelder ihrer Lücke als {box}, am Ende die nach der letzten
+const boxRows = (rows, gaps) => {
+  const g = Array.isArray(gaps) ? gaps : [], out = [];
+  rows.forEach((r, i) => { (g[i] || []).forEach((b) => out.push({ box: b })); out.push(r); });
+  (g[rows.length] || []).forEach((b) => out.push({ box: b }));
+  return out;
+};
+// Inhalt als reiner Text (PDF ohne Formatierung): Titel und Absätze
+const boxPlain = (b) => [b.title].concat(b.body.map((runs) => runs.map((r) => r.t).join(""))).filter((x) => x && x.trim()).join("\n");
+/* BOX:END */
 function b64ToBytes(b64) {
   const bin = atob(b64), u = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
@@ -4388,6 +4494,7 @@ async function fetchSheet(code) {
     material: sh.tasks.map((t) => cleanMaterial(t && t.material)),   // je Aufgabe: formatierter Text der Lehrkraft mit Links
     files: sh.tasks.map((t) => cleanFiles(t && t.files)),   // je Aufgabe: PDF-Dateien der Lehrkraft zum Herunterladen
     videos: sh.tasks.map((t) => cleanVideos(t && t.videos)),   // je Aufgabe: YouTube-Videos (Kennung, Start, Titel) – geladen erst nach einem Klick
+    boxes: boxGaps(sh.tasks, cleanMaterial),   // Textfelder der Lehrkraft als Lücken: [k] vor Aufgabe k+1, [n] nach der letzten (Block BOX)
     aiRecipients: recipientsOf(sh),   // alle möglichen Empfänger (erster Anbieter, Reserve) mit Rechtsträger und Sitz
     aiFeedback: sh.aiFeedback !== false,   // false = keine Aufgabe mit Auftrag an die KI: kein KI-Feedback (ältere Worker: wie bisher)
     // 1-basierte Nummern der Aufgaben mit Auftrag an die KI (nur Ja/Nein) – Buttons „KI-Feedback nur zu dieser Aufgabe“; älterer Worker: null
@@ -5876,11 +5983,24 @@ function fbtDom(n) {
   stop.addEventListener("click", () => { if (S.fbStop) S.fbStop(); });
   return { btn, stat, wait, num, stop };
 }
+/* Textfeld der Lehrkraft (Block BOX) für Schüler:innen und Lehrkraft-Ansichten: Fläche wie eine Aufgabe oder in einer zarten Farbe, Titel als
+   Überschrift (groß und fett), Text wie das Material (kleiner, nicht fett, Links in neuem Tab). k = laufende Nummer auf dem Blatt (1-basiert),
+   tag = Überschrift (Schreibbereich h2 – wie „Abschluss“; Lehrkraft-Ansichten tiefer). Nur DOM-APIs. */
+function boxDom(b, k, tag, cls) {
+  const title = b.title ? h(tag || "h2", { class: "tbox-title", id: (cls ? cls + "-h-" : "tbh-") + k, text: b.title }) : null;
+  const body = b.body.length ? materialDom(b.body, { links: true }) : null;
+  if (body) body.classList.add("tbox-text");
+  return h("div", { class: "tbox" + (b.color ? " tbox-" + b.color : "") + (cls ? " " + cls : ""), id: (cls || "tb") + "-" + k }, [title, body]);
+}
 function buildTasks() {
   const box = $("tasks"); box.textContent = "";
   S.tas = []; S.outs = []; S.fbs = []; S.fbts = []; S.lhs = [];
   const perTask = perTaskOn();   // Buttons je Aufgabe nur bei mindestens zwei Aufgaben mit Auftrag an die KI
+  const gaps = S.sheet.boxes || [];   // Textfelder der Lehrkraft vor den Aufgaben und hinter der letzten
+  let bk = 0;
+  const putBoxes = (g) => (gaps[g] || []).forEach((b) => box.appendChild(boxDom(b, ++bk)));
   S.sheet.tasks.forEach((text, i) => {
+    putBoxes(i);
     const n = i + 1, spec = (S.sheet.answers && S.sheet.answers[i]) || { type: "text" }, isText = spec.type === "text";
     const pe = h("p", { class: "paste-err", id: "pe-" + n, role: "alert" });
     // Antwortfeld je Antwortart; S.tas[i] hat immer dieselbe Schnittstelle (value = Textform, _idx, focus(), readOnly)
@@ -5931,6 +6051,7 @@ function buildTasks() {
     S.tas.push(ta); S.outs.push(out); S.fbs.push(fb); S.fbts.push(fbt); S.lhs.push(lh);
     box.appendChild(sec);
   });
+  putBoxes(S.sheet.tasks.length);
 }
 /* ---------- Antwortart Foto: aufnehmen oder auswählen, im Browser verkleinern, Vorschau, ersetzen, entfernen (Block PHOTO) ----------
  * Zwei Dateiauswahlen: „Foto aufnehmen“ (capture="environment" – auf Handy und Tablet direkt die Kamera) und „Bild auswählen“ (Galerie
@@ -7128,7 +7249,9 @@ function makeDraftPdf(d, withAi = true, escName = "", perTask = false, online = 
   const pg = pdfPager(), pp = pg.para, gap = pg.gap, GREY = { color: "0.35 0.35 0.35" };
   const tasks = Array.isArray(x.tasks) ? x.tasks : [], kinds = Array.isArray(x.kinds) ? x.kinds : [];
   pp(DRAFT_PDF_ANSWERS, 16, true); gap(10);
+  const xBoxes = Array.isArray(x.boxes) ? x.boxes : [];   // Textfelder der Lehrkraft (Block BOX) an ihrer Stelle
   answers.forEach((ans, i) => {
+    pg.boxes(xBoxes[i]);
     const gp = Array.isArray(x.gapParts) ? x.gapParts[i] : null, kind = kinds[i] || "text", text = gapReadable(gp, ans);   // Lückentext lesbar
     const f = Array.isArray(d.feedback) && d.feedback[i] ? normFb(d.feedback[i]) : null, first = Array.isArray(d.first) ? gapReadable(gp, d.first[i]) : null;
     pg.room(70);
@@ -7153,6 +7276,7 @@ function makeDraftPdf(d, withAi = true, escName = "", perTask = false, online = 
     }
     gap(14);
   });
+  pg.boxes(xBoxes[answers.length]);
   if (Array.isArray(x.lines) && x.lines.length) {
     pg.newPage();
     pp(DRAFT_PDF_DATA_HEAD, 12, true); gap(2);
@@ -7535,7 +7659,7 @@ $("ed-pdf").addEventListener("click", async () => {
     const nPh = Array.isArray(d.photos) ? d.photos.filter(Boolean).length : 0;
     let lines = null;
     try { lines = await draftTextLines(Object.assign({}, d, { photos: null, photosOmitted: nPh })); } catch (e) { lines = null; }
-    const extra = { tasks: S.sheet.tasks.map(String), kinds: S.tas.map((x) => x._kind || "text"), gapParts: gapPartsOf(S.sheet.answers), lines };
+    const extra = { tasks: S.sheet.tasks.map(String), kinds: S.tas.map((x) => x._kind || "text"), gapParts: gapPartsOf(S.sheet.answers), boxes: S.sheet.boxes, lines };
     downloadBlob(new Blob([makeDraftPdf(d, withAi, escName, perTask, online ? { code: code8, at: online.at, until: online.until } : null, extra)],
       { type: escName ? "application/octet-stream" : "application/pdf" }), `Feibeitsblatt-Zwischenstand-${fmtCode(sheetCode)}-${stamp}.pdf`);
     if (same) setSaveState(online ? dcSavedText(code8) : dcFailText(fail.code, fail.status), !online);
@@ -7606,6 +7730,51 @@ function pdfPager() {
     let yy = top + pad - 3;
     for (const r of rows) { yy += r.lh; pg.op(`BT ${r.it.color || "0 0 0"} rg /${r.it.bold ? "F2" : "F1"} ${r.it.size} Tf ${(M + pad).toFixed(2)} ${(H - yy).toFixed(2)} Td ${pdfStr(r.l)} Tj ET`); }
     pg.y = top + bh;
+  };
+  // Fläche ohne Rahmen um Zeilen [{str, size, bold, color} | {gap}] – für die Textfelder der Lehrkraft (Block BOX). Kleine Flächen bleiben
+  // zusammen (neue Seite, wenn sie nicht mehr passen), große werden an Seitenenden geteilt: je Seite ein eigenes Stück Fläche
+  pg.panel = (items, o = {}) => {
+    const pad = o.pad || 10, rows = [], hOf = (r) => r.lh || r.gap;
+    for (const it of items) {
+      if (it.gap) { if (rows.length) rows.push({ gap: it.gap }); continue; }
+      for (const l of pdfWrap(it.str, it.size, it.bold, pg.TW - 2 * pad)) rows.push({ l, it, lh: Math.round(it.size * 1.38) });
+    }
+    while (rows.length && rows[rows.length - 1].gap) rows.pop();
+    if (!rows.length) return;
+    const keep = Math.min(rows.reduce((n, r) => n + hOf(r), 0) + 2 * pad, 260);
+    if (pg.y + 6 + keep > H - BOTTOM && TOP + 6 + keep <= H - BOTTOM) pg.newPage();
+    let i = 0;
+    while (i < rows.length) {
+      const top = pg.y + 6, avail = H - BOTTOM - top - 2 * pad;
+      if (hOf(rows[i]) > avail && pg.y > TOP) { pg.newPage(); continue; }
+      let j = i, sum = 0;
+      while (j < rows.length && (j === i || sum + hOf(rows[j]) <= avail)) { sum += hOf(rows[j]); j++; }
+      const bh = sum + 2 * pad - 2;
+      pg.op(`${o.fill || "0.95 0.95 0.95"} rg ${M.toFixed(2)} ${(H - top - bh).toFixed(2)} ${pg.TW.toFixed(2)} ${bh.toFixed(2)} re f`);
+      let yy = top + pad - 3;
+      for (let k = i; k < j; k++) {
+        const r = rows[k];
+        if (r.gap) { yy += r.gap; continue; }
+        yy += r.lh; pg.op(`BT ${r.it.color || "0 0 0"} rg /${r.it.bold ? "F2" : "F1"} ${r.it.size} Tf ${(M + pad).toFixed(2)} ${(H - yy).toFixed(2)} Td ${pdfStr(r.l)} Tj ET`);
+      }
+      pg.y = top + bh;
+      i = j;
+      while (i < rows.length && rows[i].gap) i++;   // eine Leerzeile am Seitenende entfällt
+      if (i < rows.length) pg.newPage();
+    }
+  };
+  // Textfelder der Lehrkraft (Block BOX) in Lösungs-, Zwischenstand- und Live-PDF: Fläche in der Farbe des Feibeitsblattes, Titel groß und
+  // fett, Text kleiner (reiner Text, Links mit Adresse); list = eine Lücke (Textfelder vor einer Aufgabe bzw. nach der letzten)
+  pg.boxes = (list) => {
+    for (const b of Array.isArray(list) ? list : []) {
+      const items = [], body = materialPlain(b.body);
+      if (b.title) items.push({ str: b.title, size: 13.5, bold: true, color: "0.08 0.08 0.08" });
+      if (b.title && body.length) items.push({ gap: 3 });
+      body.forEach((t) => items.push(t.trim() ? { str: t, size: 10.5, color: "0.12 0.12 0.12" } : { gap: 7 }));
+      pg.gap(4);
+      pg.panel(items, { fill: (BOX_PDF_RGB[b.color] || BOX_PDF_RGB[""]).join(" ") });
+      pg.gap(14);
+    }
   };
   // Fußzeile je Seite: „Feibeitsblatt · Titel · wer · Seite n von N“ – passt sie nicht in den Satzspiegel, wird erst der Titel gekürzt,
   // dann notfalls die kurze Form von „wer“ (Gruppe: „Gruppe (n)“)
@@ -7749,7 +7918,9 @@ function makeSolutionsPdf(sub) {
     else if (photo) para("[Foto – kann in dieser Datei nicht angezeigt werden]", 11, false, GREY);
     else para(fin.trim() && fin !== PHOTO_TEXT ? fin : "(kein Foto)", 11, false);   // ältere Seiten zeigten bei einer Foto-Aufgabe ein Textfeld
   };
+  const boxes = Array.isArray(sub.boxes) ? sub.boxes : [];   // Textfelder der Lehrkraft (Block BOX) an ihrer Stelle
   items.forEach(({ fin, first, fb, rf, showFb, pts, isPhoto, photo }, i) => {
+    pg.boxes(boxes[i]);
     pg.room(80);   // Aufgabenkopf nicht ganz unten beginnen
     para("Aufgabe " + (i + 1), 13, true);
     gap(2);
@@ -7782,6 +7953,7 @@ function makeSolutionsPdf(sub) {
     }
     gap(16);
   });
+  pg.boxes(boxes[items.length]);
   // Escape-Room-Finale: der Überblick aus dem Raum auf eigenen Seiten (voller Name, Bestätigungscode, Lösungserläuterungen – nur für die Schülerin)
   if (sub.escape && sub.escape.rec) {
     if (pg.pages[pg.pages.length - 1].length) pg.newPage(); else pg.y = pg.TOP;   // eine schon begonnene leere Seite weiterverwenden
@@ -9317,7 +9489,8 @@ async function submitAll() {
     $("done-del").textContent = days ? `Bei deiner Lehrkraft wird deine Abgabe nach ${days} Tagen automatisch gelöscht (am ${fmtD(d.getTime() + days * 864e5)} oder kurz danach). Wenn du deine Lösungen behalten möchtest, lade sie dir herunter.` : "";
     $("done-del").classList.toggle("hidden", !days);
     // Für den Download-Button (#done-pdf) auf der Bestätigungsseite (nur im Arbeitsspeicher, bis die Seite verlassen wird)
-    S.lastSubmission = { code: S.code, title: S.sheet.title, tasks: S.sheet.tasks.slice(), kinds: S.tas.map((t) => t._kind || "text"), gapParts: gapPartsOf(S.sheet.answers), person: payload.person,
+    S.lastSubmission = { code: S.code, title: S.sheet.title, tasks: S.sheet.tasks.slice(), kinds: S.tas.map((t) => t._kind || "text"), gapParts: gapPartsOf(S.sheet.answers),
+      boxes: S.sheet.boxes || [], person: payload.person,   // boxes: Textfelder der Lehrkraft für die Lösungs-PDF (Block BOX)
       answers: payload.answers.map((a) => Object.assign({ first: a.first, final: a.final }, a.photo ? { photo: a.photo } : null)),   // Fotos für die Lösungs-PDF
       feedback: payload.feedback, feedbackError: payload.feedbackError || "", noAi: payload.noAi || "", receivedAt: d.getTime(),
       recipients: (S.sheet.aiRecipients || []).map((x) => x.id), feedback2: null, fb2State: "", fb2Manual: 0, fb2Final: false,
@@ -9417,7 +9590,8 @@ $("submit-esc-pdf").addEventListener("click", () => {
   if (S.submitted || !S.sheet || !S.person || !S.escape || !S.sheet.escape) return;
   try {
     const texts = S.tas.map((t) => t.value), withFb = !!S.feedback;   // nur die Texte – nie Tippzeiten
-    const sub = { code: S.code, title: S.sheet.title, tasks: S.sheet.tasks.slice(), kinds: S.tas.map((t) => t._kind || "text"), gapParts: gapPartsOf(S.sheet.answers), person: personOut(S.person),
+    const sub = { code: S.code, title: S.sheet.title, tasks: S.sheet.tasks.slice(), kinds: S.tas.map((t) => t._kind || "text"), gapParts: gapPartsOf(S.sheet.answers),
+      boxes: S.sheet.boxes || [], person: personOut(S.person),
       answers: texts.map((fin, i) => Object.assign({ first: withFb && S.first && S.first[i] != null ? S.first[i] : fin, final: fin }, S.tas[i]._kind === "photo" && S.tas[i].photo ? { photo: S.tas[i].photo } : null)),
       feedback: withFb ? S.feedback.map(fbOut) : null, receivedAt: Date.now(), feedback2: null, failed: true, escape: { rec: S.escape.rec, name: S.sheet.escape.name } };
     const t = new Date(), stamp = `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`;
@@ -9486,7 +9660,7 @@ $("done-btn").addEventListener("click", () => { resetStudent(); $("code-input").
 const DONE_GROUP_TEXT = "Schicke die Lösungen nach dem Herunterladen auch an die anderen Mitglieder deiner Gruppe!";
 const RESUME_BTN = "Weiterschreiben", RESUME_DEL = "Nein, Zwischenstand von diesem Gerät löschen";
 const ED_CANCEL_BTN = "Abbrechen und Zwischenstand von diesem Gerät löschen";
-const liveDeps = () => ({ cleanGroup, cleanPhoto, normFb, max: MAX_ANSWER });
+const liveDeps = () => ({ cleanGroup, cleanPhoto, normFb, max: MAX_ANSWER, cleanGaps: (g, n) => boxGapList(g, n, cleanMaterial) });
 const LIVE_EMPTY = { t: "", p: "", d: "" };
 function liveNew(code, word, num, keys) {
   return { code, word, num, room: keys.room, key: keys.key, ws: null, open: false, auto: false, closed: false, gen: 0, you: "", own: new Set(), n: 0,
@@ -10367,7 +10541,9 @@ function makeLivePdf(o) {
   const hasAi = fbs.some((f) => hasAiPoints(f));
   if (hasAi) { gap(4); para(AI_PDF_NOTE, 10.5, false, GREY); }
   gap(14);
+  const boxes = Array.isArray(o.boxes) ? o.boxes : [];   // Textfelder der Lehrkraft (Block BOX) an ihrer Stelle
   o.tasks.forEach((task, i) => {
+    pg.boxes(boxes[i]);
     const a = o.answers[i] || {}, text = gapReadable(Array.isArray(o.gapParts) ? o.gapParts[i] : null, a.text), f = fbs[i];
     pg.room(80);
     para("Aufgabe " + (i + 1), 13, true);
@@ -10390,6 +10566,7 @@ function makeLivePdf(o) {
     }
     gap(16);
   });
+  pg.boxes(boxes[o.tasks.length]);
   pg.footer(o.title || "", "Gruppe " + o.person.gruppe.join(", "), `Gruppe (${o.person.gruppe.length})`);
   const title = "Stand der Gruppenarbeit – " + (o.title || "Feibeitsblatt");
   return pdfAssemble(pg.pages, hasAi ? { title, subject: AI_PDF_SUBJECT, keywords: AI_PDF_KEYWORDS, xmp: true, images: pg.images, live: true } : { title, images: pg.images, live: true });
@@ -10401,7 +10578,8 @@ function livePdfClick() {
   try {
     const t = new Date(), stamp = `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}_${pad2(t.getHours())}-${pad2(t.getMinutes())}`;
     const pdf = makeLivePdf({ title: S.sheet.title, code: S.code, word: L.word, num: L.num, person: personOut(S.person), tasks: S.sheet.tasks.slice(),
-      kinds: S.tas.map((x) => x._kind || "text"), gapParts: gapPartsOf(S.sheet.answers), answers: S.tas.map((x) => ({ text: x.value, photo: x._kind === "photo" ? x.photo || "" : "" })), feedback: S.feedback, when: t });
+      kinds: S.tas.map((x) => x._kind || "text"), gapParts: gapPartsOf(S.sheet.answers), answers: S.tas.map((x) => ({ text: x.value, photo: x._kind === "photo" ? x.photo || "" : "" })), feedback: S.feedback, when: t,
+      boxes: S.sheet.boxes || [] });
     downloadBlob(new Blob([pdf], { type: "application/pdf" }), `Feibeitsblatt-Gruppenarbeit-${fmtCode(S.code)}-${stamp}.pdf`);
     setSaveState(LIVE_PDF_DONE, false);
   } catch (e) { setSaveState("Die PDF-Datei konnte nicht erstellt werden", true); }
@@ -10716,8 +10894,12 @@ async function selectSheet(code) {
     selEscapeUi(esc);
     $("t-sel-title").textContent = r.sheet.title || "Feibeitsblatt";
     $("t-sel-meta").textContent = `Erstellt am ${fmtDT(r.sheet.createdAt)} · ${r.sheet.tasks.length} ${r.sheet.tasks.length === 1 ? "Aufgabe" : "Aufgaben"}` + (esc ? ` · Escape-Room „${esc.name}“ (Kennung ${esc.id})` : "");
-    const list = $("t-sel-tasks");
-    r.sheet.tasks.forEach((t, i) => list.appendChild(h("div", { class: "si" }, [
+    const list = $("t-sel-tasks"), gaps = boxGaps(r.sheet.tasks, cleanMaterial);
+    let bk = 0;   // Textfelder der Lehrkraft (Block BOX) an ihrer Stelle, mit Nummer und Fläche wie bei den Schüler:innen
+    const putBoxes = (g) => (gaps[g] || []).forEach((b) => list.appendChild(h("div", { class: "si si-box" }, [
+      h("span", { class: "task-label", text: `Textfeld ${++bk}` + (b.color ? " · Hintergrund " + BOX_COLORS.find((c) => c[0] === b.color)[1].toLowerCase() : "") }),
+      boxDom(b, bk, "p", "tdbox")])));
+    r.sheet.tasks.forEach((t, i) => putBoxes(i) || list.appendChild(h("div", { class: "si" }, [
       h("span", { class: "task-label", text: "Aufgabe " + (i + 1) }),
       taskTextDom("p", null, t.text, t.textFmt),
       cleanMaterial(t.material).length ? h("span", { class: "task-label", style: "margin-top:6px", text: "Material" }) : null,
@@ -10730,6 +10912,7 @@ async function selectSheet(code) {
       NO_AI_KINDS.has(cleanAnswer(t.answer).type) ? null : h("p", { class: "sol", text: t.solution ? String(t.solution)
         : cleanAnswer(t.answer).type === "gap" ? "– keiner (die KI beurteilt die Lücken anhand der Lösungen) –" : "– keiner (kein KI-Feedback) –" })
     ])));
+    putBoxes(r.sheet.tasks.length);
     await loadSubs();
   } catch (e) { if (!handleAuthError(e)) setStatus($("t-subs-status"), errMsg(e, "t"), "bad"); }
 }
@@ -10930,6 +11113,7 @@ function teacherSolutionsSub(s, checklist) {
   return { code: T.sel, title: (T.selSheet && T.selSheet.title) || "", tasks: Array.from({ length: n }, (_, i) => (tasks[i] ? String(tasks[i].text || "") : "")),
     kinds: Array.from({ length: n }, (_, i) => (tasks[i] ? cleanAnswer(tasks[i].answer).type : "text")), person: p.person,
     gapParts: gapPartsOf(Array.from({ length: n }, (_, i) => (tasks[i] ? cleanAnswer(tasks[i].answer, true) : null))),
+    boxes: boxGaps(tasks, cleanMaterial),   // Textfelder der Lehrkraft an ihrer Stelle (Block BOX)
     answers: Array.from({ length: n }, (_, i) => Object.assign({ first: (p.answers[i] || {}).first || "", final: (p.answers[i] || {}).final || "" },
       (p.answers[i] || {}).photo ? { photo: p.answers[i].photo } : null)),   // Antwortart Foto: das Foto für die Lösungs-PDF
     // ältere Abgaben ohne noAi: wie in den Details „nicht möglich“ (noAiNote)
@@ -11238,7 +11422,7 @@ $("t-template").addEventListener("click", async () => {
         videos: cleanVideos(t.videos) };   // YouTube-Videos: nur Kennung, Startzeit und Titel – nichts nachzuladen
     }));
     const esc = cleanEscapeSpec(T.selSheet.escape);
-    openBuilder(T.selSheet.title, rows, esc);
+    openBuilder(T.selSheet.title, boxRows(rows, boxGaps(T.selSheet.tasks, cleanMaterial)), esc);   // Textfelder an ihrer Stelle
     if (esc) builderNote("", esc, `Das neue Feibeitsblatt gehört wieder zum Escape-Room „${esc.name}“ und bekommt einen neuen Code – tragen Sie ihn danach im Quelltext des Escape-Rooms ein.`);
     const msgs = [];
     if (lost) msgs.push(`${lost === 1 ? "Ein Bild der Vorlage konnte" : lost + " Bilder der Vorlage konnten"} nicht geladen werden und ${lost === 1 ? "fehlt" : "fehlen"} hier.`);
@@ -11291,8 +11475,9 @@ const IMG_EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" 
 // eine unvollständige Sicherung wäre schlimmer als keine)
 async function sheetPdfData(code, sheet, onStep) {
   const exportId = hexOf(crypto.getRandomValues(new Uint8Array(8))), blobs = [], shows = new Map(), tasks = [];
+  const list = Array.isArray(sheet.tasks) ? sheet.tasks : [], gaps = boxGaps(list, cleanMaterial);   // Textfelder (Block BOX)
   let k = 0;
-  for (const [i, t] of (Array.isArray(sheet.tasks) ? sheet.tasks : []).entries()) {
+  for (const [i, t] of list.entries()) {
     const images = [], files = [], n = i + 1, key = String(n).padStart(2, "0"), spec = cleanAnswer(t.answer, true), refOf = new Map();
     // Kartenbilder der Weltkarte (nur die, auf die eine Karte zeigt) kommen nach den übrigen Bildern; die Karten verweisen per Ref darauf
     const used = new Set(spec.type === "map" ? spec.items.map((it) => it.image).filter(Boolean) : []);
@@ -11323,7 +11508,8 @@ async function sheetPdfData(code, sheet, onStep) {
     const material = serverForm(t.material), textFmt = serverForm(t.textFmt);
     // YouTube-Videos nur als {id, start?, title?} und nur, wenn vorhanden (ältere Sicherungen bleiben gleich) – keine Anhänge, kein Vorschaubild
     const videos = cleanVideos(t.videos);
-    const task = { text: String(t.text || ""), ...(textFmt.length ? { textFmt } : null), solution: String(t.solution || ""), material, ...(videos.length ? { videos } : null), images, files };
+    const task = { text: String(t.text || ""), ...(textFmt.length ? { textFmt } : null), solution: String(t.solution || ""), material, ...(videos.length ? { videos } : null), images, files,
+      ...boxFields(gaps, i, list.length) };   // Textfelder davor (bei der letzten auch danach) – nur, wenn vorhanden
     if (spec.type === "table") task.answer = Object.assign({ type: "table", columns: spec.columns, rows: spec.rows }, spec.cells ? { cells: spec.cells } : null);
     if (spec.type === "photo") task.answer = { type: "photo" };
     if (spec.type === "gap") task.answer = Object.assign({ type: "gap", mode: spec.mode, parts: spec.parts, gaps: spec.gaps.map((g) => (g.alts.length ? { a: g.a, alts: g.alts } : { a: g.a })) },
@@ -11355,6 +11541,7 @@ async function makeSheetPdf(rec, blobs, shows) {
   };
   const gap = (n) => { y += n; if (y > H - BOTTOM) newPage(); };
   const tasks = rec.tasks, title = rec.title || "ohne Titel", hasVideos = tasks.some((t) => t.videos && t.videos.length);
+  const gaps = boxGaps(tasks, cleanMaterial), hasBoxes = boxCount(gaps) > 0;   // Textfelder (Block BOX)
   para("Feibeitsblatt: " + title, 17, true);
   gap(4);
   para(`Code ${fmtCode(rec.code)} · erstellt am ${fmtDT(rec.createdAt)} · ${tasks.length} ${tasks.length === 1 ? "Aufgabe" : "Aufgaben"} · gesichert am ${fmtDT(rec.exportedAt)} Uhr`, 10.5, false, { color: "0.35 0.35 0.35" });
@@ -11364,7 +11551,7 @@ async function makeSheetPdf(rec, blobs, shows) {
   const pad = 14, bsz = 10.5, blh = 14.5, items = [];
   let dy = pad + 12;
   items.push({ dy, str: "Diese PDF-Datei enthält das ganze Feibeitsblatt", size: 12, bold: true, color: "0 0.29 0.6" }); dy += 18;
-  pdfWrap(`Im Hintergrund stecken Aufgaben, Material, ${hasVideos ? "Videos (als Links zu YouTube), " : ""}Aufträge an die KI, Bilder und PDF-Dateien. Laden Sie genau diese Datei in der Lehrkräfte-Übersicht mit „Feibeitsblatt aus PDF-Datei laden“ hoch: Das Feibeitsblatt erscheint wieder zum Prüfen und bekommt beim Speichern einen neuen Code – zum Beispiel für eine Parallelklasse. Abgaben enthält die Datei nicht.`, bsz, false, TW - 2 * pad)
+  pdfWrap(`Im Hintergrund stecken Aufgaben, ${hasBoxes ? "Textfelder, " : ""}Material, ${hasVideos ? "Videos (als Links zu YouTube), " : ""}Aufträge an die KI, Bilder und PDF-Dateien. Laden Sie genau diese Datei in der Lehrkräfte-Übersicht mit „Feibeitsblatt aus PDF-Datei laden“ hoch: Das Feibeitsblatt erscheint wieder zum Prüfen und bekommt beim Speichern einen neuen Code – zum Beispiel für eine Parallelklasse. Abgaben enthält die Datei nicht.`, bsz, false, TW - 2 * pad)
     .forEach((l) => { items.push({ dy, str: l, size: bsz, color: "0.1 0.15 0.25" }); dy += blh; });
   dy += 4;
   pdfWrap("Nicht an Schüler:innen weitergeben – die Datei enthält die Aufträge an die KI.", bsz, true, TW - 2 * pad)
@@ -11374,7 +11561,15 @@ async function makeSheetPdf(rec, blobs, shows) {
   items.forEach((it) => text(M + pad, y + it.dy, it.str, it.size, it.bold, it.color));
   y += bh + 22;
   const imgNames = new Map();
+  let bk = 0;   // Textfelder an ihrer Stelle: Nummer, Hintergrund, Titel und Text (ohne Formatierung)
+  const boxesAt = (g) => (gaps[g] || []).forEach((b) => {
+    if (y > H - BOTTOM - 70) newPage();
+    para(`Textfeld ${++bk}${b.color ? " (Hintergrund " + boxColorName(b.color).toLowerCase() + ")" : ""}${b.title ? ": " + b.title : ""}`, 12, true, { color: "0.25 0.25 0.25" });
+    materialPlain(b.body).forEach((pp) => { if (pp.trim()) para(pp, 10.5, false, { color: "0.2 0.2 0.2" }); else gap(7); });
+    gap(16);
+  });
   tasks.forEach((t, i) => {
+    boxesAt(i);
     if (y > H - BOTTOM - 90) newPage();   // Aufgabenkopf nicht ganz unten beginnen
     para("Aufgabe " + (i + 1), 13, true);
     gap(2);
@@ -11429,6 +11624,7 @@ async function makeSheetPdf(rec, blobs, shows) {
     }
     gap(18);
   });
+  boxesAt(tasks.length);
   while (pages.length > 1 && !pages[pages.length - 1].ops.length) pages.pop();   // kein leeres Blatt nur mit Fußzeile am Ende
   const total = pages.length, foot = (tt, i) => `Feibeitsblatt · ${tt} · Code ${fmtCode(rec.code)} · Seite ${i + 1} von ${total}`;
   let short = title;   // Titel in der Fußzeile so kürzen, dass die Zeile in den Satzspiegel passt
@@ -11455,7 +11651,7 @@ async function makeSheetPdf(rec, blobs, shows) {
   obj(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
   obj(5, `<< /Title ${pdfUtf16("Feibeitsblatt – " + title)} /Subject ${pdfUtf16("Gesichertes Feibeitsblatt zum Wiederverwenden – enthält die Aufträge an die KI")} /Producer (Feibeitsblatt) /CreationDate (D:${stamp}) >>`);
   obj(dataObj, [`<< /Type /EmbeddedFile /Subtype /application#2Fjson /FbSheet 1 /Params << /Size ${json.length} >>${packed ? " /Filter /FlateDecode" : ""} /Length ${data.length} >>\nstream\n`, data, "\nendstream"]);
-  obj(dataSpec, `<< /Type /Filespec /F (feibeitsblatt.json) /UF (feibeitsblatt.json) /Desc ${pdfUtf16(`Feibeitsblatt: Aufgaben, Aufträge an die KI, Material, ${hasVideos ? "Videos, " : ""}Angaben zu Bildern und Dateien`)} /AFRelationship /Data /EF << /F ${dataObj} 0 R /UF ${dataObj} 0 R >> >>`);
+  obj(dataSpec, `<< /Type /Filespec /F (feibeitsblatt.json) /UF (feibeitsblatt.json) /Desc ${pdfUtf16(`Feibeitsblatt: Aufgaben, Aufträge an die KI, Material, ${hasBoxes ? "Textfelder, " : ""}${hasVideos ? "Videos, " : ""}Angaben zu Bildern und Dateien`)} /AFRelationship /Data /EF << /F ${dataObj} 0 R /UF ${dataObj} 0 R >> >>`);
   for (const b of bl) {
     obj(b.obj, [`<< /Type /EmbeddedFile /Subtype /${b.mime.replace("/", "#2F")} /FbBlob (${b.ref}) /Params << /Size ${b.bytes.length} >> /Length ${b.bytes.length} >>\nstream\n`, b.bytes, "\nendstream"]);
     obj(b.spec, `<< /Type /Filespec /F ${pdfStr(pdfAscii(b.name))} /UF ${pdfUtf16(b.name)} /AFRelationship /Source /EF << /F ${b.obj} 0 R /UF ${b.obj} 0 R >> >>`);
@@ -11523,7 +11719,8 @@ function cleanSheetRecord(o) {   // fremde Daten prüfen und kappen (wie die Ein
     videosLost += bad + ok.size - list.length;
     return list;
   };
-  const tasks = o.tasks.slice(0, 30).filter((t) => t && typeof t === "object").map((t) => ({
+  const raw = o.tasks.slice(0, 30).filter((t) => t && typeof t === "object");
+  const tasks = raw.map((t) => ({
     text: str(t.text, TASK_TEXT_MAX), textFmt: capFmt(cleanMaterial(t.textFmt), TASK_TEXT_MAX), solution: str(t.solution, 8000), material: cleanMaterial(t.material), videos: vids(t),
     images: imgs(t, false).concat(imgs(t, true)), answer: cleanAnswer(t.answer, true, SHEET_REF_RE),   // Kartenbilder (mode "card") zählen nicht zu den 5 Bildern
     files: (Array.isArray(t.files) ? t.files : []).filter((f) => f && typeof f.ref === "string" && SHEET_REF_RE.test(f.ref)).slice(0, FILES_PER_TASK)
@@ -11531,6 +11728,7 @@ function cleanSheetRecord(o) {   // fremde Daten prüfen und kappen (wie die Ein
   }));
   if (!tasks.length) return null;
   return { title: str(o.title, 200).replace(/\s+/g, " ").trim(), code: normCode(o.code).slice(0, 6), tasks,
+    boxes: boxGaps(raw, cleanMaterial),   // Textfelder vor den Aufgaben und nach der letzten (Block BOX; ältere Sicherungen: keine)
     createdAt: Number.isFinite(o.createdAt) ? o.createdAt : null, exportedAt: Number.isFinite(o.exportedAt) ? o.exportedAt : null, escape: cleanEscapeSpec(o.escape), videosLost };
 }
 async function sheetBlobOk(b, meta) {   // Größe und Prüfsumme wie im Datensatz
@@ -11642,7 +11840,7 @@ async function importSheetPdf(file) {
       return;
     }
     setStatus(st, "", "");
-    openBuilder(o.title, rows, o.escape);
+    openBuilder(o.title, boxRows(rows, o.boxes), o.escape);   // Textfelder an ihrer Stelle
     builderNote(`„${o.title || "Feibeitsblatt"}“ wurde aus der PDF-Datei geladen` +
       (o.code ? ` (bisheriger Code ${fmtCode(o.code)}${o.exportedAt ? ", gesichert am " + fmtDT(o.exportedAt) + " Uhr" : ""})` : "") +
       ". Prüfen oder ändern Sie Titel und Aufgaben – etwa die Klasse im Titel – und klicken Sie dann auf „Code generieren“. Das Feibeitsblatt bekommt einen neuen Code; seine Abgaben erscheinen in der Übersicht getrennt vom bisherigen Blatt.",
@@ -11729,7 +11927,7 @@ const analogStillWanted = (run) => !!CK && run === T.analogRun && run === CK.run
 const CK_SAVE_LABEL = { create: "Checkliste bestätigen", edit: "Checkliste speichern", analog: "Speichern und PDF herunterladen" };
 // Einleitung des Checklisten-Schritts beim Anlegen (#b-ck-intro); Escape-Room-Finale: ohne analoges Arbeitsblatt und QR-Code
 const B_CK_INTRO_HEAD = "Die KI schlägt aus Ihren Aufträgen an die KI Punkte vor, mit denen die Schüler:innen ihre Antworten selbst prüfen können – bitte prüfen, ändern und bestätigen Sie sie. ";
-const B_CK_INTRO_AI = " Für den Vorschlag bekommt die KI nur die Aufgabenstellungen, das Material und Ihre Aufträge, keine Daten der Schüler:innen.";
+const B_CK_INTRO_AI = " Für den Vorschlag bekommt die KI nur die Aufgabenstellungen, das Material, die Textfelder und Ihre Aufträge, keine Daten der Schüler:innen.";
 const B_CK_WHERE = "Die Checkliste steht in der Lösungs-PDF der Schüler:innen unter jeder Antwort ohne KI-Rückmeldung (wenn die finale KI-Rückmeldung nicht rechtzeitig kommt oder abgewählt wurde und bei Aufgaben ohne Auftrag an die KI)";
 const B_CK_INTRO = B_CK_INTRO_HEAD + B_CK_WHERE + " und hinter dem QR-Code des analogen Arbeitsblattes." + B_CK_INTRO_AI +
   " Nach dem Bestätigen ist die Checkliste für alle sichtbar, die den Link kennen – schreiben Sie deshalb nichts Geheimes hinein.";
@@ -12274,7 +12472,41 @@ async function makeAnalogPdf(o) {
   }
 
   const tasks = Array.isArray(o.tasks) ? o.tasks : [];
+  // Textfelder der Lehrkraft (Block BOX): Fläche in der gewählten Farbe (wie digital), Titel groß und fett, Text mit Formatierung (Links als
+  // Adresse). Kleine Textfelder bleiben zusammen, große werden an Seitenenden geteilt (je Seite ein eigenes Stück Fläche)
+  const boxGapsA = boxGaps(tasks, cleanMaterial);
+  const analogBox = (b) => {
+    const pad = 10, maxW = TW - 2 * pad, rows = [], hOf = (r) => r.lh || r.gap;
+    if (b.title) analogLines(run1(b.title, true), 14, maxW).forEach((l) => rows.push({ l, size: 14, lh: 19, color: "0.08 0.08 0.08" }));
+    const paras = b.body.map(analogRuns);
+    if (b.title && paras.length) rows.push({ gap: 4 });
+    paras.forEach((runs) => {
+      if (!runs.some((r) => r.t.trim())) rows.push({ gap: 7 });
+      else analogLines(runs, 10.5, maxW).forEach((l) => rows.push({ l, size: 10.5, lh: 14.5, color: "0.12 0.12 0.12" }));
+    });
+    while (rows.length && rows[rows.length - 1].gap) rows.pop();
+    if (!rows.length) return;
+    const rgb = (BOX_PDF_RGB[b.color] || BOX_PDF_RGB[""]).join(" "), keep = Math.min(rows.reduce((n, r) => n + hOf(r), 0) + 2 * pad, 260);
+    y += 14;
+    if (!fits(keep) && TOP + keep <= MAXY) newPage();
+    let i = 0;
+    while (i < rows.length) {
+      const avail = MAXY - y - 2 * pad;
+      if (hOf(rows[i]) > avail && y > TOP) { newPage(); continue; }
+      let j = i, sum = 0;
+      while (j < rows.length && (j === i || sum + hOf(rows[j]) <= avail)) { sum += hOf(rows[j]); j++; }
+      const bh = sum + 2 * pad - 2;
+      pg.ops.push(`q ${rgb} rg ${f2(ML)} ${f2(H - y - bh)} ${f2(TW)} ${f2(bh)} re f Q`);
+      let yy = y + pad - 3;
+      for (let k = i; k < j; k++) { const r = rows[k]; if (r.gap) { yy += r.gap; continue; } yy += r.lh; drawLine(r.l, ML + pad, yy, r.size, r.color); }
+      y += bh;
+      i = j;
+      while (i < rows.length && rows[i].gap) i++;
+      if (i < rows.length) newPage();
+    }
+  };
   tasks.forEach((t, i) => {
+    boxGapsA[i].forEach(analogBox);
     const n = i + 1, spec = cleanAnswer(t.answer, true);
     const fmt = cleanMaterial(t.textFmt);
     const paras = fmt.length ? fmt.map(analogRuns) : String(t.text || "").replace(/\r/g, "").split("\n").map((l) => [{ t: l, b: false, i: false, u: false, h: "" }]);
@@ -12351,6 +12583,7 @@ async function makeAnalogPdf(o) {
       }
     }
   });
+  boxGapsA[tasks.length].forEach(analogBox);   // Textfelder nach der letzten Aufgabe
 
   // Tabelle: Gitter über die volle Breite, gleiche Spalten, grauer Kopf (auf jeder Seite wiederholt), je Zeile zwei Schreibzeilen
   // Kopf: fett 10 pt; passt ein Wort nicht in seine Spalte, wird die Schrift schrittweise kleiner (bis 7 pt) – erst darunter wird ein
@@ -12563,7 +12796,8 @@ function openBuilder(title, rows, escape) {
   });
   $("b-rows").textContent = "";
   const init = rows && rows.length ? rows : [{}, {}, {}];
-  init.forEach((r) => addRow(r.text, r.solution, r.images, r.material, r.files, r.answer, r.textFmt, r.videos));
+  init.forEach((r) => (r.box ? addBoxRow(r.box) : addRow(r.text, r.solution, r.images, r.material, r.files, r.answer, r.textFmt, r.videos)));
+  if (!taskRowsOf().length) addRow("", "");   // nur Textfelder: mindestens eine Aufgaben-Zeile
   T.builderDirty = false;
   growAll();
   focusSoon("b-title", 30);
@@ -12913,7 +13147,10 @@ function answerEditor(tr, init) {
   tr._ansSync = sync;
   return box;
 }
-const renumberOf = (tr) => Array.prototype.indexOf.call($("b-rows").children, tr) + 1 || $("b-rows").children.length + 1;
+// Zeilen des Blatt-Editors: Aufgaben-Zeilen und Textfeld-Zeilen (tr._box, Block BOX) stehen in einer Liste; Nummern zählen je Art
+const taskRowsOf = () => Array.from($("b-rows").children).filter((r) => !r._box);
+const boxRowsOf = () => Array.from($("b-rows").children).filter((r) => r._box);
+const renumberOf = (tr) => taskRowsOf().indexOf(tr) + 1 || taskRowsOf().length + 1;
 const NO_SOL_TEXT = {
   map: "Für die Weltkarten-Zuordnung gibt es keinen Auftrag an die KI: Die richtigen Länder stehen bei den Karten links, und diese Aufgabe geht nicht an die KI.",
   photo: "Für eine Foto-Aufgabe gibt es keinen Auftrag an die KI: Das Foto bzw. die Zeichnung geht nie an die KI – nur Sie sehen das Bild (in der Übersicht und in der Lösungs-PDF).",
@@ -12994,11 +13231,11 @@ function addRow(text, solution, images, material, files, answer, textFmt, videos
   down.addEventListener("click", () => { const n = tr.nextElementSibling; if (n) { tb.insertBefore(n, tr); renumber(); down.focus(); T.builderDirty = true; } });
   del.addEventListener("click", async () => {
     const hasMat = !!matEd.textContent.trim(), hasFiles = tr._images.length || tr._files.length || tr._videos.length, hasAns = tr._ans.type !== "text";
-    if (tb.children.length <= 1 && !hasFiles && !hasMat && !hasAns) { qEd._clear(); ta2.value = ""; growAll(); return; }
+    if (taskRowsOf().length <= 1 && !hasFiles && !hasMat && !hasAns) { qEd._clear(); ta2.value = ""; growAll(); return; }
     if ((qEd.textContent.trim() || ta2.value.trim() || hasFiles || hasMat || hasAns) && !(await askConfirm({ title: "Zeile entfernen?", text: "Aufgabenstellung, Auftrag an die KI, Material, Videos, Bilder, PDF-Dateien und Antwortart dieser Zeile werden entfernt.", ok: "Entfernen", cancel: "Abbrechen", danger: true }))) return;
     tr._images.forEach((im) => URL.revokeObjectURL(im.url));
     tr._ans.items.forEach((it) => { if (it.img) URL.revokeObjectURL(it.img.url); });
-    if (tb.children.length <= 1) {
+    if (taskRowsOf().length <= 1) {
       qEd._clear(); ta2.value = ""; matEd._clear(); tr._images = []; renderImages(tr); tr._files = []; renderFiles(tr); tr._videos = []; renderVideos(tr);
       Object.assign(tr._ans, { type: "text", columns: [], rows: 3, cells: [], items: [] }); tr._ansSel.value = "text"; tr._colsIn.value = ""; tr._rowsIn.value = "3"; tr._ansSync();
       growAll(); T.builderDirty = true; return;
@@ -13010,10 +13247,98 @@ function addRow(text, solution, images, material, files, answer, textFmt, videos
   tr._ansSync();
   return tr;
 }
+/* Textfeld-Zeile im Blatt-Editor (Block BOX): Titel (optional, groß und fett), Text wie das Material (fett/kursiv/unterstrichen, Links),
+   Hintergrund (wie die Aufgaben oder eine zarte Farbe – die Zeile zeigt die Fläche) und Stelle („vor Aufgabe k“ bzw. „nach der letzten
+   Aufgabe“). Die Stelle ergibt sich aus der Reihenfolge der Zeilen: ↑/↓ verschieben auch an Aufgaben vorbei, „Stelle“ springt direkt hin. */
+let boxUid = 0;
+function addBoxRow(b) {
+  const tb = $("b-rows"), uid = ++boxUid, dirty = () => { T.builderDirty = true; };
+  const box = b && typeof b === "object" ? b : { title: "", body: [], color: "" };
+  const lbl = h("span", { class: "rowlbl bbox-lbl" });
+  const titleIn = h("input", { type: "text", class: "bbox-title", maxlength: String(BOX_LIMITS.title), autocomplete: "off", placeholder: "z. B. Teil B: Die Quellen" });
+  titleIn.value = String(box.title || "").slice(0, BOX_LIMITS.title);
+  const titleLbl = h("label", { class: "rowlbl", text: "Titel (optional – groß und fett)" });
+  const body = fmtEditor({ cls: "bbox-edit", barCls: "bbox-bar", placeholder: "Text (optional): Hinweis, Einleitung, Überleitung …", barLabel: "Formatierung des Textfelds", model: box.body, onInput: dirty });
+  const bodyLbl = h("span", { class: "rowlbl", text: "Text (optional)" });
+  bodyLbl.addEventListener("click", () => body.ed.focus());
+  const wrap = h("div", { class: "bbox" });
+  const setColor = (c) => { wrap.className = "bbox" + (c ? " tbox-" + c : ""); };
+  const radios = [["", BOX_DEFAULT_COLOR]].concat(BOX_COLORS).map(([id, name]) => {
+    const r = h("input", { type: "radio", name: "bbc-" + uid, value: id });
+    r.checked = (BOX_COLOR_IDS.includes(box.color) ? box.color : "") === id;
+    r.addEventListener("change", () => { if (r.checked) { setColor(id); dirty(); } });
+    return h("label", { class: "bbox-color" }, [r, h("span", { class: "bbox-sw" + (id ? " tbox-" + id : ""), "aria-hidden": "true" }), h("span", { text: name })]);
+  });
+  const colors = h("fieldset", { class: "bbox-colors" }, [h("legend", { text: "Hintergrund" }), h("div", { class: "bbox-cl" }, radios)]);
+  const posSel = h("select", { class: "bbox-pos" });
+  const posLbl = h("label", { text: "Stelle" });
+  const up = h("button", { type: "button", class: "iconbtn up", text: "↑", title: "Nach oben" });
+  const down = h("button", { type: "button", class: "iconbtn down", text: "↓", title: "Nach unten" });
+  const del = h("button", { type: "button", class: "iconbtn x", text: "✕", title: "Textfeld entfernen" });
+  wrap.append(lbl, h("div", { class: "field" }, [titleLbl, titleIn]), bodyLbl, body.bar, body.ed,
+    h("p", { class: "fhint", text: "Fett, kursiv, unterstrichen und Links; Links öffnen sich bei den Schüler:innen in einem neuen Tab. Der Titel erscheint groß und fett, der Text darunter kleiner und nicht fett. Die KI bekommt Titel und Text als Zusammenhang zu den Aufgaben." }),
+    h("div", { class: "bbox-opts" }, [colors, h("div", { class: "bbox-posf" }, [posLbl, posSel])]));
+  setColor(BOX_COLOR_IDS.includes(box.color) ? box.color : "");
+  const tr = h("tr", { class: "bbox-row" }, [h("td", { class: "c12", colspan: "2" }, [wrap]), h("td", { class: "act" }, [h("div", { class: "acts" }, [up, down, del])])]);
+  tr._box = { uid, lbl, titleIn, titleLbl, ed: body.ed, bar: body.bar, posSel, posLbl, colors, radios };
+  titleIn.addEventListener("input", () => { titleIn.classList.remove("invalid"); dirty(); });
+  posSel.addEventListener("change", () => {
+    const v = posSel.value, rows = taskRowsOf();
+    if (v === "end") tb.appendChild(tr);
+    else { const t = rows[Number(v) - 1]; if (t) tb.insertBefore(tr, t); }
+    renumber(); posSel.focus(); dirty();
+  });
+  up.addEventListener("click", () => { const p = tr.previousElementSibling; if (p) { tb.insertBefore(tr, p); renumber(); up.focus(); dirty(); } });
+  down.addEventListener("click", () => { const n = tr.nextElementSibling; if (n) { tb.insertBefore(n, tr); renumber(); down.focus(); dirty(); } });
+  del.addEventListener("click", async () => {
+    if ((titleIn.value.trim() || body.ed.textContent.trim()) && !(await askConfirm({ title: "Textfeld entfernen?", text: "Titel und Text dieses Textfelds werden entfernt.", ok: "Entfernen", cancel: "Abbrechen", danger: true }))) return;
+    if (!tr.isConnected) return;
+    const next = tr.nextElementSibling || tr.previousElementSibling;
+    tr.remove(); renumber(); dirty();
+    const f = next && (next._box ? next._box.titleIn : next._qEd);
+    (f || $("b-add-box")).focus();
+  });
+  tb.appendChild(tr);
+  renumber();
+  return tr;
+}
+// Textfeld-Zeilen nummerieren: „Textfeld k“, Stelle (vor Aufgabe j bzw. nach der letzten), Namen für Screenreader, ↑/↓ an den Enden gesperrt
+function boxRenumber(all, nTasks) {
+  let k = 0;
+  all.forEach((tr, at) => {
+    const b = tr._box; if (!b) return;
+    k++;
+    const after = all.slice(at + 1).find((r) => !r._box), j = after ? all.filter((r) => !r._box).indexOf(after) + 1 : 0;
+    const where = j ? "vor Aufgabe " + j : "nach der letzten Aufgabe";
+    b.lbl.textContent = `Textfeld ${k} · ${where}`;
+    b.titleIn.id = "bbt-" + k; b.titleLbl.htmlFor = b.titleIn.id;
+    b.ed.id = "bbx-" + k; b.ed.setAttribute("aria-label", `Text von Textfeld ${k}`);
+    b.bar.setAttribute("aria-label", `Formatierung von Textfeld ${k}`);
+    b.colors.querySelector("legend").textContent = `Hintergrund von Textfeld ${k}`;
+    b.posSel.id = "bbp-" + k; b.posLbl.htmlFor = b.posSel.id; b.posLbl.textContent = `Stelle von Textfeld ${k}`;
+    const want = j ? String(j) : "end", opts = [];
+    for (let t = 1; t <= nTasks; t++) opts.push([String(t), "vor Aufgabe " + t]);
+    opts.push(["end", "nach der letzten Aufgabe"]);
+    const sig = opts.map((o) => o[0]).join(",");
+    if (b.posSel._sig !== sig) { b.posSel.textContent = ""; opts.forEach(([v, t]) => b.posSel.appendChild(h("option", { value: v, text: t }))); b.posSel._sig = sig; }
+    b.posSel.value = want;
+    const up = tr.querySelector(".up"), down = tr.querySelector(".down"), x = tr.querySelector(".acts .x");
+    up.disabled = at === 0; down.disabled = at === all.length - 1;
+    up.setAttribute("aria-label", `Textfeld ${k} nach oben verschieben`);
+    down.setAttribute("aria-label", `Textfeld ${k} nach unten verschieben`);
+    x.setAttribute("aria-label", `Textfeld ${k} entfernen`);
+  });
+}
+$("b-add-box").addEventListener("click", () => {
+  if (boxRowsOf().length >= BOX_LIMITS.perSheet) return;
+  const tr = addBoxRow(null); T.builderDirty = true;
+  setTimeout(() => tr._box.titleIn.focus(), 20);
+});
 function renumber() {
-  const rows = Array.from($("b-rows").children);
+  const all = Array.from($("b-rows").children), rows = all.filter((r) => !r._box);
+  boxRenumber(all, rows.length);
   rows.forEach((tr, i) => {
-    const n = i + 1, q = tr._qEd, s = tr.querySelector("textarea.s:not(.measure)");
+    const n = i + 1, q = tr._qEd, s = tr.querySelector("textarea.s:not(.measure)"), at = all.indexOf(tr);
     q.id = "bq-" + n; s.id = "bs-" + n;
     const l1 = tr._l1, l2 = tr._l2;
     l1.id = "bql-" + n; l1.textContent = "Aufgabe " + n; q.setAttribute("aria-labelledby", l1.id);   // Editor ohne <label for>: Name per aria-labelledby
@@ -13024,8 +13349,8 @@ function renumber() {
     tr._gapSrc.id = "bg-" + n; tr._gapLbl.htmlFor = tr._gapSrc.id; tr._gapLbl.textContent = "Text mit Lücken";
     tr._gapExtra.id = "bx-" + n; tr._gapExtraLbl.htmlFor = tr._gapExtra.id; tr._gapExtraLbl.textContent = "Ablenker";
     if (tr._ans.type === "map") tr._renderItems();
-    tr.querySelector(".up").disabled = i === 0;
-    tr.querySelector(".down").disabled = i === rows.length - 1;
+    tr.querySelector(".up").disabled = at === 0;   // verschoben wird in der ganzen Liste (auch an Textfeldern vorbei)
+    tr.querySelector(".down").disabled = at === all.length - 1;
     tr.querySelector(".up").setAttribute("aria-label", `Aufgabe ${n} nach oben verschieben`);
     tr.querySelector(".down").setAttribute("aria-label", `Aufgabe ${n} nach unten verschieben`);
     tr.querySelector(".acts .x").setAttribute("aria-label", `Aufgabe ${n} entfernen`);
@@ -13043,9 +13368,10 @@ function renumber() {
     tr.querySelector(".up").title = "Nach oben"; tr.querySelector(".down").title = "Nach unten"; tr.querySelector(".acts .x").title = "Zeile entfernen";
   });
   $("b-add").disabled = rows.length >= 30;
+  $("b-add-box").disabled = all.length - rows.length >= BOX_LIMITS.perSheet;
 }
 $("b-add").addEventListener("click", () => {
-  if ($("b-rows").children.length >= 30) return;
+  if (taskRowsOf().length >= 30) return;
   const tr = addRow("", ""); growAll(); T.builderDirty = true;
   setTimeout(() => tr._qEd.focus(), 20);
 });
@@ -13092,8 +13418,21 @@ $("b-gen").addEventListener("click", async () => {
   if (T.preparing > 0) { err.textContent = "Einen Moment bitte – ein Bild wird noch verkleinert. Danach erneut auf „Code generieren“ klicken."; return; }
   const tasks = [], uploads = [], cardUps = [];
   let bad = null;
-  let checks = 0, photos = 0;
-  Array.from($("b-rows").children).forEach((tr, i) => {
+  let checks = 0, photos = 0, boxK = 0, boxN = 0, pending = [];   // pending: Textfelder vor der nächsten Aufgabe (Block BOX)
+  const taskRows = taskRowsOf();
+  Array.from($("b-rows").children).forEach((tr) => {
+    if (tr._box) {   // Textfeld: Titel und Text prüfen wie der Server; leere entfallen still (wie leere Zeilen)
+      const b = tr._box, k = ++boxK, title = boxLine(b.titleIn.value, 4 * BOX_LIMITS.title), body = boxTrim(serializeMaterial(b.ed));
+      if (!title && !body.length) return;
+      const color = (b.radios.map((l) => l.querySelector("input")).find((r) => r.checked) || {}).value || "";
+      const boxErr = (node, msg) => { if (!bad) { bad = node; err.textContent = `Textfeld ${k}: ${msg}`; node.classList.add("invalid"); } };
+      if (title.length > BOX_LIMITS.title) boxErr(b.titleIn, `Der Titel ist zu lang (höchstens ${BOX_LIMITS.title} Zeichen).`);
+      const tErr = fmtLimitError(body, BOX_LIMITS.text, "Der Text", "im Text");
+      if (tErr) boxErr(b.ed, tErr);
+      pending.push(boxOut({ title, body, color: BOX_COLOR_IDS.includes(color) ? color : "" })); boxN++;
+      return;
+    }
+    const i = taskRows.indexOf(tr);
     const q = tr._qEd, s = tr.querySelector("textarea.s:not(.measure)"), ans = tr._ans;
     const qModel = serializeMaterial(q, { keepIndent: true }), text = fmtPlain(qModel), imgs = tr._images || [], pdfs = tr._files || [], material = serializeMaterial(tr._matEd);
     const vids = cleanVideos(tr._videos);   // YouTube-Videos: nur Kennung, Startzeit und Titel
@@ -13153,12 +13492,15 @@ $("b-gen").addEventListener("click", async () => {
     if (material.length) task.material = material;
     if (vids.length) task.videos = vids;   // wie das Material nur, wenn vorhanden
     if (answer) task.answer = answer;
+    if (pending.length) { task.before = pending; pending = []; }   // Textfelder davor (auch die vor leeren, weggelassenen Zeilen)
     tasks.push(task);
     imgs.forEach((im, k) => uploads.push({ kind: "image", task: tasks.length, im, id: hexOf(crypto.getRandomValues(new Uint8Array(8))), label: `Aufgabe ${tasks.length}, Bild ${k + 1}` }));
     cardUps.splice(0).forEach((c) => uploads.push({ kind: "image", task: tasks.length, im: Object.assign({}, c.it.img, { mode: "card", alt: "" }), id: c.id, label: `Aufgabe ${tasks.length}, Bild zu Karte ${c.k + 1}` }));
     pdfs.forEach((f, k) => uploads.push({ kind: "file", task: tasks.length, f, id: hexOf(crypto.getRandomValues(new Uint8Array(8))), label: `Aufgabe ${tasks.length}, PDF-Datei ${k + 1}` }));
   });
   if (bad) { bad.focus(); return; }
+  if (pending.length && tasks.length) tasks[tasks.length - 1].after = pending;   // Textfelder nach der letzten Aufgabe
+  if (boxN > BOX_LIMITS.perSheet) { err.textContent = `Höchstens ${BOX_LIMITS.perSheet} Textfelder je Feibeitsblatt.`; return; }
   if (checks > ANS_LIMITS.checks) { err.textContent = `Die Weltkarten-Aufgaben haben zusammen zu viele richtige Länder (${checks}, höchstens ${ANS_LIMITS.checks} je Feibeitsblatt).`; return; }
   const imgTotal = uploads.reduce((n, u) => n + (u.kind === "image" ? u.im.blob.size : 0), 0), fileTotal = uploads.reduce((n, u) => n + (u.kind === "file" ? u.f.size : 0), 0);
   if (imgTotal > IMG_SHEET_BYTES) { err.textContent = `Die Bilder sind zusammen zu groß (${fmtKB(imgTotal)}, höchstens ${fmtKB(IMG_SHEET_BYTES)} je Feibeitsblatt). Bitte einige Bilder entfernen.`; return; }
@@ -13177,6 +13519,7 @@ $("b-gen").addEventListener("click", async () => {
   }
   const title = $("b-title").value.trim().slice(0, 200);
   const videoCount = tasks.reduce((k, t) => k + (t.videos ? t.videos.length : 0), 0);
+  const boxCountSent = tasks.reduce((k, t) => k + (t.before ? t.before.length : 0) + (t.after ? t.after.length : 0), 0);
   busy(btn, true, "Code wird erzeugt …");
   try {
     const r = await TA("/api/teacher/sheets", { method: "POST", body: escape ? { title, tasks, escape } : { title, tasks } });
@@ -13193,6 +13536,10 @@ $("b-gen").addEventListener("click", async () => {
     // erst leer einblenden, dann füllen (liveFill) – sonst sagen Screenreader die Warnung nicht an
     if (vidLost) liveFill(vidNote, vidNote, "Die Videos wurden vom Server nicht gespeichert – bitte die Seite neu laden.", () => !$("b-result").classList.contains("hidden"));
     else { vidNote.textContent = ""; vidNote.classList.add("hidden"); }
+    // ebenso die Textfelder (Block BOX): ein älterer Server kennt before/after nicht
+    const boxNote = $("b-res-box"), boxLost = boxCountSent > 0 && !(Number.isInteger(r.boxCount) && r.boxCount >= boxCountSent);
+    if (boxLost) liveFill(boxNote, boxNote, "Die Textfelder wurden vom Server nicht gespeichert – bitte die Seite neu laden.", () => !$("b-result").classList.contains("hidden"));
+    else { boxNote.textContent = ""; boxNote.classList.add("hidden"); }
     T.sel = r.code;
     // Checkliste gleich beim Anlegen: die KI schlägt vor, die Lehrkraft bestätigt (parallel zu den Uploads; nur die eben gesendeten Texte)
     $("b-ck").classList.remove("hidden");
