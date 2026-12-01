@@ -102,7 +102,7 @@ export const LIMITS = {
   materialParagraphs: 200, materialRuns: 600, materialLinks: 60, href: 1000,
   // YouTube-Videos unter dem Material je Aufgabe (nur Kennung, Startsekunde < videoStart und Titel – nie eine URL)
   videosPerTask: 3, videoTitle: 120, videoStart: 86400,
-  // Textfelder vor und hinter Aufgaben (Hinweise und Texte der Lehrkraft, kein Antwortfeld): je Blatt, Titel, Text (Zeichen)
+  // Infokästen vor und hinter Aufgaben (Hinweise und Texte der Lehrkraft, kein Antwortfeld): je Blatt, Titel, Text (Zeichen)
   boxes: 20, boxTitle: 120, boxText: 4000,
   // Antwortarten (answer je Aufgabe): Tabelle und Weltkarten-Zuordnung
   tableColumns: 8, columnName: 60, tableRows: 30,
@@ -311,7 +311,7 @@ export function validateSheetInput(body, now = Date.now()) {
     if (answer) task.answer = answer;
     return task;
   });
-  attachBoxes(body.tasks, tasks);   // Textfelder vor und hinter den Aufgaben (before je Aufgabe, after nur bei der letzten)
+  attachBoxes(body.tasks, tasks);   // Infokästen vor und hinter den Aufgaben (before je Aufgabe, after nur bei der letzten)
   const checks = tasks.reduce((k, t) => k + (t.answer && t.answer.type === "map" ? t.answer.items.reduce((m, it) => m + it.countries.length, 0) : 0), 0);
   if (checks > LIMITS.mapChecks) throw new InputError("Zu viele Länder in den Weltkarten-Aufgaben (höchstens " + LIMITS.mapChecks + " Zuordnungen je Feibeitsblatt zusammen).");
   // Fotos stecken in der verschlüsselten Abgabe: mehr Foto-Aufgaben passten nicht in einen Umschlag (LIMITS.photoEnvelopeBytes)
@@ -587,7 +587,7 @@ const FMT_MATERIAL = { chars: LIMITS.material, the: "Das Material", inThe: "im M
 const FMT_TASK_TEXT = { chars: LIMITS.taskText, the: "Die Aufgabenstellung", inThe: "in der Aufgabenstellung" };
 export function validateMaterial(raw, n, kind = FMT_MATERIAL) {
   if (raw == null) return [];
-  const where = kind.where != null ? kind.where : n ? "Aufgabe " + n + ": " : "";   // Textfelder: „Textfeld vor Aufgabe 3: “
+  const where = kind.where != null ? kind.where : n ? "Aufgabe " + n + ": " : "";   // Infokästen: „Infokasten vor Aufgabe 3: “
   const bad = () => new InputError(where + kind.the + " hat ein ungültiges Format.");
   if (!Array.isArray(raw)) throw bad();
   if (raw.length > LIMITS.materialParagraphs) throw new InputError(where + kind.the + " hat zu viele Absätze (höchstens " + LIMITS.materialParagraphs + ").");
@@ -627,25 +627,25 @@ export const materialText = (m) => (Array.isArray(m) ? m : []).map((p) => (Array
 export const validateTextFmt = (raw, n) => validateMaterial(raw, n, FMT_TASK_TEXT);
 export const isFormatted = (m) => m.some((p) => p.some((r) => r.f || r.h));   // mindestens ein Lauf fett/kursiv/unterstrichen oder verlinkt
 
-/* ---------- Textfelder vor und hinter Aufgaben (Wunsch der Lehrkraft vom 01.12.2026) ----------
+/* ---------- Infokästen vor und hinter Aufgaben (Wunsch der Lehrkraft vom 01.12.2026; zuerst „Textfelder“ genannt) ----------
  * Hinweise und Texte der Lehrkraft zwischen den Aufgaben – kein Antwortfeld, keine Nummer. box = {title?, body?, color?}: title =
  * Überschrift (einzeilig, ≤ boxTitle; groß und fett angezeigt), body = Text als Absätze aus Läufen wie das Material (fett, kursiv,
  * unterstrichen, Links; ≤ boxText Zeichen), color ∈ BOX_COLORS (fehlt = dieselbe Fläche wie die Aufgaben). Ohne Titel und Text entfällt
- * ein Textfeld still. Gespeichert im tasks-JSON: before = Textfelder vor der Aufgabe, after = Textfelder nach der letzten Aufgabe (nur
+ * ein Infokasten still. Gespeichert im tasks-JSON: before = Infokästen vor der Aufgabe, after = Infokästen nach der letzten Aufgabe (nur
  * dort); ein after bei einer anderen Aufgabe (z. B. von einem anderen Programm) wird zum Anfang von before der nächsten. Höchstens
  * LIMITS.boxes je Blatt. Die KI bekommt Titel und Text als Zusammenhang (ai.js boxesSection), nie als Anweisung. */
 export const BOX_COLORS = ["red", "orange", "yellow", "green", "blue"];
-const BOX_TOO_MANY = "Höchstens " + LIMITS.boxes + " Textfelder je Feibeitsblatt.";
+const BOX_TOO_MANY = "Höchstens " + LIMITS.boxes + " Infokästen je Feibeitsblatt.";
 function validateBox(raw, where) {
-  if (!isObj(raw)) throw new InputError(where + "Das Textfeld hat ein ungültiges Format.");
+  if (!isObj(raw)) throw new InputError(where + "Der Infokasten hat ein ungültiges Format.");
   if (raw.title != null && typeof raw.title !== "string") throw new InputError(where + "Der Titel muss ein Text sein.");
   const tooLong = () => new InputError(where + "Der Titel ist zu lang (höchstens " + LIMITS.boxTitle + " Zeichen).");
   if (raw.title && raw.title.length > 4 * LIMITS.boxTitle + 100) throw tooLong();   // vor dem Bereinigen (10 ms CPU)
   const title = raw.title ? cleanLine(raw.title) : "";
   if (title.length > LIMITS.boxTitle) throw tooLong();
   const body = validateMaterial(raw.body, 0, { chars: LIMITS.boxText, the: "Der Text", inThe: "im Text", where });
-  if (raw.color != null && raw.color !== "" && !BOX_COLORS.includes(raw.color)) throw new InputError(where + "Die Farbe des Textfelds ist ungültig.");
-  if (!title && !body.length) return null;   // leeres Textfeld: entfällt
+  if (raw.color != null && raw.color !== "" && !BOX_COLORS.includes(raw.color)) throw new InputError(where + "Die Farbe des Infokastens ist ungültig.");
+  if (!title && !body.length) return null;   // leerer Infokasten: entfällt
   const box = {};   // unbekannte Felder entfallen
   if (title) box.title = title;
   if (body.length) box.body = body;
@@ -654,9 +654,9 @@ function validateBox(raw, where) {
 }
 function validateBoxList(raw, label) {   // label „vor Aufgabe 3“ bzw. „nach Aufgabe 3“
   if (raw == null) return [];
-  if (!Array.isArray(raw)) throw new InputError("Textfelder " + label + ": Die Angaben haben ein ungültiges Format.");
+  if (!Array.isArray(raw)) throw new InputError("Infokästen " + label + ": Die Angaben haben ein ungültiges Format.");
   if (raw.length > LIMITS.boxes) throw new InputError(BOX_TOO_MANY);
-  return raw.map((b, k) => validateBox(b, "Textfeld " + (raw.length > 1 ? k + 1 + " " : "") + label + ": ")).filter(Boolean);
+  return raw.map((b, k) => validateBox(b, "Infokasten " + (raw.length > 1 ? k + 1 + " " : "") + label + ": ")).filter(Boolean);
 }
 // raw = die gesendeten Aufgaben, tasks = die geprüften (gleiche Reihenfolge): before/after anhängen
 function attachBoxes(raw, tasks) {

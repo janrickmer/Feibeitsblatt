@@ -437,7 +437,7 @@ async function routeSheetCreate(c) {
     const tasksJson = JSON.stringify(hasMap ? await withMapChecks(tasks, code) : tasks);   // Prüfwerte hängen vom Code ab
     const r = await c.db.prepare("INSERT INTO sheets(code,title,tasks,created_at,escape_id,escape_name) VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(code) DO NOTHING")
       .bind(code, title, tasksJson, c.now, escape ? escape.id : null, escape ? escape.name : null).run();
-    // videoCount bzw. boxCount: so viele Videos bzw. Textfelder sind gespeichert – der Browser warnt, wenn er welche geschickt hat und die
+    // videoCount bzw. boxCount: so viele Videos bzw. Infokästen sind gespeichert – der Browser warnt, wenn er welche geschickt hat und die
     // Zahl fehlt (älterer Worker)
     if (r.meta && r.meta.changes) return json({ ok: true, code, title, createdAt: c.now, taskCount: tasks.length, escape, videoCount: tasks.reduce((k, t) => k + (t.videos ? t.videos.length : 0), 0),
       boxCount: tasks.reduce((k, t) => k + (t.before ? t.before.length : 0) + (t.after ? t.after.length : 0), 0) });
@@ -458,7 +458,7 @@ async function routeSheetGet(c, codeRaw) {
   const s = firstRow(sh);
   if (!s) throw sheetGone();
   const list = parseTasks(s.tasks);
-  // Textfelder vor bzw. – bei der letzten Aufgabe – hinter der Aufgabe nur, wenn vorhanden (taskBoxes)
+  // Infokästen vor bzw. – bei der letzten Aufgabe – hinter der Aufgabe nur, wenn vorhanden (taskBoxes)
   const tasks = list.map((t, i) => ({ text: String(t.text || ""), textFmt: Array.isArray(t.textFmt) ? t.textFmt : [], solution: String(t.solution || ""), material: Array.isArray(t.material) ? t.material : [], videos: videosOut(t.videos), images: imagesForTask(im.results, i + 1), files: filesForTask(fi.results, i + 1), answer: teacherAnswer(t.answer), ...taskBoxes(t, i === list.length - 1) }));
   return json({ ok: true, sheet: { code: s.code, title: s.title, createdAt: s.created_at, tasks, submissionCount: (firstRow(cnt) || {}).n || 0, escape: escapeOut(s.escape_id, s.escape_name) } });
 }
@@ -973,7 +973,7 @@ async function routePublicSheet(c, codeRaw) {
     const images = imagesForTask(im.results, i + 1);
     return { text: String(t.text || ""), textFmt: Array.isArray(t.textFmt) ? t.textFmt : [], material: Array.isArray(t.material) ? t.material : [], videos: videosOut(t.videos), images, files: filesForTask(fi.results, i + 1),
       answer: await publicAnswer(t.answer, code, new Set(images.filter((m) => m.mode === "card").map((m) => m.id))),
-      ...taskBoxes(t, i === parsed.length - 1) };   // Textfelder vor bzw. hinter der Aufgabe (Hinweise der Lehrkraft) – nur, wenn vorhanden
+      ...taskBoxes(t, i === parsed.length - 1) };   // Infokästen vor bzw. hinter der Aufgabe (Hinweise der Lehrkraft) – nur, wenn vorhanden
   }));
   return json({ ok: true, sheet: { code: s.code, title: s.title, tasks, publicKey: teacher ? teacher.publicKey : null, aiFeedback, aiTasks, aiProvider, ...(aiRecipients.length ? { aiRecipients } : {}), ...(aiReserve ? { aiReserve } : {}),
     privacy: pv ? { retentionDays: pv.retentionDays } : null,

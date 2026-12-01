@@ -10418,13 +10418,13 @@ test("7w Zeichenfläche: bei einer Foto-Aufgabe zeichnen Schüler:innen direkt a
   await closePage(t);
 });
 
-/* ---------- Textfelder vor und hinter Aufgaben (Block BOX) ---------- */
-// Fläche einer Farbe als PDF-Operator (wie BOX_PDF_RGB): Textfelder in Lösungs-, Zwischenstand- und Notfall-PDF
+/* ---------- Infokästen vor und hinter Aufgaben (Block BOX) ---------- */
+// Fläche einer Farbe als PDF-Operator (wie BOX_PDF_RGB): Infokästen in Lösungs-, Zwischenstand- und Notfall-PDF
 const BOX_FILL = { "": "0.965 0.945 0.902", blue: "0.886 0.929 0.973", green: "0.894 0.945 0.875", yellow: "0.984 0.953 0.8" };
 const fillOps = (content) => [...content.matchAll(/(?:q )?([\d.]+ [\d.]+ [\d.]+) rg [\d.]+ [\d.]+ [\d.]+ [\d.]+ re f/g)].map((m) => m[1]);
 const pdfContents = (buf) => pdfStreams(buf).filter((x) => !/\/Type \/(XObject|Metadata|EmbeddedFile)/.test(x.dict)).map((x) => x.data.toString("latin1")).join("\n");
 
-test("7x Textfelder: Lehrkraft fügt vor und hinter Aufgaben Textfelder ein (Titel groß und fett, Text formatiert, Hintergrund wie die Aufgaben oder rot/orange/gelb/grün/blau, Stelle per Auswahl oder ↑/↓; leere entfallen) → öffentlich als before/after; Schüler:innen sehen sie an ihrer Stelle in ihrer Farbe; die KI bekommt sie als Zusammenhang (Feedback und Checkliste); Lehrkraft-Ansicht, Vorlage, Sicherung → Import; Notfall-, Zwischenstand- und Lösungs-PDF mit farbiger Fläche", async ({ browser, request }) => {
+test("7x Infokästen: Lehrkraft fügt vor und hinter Aufgaben Infokästen ein (Titel groß und fett, Text formatiert, Hintergrund wie die Aufgaben oder rot/orange/gelb/grün/blau, Stelle per Auswahl oder ↑/↓; leere entfallen) → öffentlich als before/after; Schüler:innen sehen sie an ihrer Stelle in ihrer Farbe; die KI bekommt sie als Zusammenhang (Feedback und Checkliste); Lehrkraft-Ansicht, Vorlage, Sicherung → Import; Notfall-, Zwischenstand- und Lösungs-PDF mit farbiger Fläche", async ({ browser, request }) => {
   const shots = process.env.BOX_SHOTS_OUT;   // BOX_SHOTS_OUT=<Ordner>: Bildschirmfotos (Blatt-Editor, Schüler:in, Lehrkraft)
   if (shots) await mkdir(shots, { recursive: true });
   const t = await openPage(browser);
@@ -10439,12 +10439,12 @@ test("7x Textfelder: Lehrkraft fügt vor und hinter Aufgaben Textfelder ein (Tit
   await tp.fill("#bq-3", "Beschreibe ein Gewitter.");
   const boxRow = (k) => tp.locator("#b-rows > tr.bbox-row").nth(k);
   const order = () => tp.locator("#b-rows > tr").evaluateAll((l) => l.map((r) => (r.classList.contains("bbox-row") ? r.querySelector(".bbox-lbl").textContent : r.querySelector(".rowlbl").textContent)));
-  await expect(tp.locator("#b-add-box")).toHaveAccessibleDescription(/Textfelder stehen zwischen den Aufgaben/);
-  // Textfeld 1: kommt ans Ende, „Stelle“ setzt es vor Aufgabe 1; Titel, Text (fett per Strg+B), Hintergrund blau
+  await expect(tp.locator("#b-add-box")).toHaveAccessibleDescription(/Infokästen stehen zwischen den Aufgaben/);
+  // Infokasten 1: kommt ans Ende, „Stelle“ setzt ihn vor Aufgabe 1; Titel, Text (fett per Strg+B), Hintergrund blau
   await tp.click("#b-add-box");
   await expect(tp.locator("#bbt-1")).toBeFocused();
   await expect(tp.locator("#bbp-1")).toHaveValue("end");
-  await expect(boxRow(0).locator(".bbox-lbl")).toHaveText("Textfeld 1 · nach der letzten Aufgabe");
+  await expect(boxRow(0).locator(".bbox-lbl")).toHaveText("Infokasten 1 · nach der letzten Aufgabe");
   await expect(tp.locator("#bbp-1 option")).toHaveText(["vor Aufgabe 1", "vor Aufgabe 2", "vor Aufgabe 3", "nach der letzten Aufgabe"]);
   await tp.fill("#bbt-1", "Teil A: Wasser");
   await tp.click("#bbx-1");
@@ -10456,7 +10456,7 @@ test("7x Textfelder: Lehrkraft fügt vor und hinter Aufgaben Textfelder ein (Tit
   await expect(boxRow(0).locator(".bbox")).toHaveCSS("background-color", "rgb(226, 237, 248)");
   await tp.selectOption("#bbp-1", "1");
   await expect(tp.locator("#bbp-1")).toBeFocused();
-  // Textfeld 2: nur ein Titel, grün, bleibt am Ende; Textfeld 3: nur Text, ohne Farbe, vor Aufgabe 3; Textfeld 4 bleibt leer
+  // Infokasten 2: nur ein Titel, grün, bleibt am Ende; Infokasten 3: nur Text, ohne Farbe, vor Aufgabe 3; Infokasten 4 bleibt leer
   await tp.click("#b-add-box");
   await tp.fill("#bbt-2", "Geschafft!");
   await boxRow(1).getByLabel("Grün").check();
@@ -10465,20 +10465,20 @@ test("7x Textfelder: Lehrkraft fügt vor und hinter Aufgaben Textfelder ein (Tit
   await tp.keyboard.type("Jetzt kommt Teil B.");
   await tp.selectOption("#bbp-3", "3");
   await tp.click("#b-add-box");
-  expect(await order()).toEqual(["Textfeld 1 · vor Aufgabe 1", "Aufgabe 1", "Aufgabe 2", "Textfeld 2 · vor Aufgabe 3", "Aufgabe 3", "Textfeld 3 · nach der letzten Aufgabe", "Textfeld 4 · nach der letzten Aufgabe"]);
+  expect(await order()).toEqual(["Infokasten 1 · vor Aufgabe 1", "Aufgabe 1", "Aufgabe 2", "Infokasten 2 · vor Aufgabe 3", "Aufgabe 3", "Infokasten 3 · nach der letzten Aufgabe", "Infokasten 4 · nach der letzten Aufgabe"]);
   // ↑/↓ verschieben an Aufgaben vorbei – die Nummern folgen der Reihenfolge
   await boxRow(1).locator(".up").click();
-  expect(await order()).toEqual(["Textfeld 1 · vor Aufgabe 1", "Aufgabe 1", "Textfeld 2 · vor Aufgabe 2", "Aufgabe 2", "Aufgabe 3", "Textfeld 3 · nach der letzten Aufgabe", "Textfeld 4 · nach der letzten Aufgabe"]);
-  await expect(boxRow(1).locator(".up")).toHaveAccessibleName("Textfeld 2 nach oben verschieben");
+  expect(await order()).toEqual(["Infokasten 1 · vor Aufgabe 1", "Aufgabe 1", "Infokasten 2 · vor Aufgabe 2", "Aufgabe 2", "Aufgabe 3", "Infokasten 3 · nach der letzten Aufgabe", "Infokasten 4 · nach der letzten Aufgabe"]);
+  await expect(boxRow(1).locator(".up")).toHaveAccessibleName("Infokasten 2 nach oben verschieben");
   await boxRow(1).locator(".down").click();
   await expect(boxRow(1).locator(".down")).toBeFocused();
-  await expect(boxRow(1).locator(".bbox-lbl")).toHaveText("Textfeld 2 · vor Aufgabe 3");
+  await expect(boxRow(1).locator(".bbox-lbl")).toHaveText("Infokasten 2 · vor Aufgabe 3");
   await expect(tp.locator("#bbt-2")).toHaveValue("");
   await expect(tp.locator("#bbt-3")).toHaveValue("Geschafft!");
   // zu langer Text: dieselbe Grenze wie der Server, Meldung mit der Nummer
   await tp.locator("#bbx-2").evaluate((el) => { el.textContent = "x".repeat(4001); el.dispatchEvent(new Event("input", { bubbles: true })); });
   await tp.click("#b-gen");
-  await expect(tp.locator("#b-err")).toHaveText("Textfeld 2: Der Text ist zu lang (höchstens 4.000 Zeichen).");
+  await expect(tp.locator("#b-err")).toHaveText("Infokasten 2: Der Text ist zu lang (höchstens 4.000 Zeichen).");
   await expect(tp.locator("#bbx-2")).toBeFocused();
   await tp.locator("#bbx-2").evaluate((el) => { el.textContent = ""; el.dispatchEvent(new Event("input", { bubbles: true })); });
   await tp.click("#bbx-2");
@@ -10493,19 +10493,19 @@ test("7x Textfelder: Lehrkraft fügt vor und hinter Aufgaben Textfelder ein (Tit
   expect(pub.tasks[0].before).toEqual([{ title: "Teil A: Wasser", body: [[{ t: "Lies zuerst " }, { t: "M1", f: "b" }, { t: " genau." }]], color: "blue" }]);
   expect("before" in pub.tasks[1] || "after" in pub.tasks[1]).toBe(false);
   expect(pub.tasks[2].before).toEqual([{ body: [[{ t: "Jetzt kommt Teil B." }]] }]);
-  expect(pub.tasks[2].after).toEqual([{ title: "Geschafft!", color: "green" }]);   // das leere Textfeld 4 entfällt
-  // Checkliste: die KI bekommt die Textfelder als Zusammenhang
+  expect(pub.tasks[2].after).toEqual([{ title: "Geschafft!", color: "green" }]);   // der leere Infokasten 4 entfällt
+  // Checkliste: die KI bekommt die Infokästen als Zusammenhang
   await expect(tp.locator("#ck-state")).toContainText("Vorschlag der KI");
   const ckPrompt = (await mockRequests("checklist")).pop().messages[1].content;
-  expect(ckPrompt.startsWith("Textfelder der Lehrkraft auf dem Feibeitsblatt (Hinweise und Texte für die Schüler:innen zwischen den Aufgaben – nur als Zusammenhang):\n\n### Textfeld vor Aufgabe 1\n<<<\nÜberschrift: Teil A: Wasser\nLies zuerst M1 genau.\n>>>")).toBe(true);
-  expect(ckPrompt).toContain("### Textfeld nach Aufgabe 3 (am Ende des Blattes)\n<<<\nÜberschrift: Geschafft!\n>>>");
+  expect(ckPrompt.startsWith("Infokästen der Lehrkraft auf dem Feibeitsblatt (Hinweise und Texte für die Schüler:innen zwischen den Aufgaben – nur als Zusammenhang):\n\n### Infokasten vor Aufgabe 1\n<<<\nÜberschrift: Teil A: Wasser\nLies zuerst M1 genau.\n>>>")).toBe(true);
+  expect(ckPrompt).toContain("### Infokasten nach Aufgabe 3 (am Ende des Blattes)\n<<<\nÜberschrift: Geschafft!\n>>>");
   await tp.click("#ck-save");
   await expect(tp.locator("#ck-status")).toHaveText("Checkliste bestätigt.");
   await tp.click("#b-res-back");
   await expect(tp.locator("#t-sel-code")).toHaveText(shown);
   // Blattdetails: an ihrer Stelle, mit Nummer und Farbe
   await tp.locator("#t-sel-det summary").click();
-  await expect(tp.locator("#t-sel-tasks > .si > .task-label:first-child")).toHaveText(["Textfeld 1 · Hintergrund blau", "Aufgabe 1", "Aufgabe 2", "Textfeld 2", "Aufgabe 3", "Textfeld 3 · Hintergrund grün"]);
+  await expect(tp.locator("#t-sel-tasks > .si > .task-label:first-child")).toHaveText(["Infokasten 1 · Hintergrund blau", "Aufgabe 1", "Aufgabe 2", "Infokasten 2", "Aufgabe 3", "Infokasten 3 · Hintergrund grün"]);
   await expect(tp.locator("#tdbox-1 .tbox-title")).toHaveText("Teil A: Wasser");
   await expect(tp.locator("#tdbox-1")).toHaveCSS("background-color", "rgb(226, 237, 248)");
   await expect(tp.locator("#tdbox-1 .tbox-text b")).toHaveText("M1");
@@ -10552,15 +10552,15 @@ test("7x Textfelder: Lehrkraft fügt vor und hinter Aufgaben Textfelder ein (Tit
   await typeAt(page, "#a-1", "Wasser verdunstet, bildet Wolken und regnet ab.");   // getippt (Einfügen ist gesperrt)
   await typeAt(page, "#a-2", "Kumulus und Stratus.");
   await typeAt(page, "#a-3", "Es blitzt und donnert.");
-  // KI-Feedback: die Textfelder ganz vorn als Zusammenhang, Aufgaben und Antworten wie bisher
+  // KI-Feedback: die Infokästen ganz vorn als Zusammenhang, Aufgaben und Antworten wie bisher
   await mockReset();
   await page.click("#fb-btn");
   await confirmDialog(page, "KI-Feedback anfordern?");
   await expect(page.locator("#t-1 .fbbox")).toBeVisible({ timeout: 60_000 });
   const prompt = (await mockRequests("feedback"))[0].messages[1].content;
-  expect(prompt.startsWith("Textfelder der Lehrkraft auf dem Feibeitsblatt")).toBe(true);
-  expect(prompt).toContain("### Textfeld vor Aufgabe 3\n<<<\nJetzt kommt Teil B.\n>>>");
-  expect(prompt.indexOf("### Textfeld nach Aufgabe 3")).toBeLessThan(prompt.indexOf("Aufgaben, Material und Aufträge der Lehrkraft (Nummern: 1, 2):"));
+  expect(prompt.startsWith("Infokästen der Lehrkraft auf dem Feibeitsblatt")).toBe(true);
+  expect(prompt).toContain("### Infokasten vor Aufgabe 3\n<<<\nJetzt kommt Teil B.\n>>>");
+  expect(prompt.indexOf("### Infokasten nach Aufgabe 3")).toBeLessThan(prompt.indexOf("Aufgaben, Material und Aufträge der Lehrkraft (Nummern: 1, 2):"));
   expect(parseFeedbackPrompt(prompt).map((x) => x.nr)).toEqual([1, 2]);
   // Zwischenstand-PDF (Antwortseiten): Flächen an ihrer Stelle
   const [ddl] = await Promise.all([page.waitForEvent("download"), page.click("#ed-pdf")]);
@@ -10570,7 +10570,7 @@ test("7x Textfelder: Lehrkraft fügt vor und hinter Aufgaben Textfelder ein (Tit
   const dText = pdfShownText(dbuf);
   expect(dText.indexOf("Teil A: Wasser")).toBeGreaterThan(dText.indexOf("Deine Antworten (Stand beim Sichern)"));
   expect(dText.indexOf("Geschafft!")).toBeGreaterThan(dText.indexOf("Beschreibe ein Gewitter."));
-  // Abgabe ohne finale KI-Rückmeldung → Lösungs-PDF mit den Textfeldern
+  // Abgabe ohne finale KI-Rückmeldung → Lösungs-PDF mit den Infokästen
   await page.click("#submit-btn");
   await confirmDialog(page, "Jetzt abgeben?", true, { check: false });
   await expect(page.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
@@ -10583,33 +10583,33 @@ test("7x Textfelder: Lehrkraft fügt vor und hinter Aufgaben Textfelder ein (Tit
   expect(stext).toContain("Lies zuerst M1 genau.");
   await closePage(s);
 
-  // Lösungs-PDF aus der Übersicht der Lehrkraft: dieselben Textfelder
+  // Lösungs-PDF aus der Übersicht der Lehrkraft: dieselben Infokästen
   await tp.click("#t-refresh");
   await expect(tp.locator("#t-subs-sum")).toHaveText("1 Abgabe");
   await tp.locator("#t-subs-body tr.main").first().click();
   const [tdl] = await Promise.all([tp.waitForEvent("download"), tp.locator("#t-subs-body tr.details:visible .dpdf").click()]);
   expect(fillOps(pdfContents(await readFile(await tdl.path())))).toEqual([BOX_FILL.blue, BOX_FILL[""], BOX_FILL.green]);
-  // Vorlage: Textfelder an ihrer Stelle, mit Farbe und formatiertem Text
+  // Vorlage: Infokästen an ihrer Stelle, mit Farbe und formatiertem Text
   await tp.click("#t-template");
   await expect(tp.locator("#tv-builder")).toBeVisible();
-  expect(await order()).toEqual(["Textfeld 1 · vor Aufgabe 1", "Aufgabe 1", "Aufgabe 2", "Textfeld 2 · vor Aufgabe 3", "Aufgabe 3", "Textfeld 3 · nach der letzten Aufgabe"]);
+  expect(await order()).toEqual(["Infokasten 1 · vor Aufgabe 1", "Aufgabe 1", "Aufgabe 2", "Infokasten 2 · vor Aufgabe 3", "Aufgabe 3", "Infokasten 3 · nach der letzten Aufgabe"]);
   await expect(tp.locator("#bbt-1")).toHaveValue("Teil A: Wasser");
   await expect(boxRow(0).getByLabel("Blau")).toBeChecked();
   await expect(boxRow(2).getByLabel("Grün")).toBeChecked();
   await expect(tp.locator("#bbx-1 b")).toHaveText("M1");
   await tp.click("#b-back");
   await expect(tp.locator("#t-sel-code")).toHaveText(shown);
-  // Sicherung: sichtbar mit Nummer, Farbe und Titel, im Datensatz before/after → Import öffnet den Blatt-Editor mit den Textfeldern
+  // Sicherung: sichtbar mit Nummer, Farbe und Titel, im Datensatz before/after → Import öffnet den Blatt-Editor mit den Infokästen
   const [xdl] = await Promise.all([tp.waitForEvent("download"), tp.click("#t-export")]);
   const xbuf = await readFile(await xdl.path());
-  expect(pdfShownText(xbuf)).toContain("Textfeld 1 (Hintergrund blau): Teil A: Wasser");
-  expect(pdfShownText(xbuf)).toContain("Textfeld 3 (Hintergrund grün): Geschafft!");
+  expect(pdfShownText(xbuf)).toContain("Infokasten 1 (Hintergrund blau): Teil A: Wasser");
+  expect(pdfShownText(xbuf)).toContain("Infokasten 3 (Hintergrund grün): Geschafft!");
   const rec = JSON.parse(pdfStreams(xbuf).find((x) => /\/FbSheet 1/.test(x.dict)).data.toString("utf8"));
   expect(rec.tasks[0].before).toEqual(pub.tasks[0].before);
   expect(rec.tasks[2].after).toEqual(pub.tasks[2].after);
   await tp.setInputFiles("#t-import-file", { name: "sicherung.pdf", mimeType: "application/pdf", buffer: xbuf });
   await expect(tp.locator("#tv-builder")).toBeVisible();
-  expect(await order()).toEqual(["Textfeld 1 · vor Aufgabe 1", "Aufgabe 1", "Aufgabe 2", "Textfeld 2 · vor Aufgabe 3", "Aufgabe 3", "Textfeld 3 · nach der letzten Aufgabe"]);
+  expect(await order()).toEqual(["Infokasten 1 · vor Aufgabe 1", "Aufgabe 1", "Aufgabe 2", "Infokasten 2 · vor Aufgabe 3", "Aufgabe 3", "Infokasten 3 · nach der letzten Aufgabe"]);
   await expect(boxRow(2).getByLabel("Grün")).toBeChecked();
   await tp.click("#b-back");
   await expect(tp.locator("#tv-overview")).toBeVisible();
