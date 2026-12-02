@@ -2386,9 +2386,9 @@ const dcCancelText = (code, at, until) => ` Dein online gesicherter Zwischenstan
  * (verlässt den Browser nie) – Parameter und info-Texte nie ändern, sonst findet keine Gruppe ihren Stand wieder. Der gemeinsame Stand
  * liegt nur verschlüsselt im Raum (Durable Object, worker/live.js; Protokoll dort im Kopfkommentar): jeder Wert ist
  * Base64(IV 12 Byte ‖ AES-GCM-Chiffrat) über UTF-8-JSON. Schlüssel: a<i> = Antwort zu Aufgabe i {t, p?}, f<i> = erste Fassung und
- * KI-Feedback {first, fb, at} (nur einmal setzbar), fs = {sig} des gesendeten Erstversuchs, sol = Lösungen nach der Abgabe; meta = {v:1,
+ * KI-Feedback {first, fb, at, checked} (Prüfungen samt Hinweisen; mit base-Version setzbar, siehe livePushFb), fs = {sig} des gesendeten Erstversuchs, sol = Lösungen nach der Abgabe; meta = {v:1,
  * gruppe, klasse, attempt}. Regeln (Entscheidungen des Betreibers): in einer Aufgabe schreibt immer nur ein Gerät (Sperre, die anderen
- * sehen den Text mitwachsen), KI-Feedback gibt es je Aufgabe und die Abgabe überhaupt nur einmal für die ganze Gruppe, Gruppen messen nie
+ * sehen den Text mitwachsen), die KI-Prüfungen je Aufgabe teilt sich die ganze Gruppe, abgeben kann sie nur einmal, Gruppen messen nie
  * Tippzeiten. Takt: Vorschau (pv, nicht gespeichert) oft, Speichern (set) selten – die Grenzen des kostenlosen Tarifs zählen jedes
  * Speichern. Alles Entschlüsselte ist fremde Eingabe und wird wie ein Zwischenstand geprüft und gekappt. */
 /* LIVE:BEGIN – reine Funktionen; brauchen nur asciiDigits aus dem Block BDAY (test/unit/liveclient.test.mjs liest diesen Block) */
@@ -2632,7 +2632,8 @@ const LIVE_LEAVE = { title: "Gruppenarbeit verlassen?", text: "Der gemeinsame St
   ok: "Verlassen", cancel: "Weiterarbeiten" };
 const LIVE_PDF_BTN = "Stand als PDF-Datei sichern", LIVE_PDF_BUSY = "PDF-Datei wird erstellt …", LIVE_PDF_DONE = "Stand als PDF-Datei gesichert";
 // „Erst die Gruppe fragen“ – immer vor dem bisherigen Dialog zum KI-Feedback bzw. zur Abgabe
-const LIVE_ASK_FB = { title: "Erst die Gruppe fragen", text: "Das KI-Feedback zum Überarbeiten gibt es für eure ganze Gruppe zu jeder Aufgabe nur einmal – egal, auf welchem Gerät es angefordert wird. " +
+// die Zahl der Prüfungen (= CHECK_MAX, GAP_CHECK_MAX im Block CHECK) gilt für die ganze Gruppe
+const LIVE_ASK_FB = { title: "Erst die Gruppe fragen", text: "Die KI-Prüfungen gelten für eure ganze Gruppe: Zu jeder Aufgabe gibt es bis zu 5 (beim Lückentext 3) – egal, auf welchem Gerät ihr sie anfordert. " +
   "Hol dir deshalb zuerst die Zusage aller Gruppenmitglieder.", ok: "Alle sind einverstanden", cancel: "Noch nicht", safeFirst: true };
 const LIVE_ASK_SUBMIT = { title: "Erst die Gruppe fragen", text: "Abgeben kann eure Gruppe nur einmal – egal, auf welchem Gerät. Danach lässt sich auf keinem Gerät mehr etwas ändern. " +
   "Hol dir deshalb zuerst die Zusage aller Gruppenmitglieder.", ok: "Alle sind einverstanden", cancel: "Noch nicht", safeFirst: true };
@@ -4327,6 +4328,187 @@ const gapPartsOf = (specs) => (Array.isArray(specs) ? specs : []).map((a) => (a 
 const gapReadable = (parts, text) => (Array.isArray(parts) && parts.length > 1 && String(text || "").trim() ? gapFilled(parts, text) : String(text || ""));
 const GAP_MODE_TEXT = { bank: "mit Bausteinen", free: "ohne Vorgaben (Wörter mit gleicher Bedeutung gelten auch)" };
 /* GAP:END */
+/* CHECK:BEGIN – KI-Feedback als Abgleich mit der Checkliste der Lehrkraft (Wunsch der Lehrkraft vom 02.12.2026), reine Funktionen ohne
+ * Abhängigkeiten (test/unit/check.test.mjs liest diesen Block). Die KI prüft je Aufgabe, welche Punkte der bestätigten Checkliste die Antwort
+ * schon erfüllt (grün, Haken) und welche noch nicht (rot, Sanduhr); beim Lückentext je Lücke. Je Aufgabe höchstens CHECK_MAX Prüfungen,
+ * beim Lückentext GAP_CHECK_MAX – die letzte sagt die richtigen Wörter der noch falschen Lücken vor; nach jeder Prüfung einmal
+ * „Ausführlichere Hinweise“. Gezählt wird nur im Browser (Zwischenstand; wie früher „einmal“). Datensatz je Aufgabe (feedback[i] im Zustand,
+ * Zwischenstand, Erstversuch, Abgabe, Live):
+ *   {v:2, kind:"list"|"gap", points:[Text] (list: Punkte der letzten Prüfung) | n (gap: Zahl der Lücken),
+ *    checks:[{at, ok:[Boolean], p?:[Text] (Punkte dieser Prüfung, falls sie sich seither geändert haben), reveal?:[Wort|null] (gap: die
+ *    vorgesagten Wörter), hint?:{text, at}}]}
+ * Ältere Datensätze {covered, missing, note?} (KI-Feedback bis zum 02.12.2026) bleiben lesbar (normFb). */
+const CHECK_MAX = 5, GAP_CHECK_MAX = 3;   // = LIMITS.checkMax, LIMITS.gapCheckMax (worker/lib.js; der Unit-Test vergleicht)
+const CK_POINTS = 8, CK_POINT = 160, CK_HINT = 900, CK_GAPS = 40, CK_WORD = 80;   // = LIMITS.checkPoints, checkPoint, hintChars, gapCount, gapWord
+const ckIsRec = (f) => !!f && typeof f === "object" && !Array.isArray(f) && f.v === 2 && (f.kind === "list" || f.kind === "gap") && Array.isArray(f.checks);
+const ckMax = (kind) => (kind === "gap" ? GAP_CHECK_MAX : CHECK_MAX);
+const ckUsed = (f) => (ckIsRec(f) ? f.checks.length : 0);
+// noch mögliche Prüfungen einer Aufgabe (kind = Art der Prüfung, solange es noch keinen Datensatz gibt)
+const ckLeft = (f, kind) => Math.max(0, ckMax(ckIsRec(f) ? f.kind : kind) - ckUsed(f));
+const ckLast = (f) => (ckIsRec(f) && f.checks.length ? f.checks[f.checks.length - 1] : null);
+const ckPointsOf = (f, c) => (c && Array.isArray(c.p) ? c.p : f.points || []);   // Punkte, mit denen eine Prüfung verglichen hat
+const ckLine = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+const ckPts = (a) => (Array.isArray(a) ? a.slice(0, CK_POINTS).filter((x) => typeof x === "string").map((x) => ckLine(x, CK_POINT)).filter(Boolean) : []);
+const ckBools = (a, n) => Array.isArray(a) && a.length === n && a.every((x) => typeof x === "boolean");
+const ckReveal = (a, ok) => (Array.isArray(a) && a.length === ok.length ? a.map((w, k) => (!ok[k] && typeof w === "string" && w.trim() ? ckLine(w, CK_WORD) : null)) : null);
+// fremde Daten (Zwischenstand, Live, Abgabe für die Lehrkraft) prüfen und kappen → Datensatz v2 oder null
+function ckClean(r) {
+  if (!ckIsRec(r)) return null;
+  const gap = r.kind === "gap", n = gap && Number.isInteger(r.n) && r.n >= 1 && r.n <= CK_GAPS ? r.n : 0, points = gap ? [] : ckPts(r.points);
+  if (gap ? !n : !points.length) return null;
+  const checks = [];
+  for (const c of r.checks.slice(0, ckMax(r.kind))) {
+    if (!c || typeof c !== "object") continue;
+    const p = !gap && Array.isArray(c.p) ? ckPts(c.p) : null, len = gap ? n : (p && p.length ? p : points).length;
+    if (!ckBools(c.ok, len)) continue;
+    const o = { at: typeof c.at === "string" ? c.at.slice(0, 40) : "", ok: c.ok.slice() };
+    if (p && p.length) o.p = p;
+    const rv = gap ? ckReveal(c.reveal, c.ok) : null;
+    if (rv && rv.some(Boolean)) o.reveal = rv;
+    if (gap && c.ai === false) o.ai = false;
+    if (c.hint && typeof c.hint === "object" && ckLine(c.hint.text, CK_HINT)) o.hint = { text: ckLine(c.hint.text, CK_HINT), at: typeof c.hint.at === "string" ? c.hint.at.slice(0, 40) : "" };
+    checks.push(o);
+  }
+  if (!checks.length) return null;
+  return gap ? { v: 2, kind: "gap", n, checks } : { v: 2, kind: "list", points, checks };
+}
+/* Ergebnis des Servers zu einer Aufgabe ({kind:"list", points, ok} | {kind:"gap", ok, reveal?}) an den bisherigen Datensatz anhängen → neuer
+   Datensatz oder null (unbrauchbar). Haben sich die Punkte seit früheren Prüfungen geändert (die Lehrkraft hat die Checkliste neu
+   bestätigt), behalten die früheren Prüfungen ihre Punkte (p). Ein älterer Datensatz (Altformat) wird ersetzt. */
+function ckAdd(prev, r, at) {
+  if (!r || typeof r !== "object") return null;
+  const rec = ckIsRec(prev) && prev.kind === r.kind ? prev : null;
+  if (r.kind === "list") {
+    const points = ckPts(r.points);
+    if (!points.length || !ckBools(r.ok, points.length)) return null;
+    const same = (a, b) => a.length === b.length && a.every((x, k) => x === b[k]);
+    const old = rec ? rec.checks.map((c) => (c.p || same(rec.points, points) ? c : Object.assign({}, c, { p: rec.points }))) : [];
+    return { v: 2, kind: "list", points, checks: old.concat({ at, ok: r.ok.slice() }) };
+  }
+  if (r.kind === "gap") {
+    const n = Array.isArray(r.ok) ? r.ok.length : 0;
+    if (!n || n > CK_GAPS || !ckBools(r.ok, n)) return null;
+    const c = { at, ok: r.ok.slice() }, rv = ckReveal(r.reveal, r.ok);
+    if (rv && rv.some(Boolean)) c.reveal = rv;
+    if (r.ai === false) c.ai = false;   // der Server hat allein entschieden (eindeutige Wörter, Bausteine) – keine KI beteiligt
+    return { v: 2, kind: "gap", n, checks: (rec && rec.n === n ? rec.checks : []).concat(c) };
+  }
+  return null;
+}
+// Hinweise zur letzten Prüfung ablegen (nur einmal je Prüfung)
+function ckAddHint(rec, text, at) {
+  const t = ckLine(text, CK_HINT);
+  if (!ckIsRec(rec) || !rec.checks.length || !t) return rec;
+  const checks = rec.checks.slice(), last = checks[checks.length - 1];
+  if (last.hint) return rec;
+  checks[checks.length - 1] = Object.assign({}, last, { hint: { text: t, at } });
+  return Object.assign({}, rec, { checks });
+}
+/* Antwort einer Prüfung einarbeiten → {first, feedback, typing, ats, checked, at, notes} | null (unbrauchbar). prev = {first, feedback, typing,
+   ats, checked} bisher; targets = geprüfte Aufgaben (1-basiert); sent = gesendete Antworten (eine je Aufgabe); typing = Tippzeiten der
+   gesendeten Antworten (oder null); results = Antwort des Servers (gleich lang wie sent); at = Zeitpunkt (ISO). Die erste Fassung (Text,
+   Tippzeiten, Zeitpunkt) entsteht bei der ersten Prüfung einer Aufgabe; checked = Text bei der letzten Prüfung (für die Hinweise und
+   „seither unverändert“); at = frühester Zeitpunkt; notes = Aufgaben, zu denen der Server statt eines Ergebnisses einen Hinweis schickte
+   (dort gibt es inzwischen keine bestätigte Checkliste mehr). */
+function ckMerge(prev, targets, sent, typing, results, at) {
+  if (!Array.isArray(results) || !Array.isArray(sent) || results.length !== sent.length || !Array.isArray(targets) || !targets.length) return null;
+  const len = sent.length, p = prev || {}, copy = (a) => (Array.isArray(a) && a.length === len ? a.slice() : Array(len).fill(null));
+  const first = copy(p.first), feedback = copy(p.feedback), ty = copy(p.typing), ats = copy(p.ats), checked = copy(p.checked), notes = [];
+  for (const n of targets) {
+    if (!Number.isInteger(n) || n < 1 || n > len) return null;
+    const r = results[n - 1];
+    if (r && typeof r === "object" && typeof r.note === "string" && !r.kind) { notes.push(n); continue; }
+    const rec = ckAdd(feedback[n - 1], r, at);
+    if (!rec) return null;
+    if (feedback[n - 1] == null || first[n - 1] == null) { first[n - 1] = sent[n - 1]; ty[n - 1] = Array.isArray(typing) ? typing[n - 1] || null : null; ats[n - 1] = at; }
+    feedback[n - 1] = rec; checked[n - 1] = sent[n - 1];
+  }
+  const has = feedback.some(Boolean);
+  return { first: has ? first : null, feedback: has ? feedback : null, typing: has && (Array.isArray(typing) || Array.isArray(p.typing)) ? ty : null,
+    ats: has ? ats : null, checked, at: has ? ats.filter((x, i) => feedback[i] && x).sort()[0] || at : null, notes };
+}
+/* Zwei Datensätze derselben Aufgabe zusammenführen (Live-Gruppenarbeit: ein anderes Gerät hat inzwischen eine Prüfung bzw. Hinweise abgelegt):
+   alle Prüfungen beider nach Zeitpunkt, jede nur einmal (mit Hinweisen, falls eine der beiden sie hat), höchstens so viele wie erlaubt (die
+   neuesten); Punkte des Datensatzes mit der neuesten Prüfung – Prüfungen des anderen mit anderen Punkten behalten ihre (p). Unbrauchbar bzw.
+   verschiedene Art → der brauchbare bzw. a. */
+function ckUnion(a, b) {
+  a = ckClean(a); b = ckClean(b);
+  if (!a || !b) return a || b;
+  if (a.kind !== b.kind || (a.kind === "gap" && a.n !== b.n)) return a;
+  const newer = ckLast(b).at > ckLast(a).at ? b : a;
+  const same = (x, y) => x.length === y.length && x.every((v, k) => v === y[k]);
+  const own = (rec) => rec.checks.map((c) => (rec.kind === "list" && !c.p && !same(rec.points, newer.points) ? Object.assign({}, c, { p: rec.points }) : c));
+  const by = new Map();
+  for (const c of own(a).concat(own(b))) {
+    const k = c.at + "|" + c.ok.map((x) => (x ? 1 : 0)).join("");
+    const o = by.get(k);
+    if (!o || (!o.hint && c.hint)) by.set(k, c);
+  }
+  const checks = [...by.values()].sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0)).slice(-ckMax(a.kind));
+  return a.kind === "gap" ? { v: 2, kind: "gap", n: a.n, checks } : { v: 2, kind: "list", points: newer.points, checks };
+}
+// Text bei der letzten Prüfung je Aufgabe aus fremden Daten (Zwischenstand, Zwischenstand-PDF, Live): nur, wo es Feedback gibt, sonst null
+const ckChecked = (raw, feedback, max) => (Array.isArray(feedback) ? feedback.map((f, i) => (f && Array.isArray(raw) && typeof raw[i] === "string" ? raw[i].slice(0, max) : null)) : null);
+/* Texte (du-Form; keine Wörter zur Tippzeit-Messung) */
+const CK_BTN_FIRST = "KI-Feedback nur zu dieser Aufgabe";
+// Knopf an einer Aufgabe: vor der ersten Prüfung, mit noch möglichen Prüfungen, ohne
+const ckBtnText = (used, left) => (!used ? CK_BTN_FIRST : left ? `Erneut prüfen lassen (noch ${left}-mal)` : "Keine KI-Prüfung mehr übrig");
+// zugänglicher Name: der sichtbare Text und die Nummer der Aufgabe (WCAG 2.5.3)
+const ckBtnAria = (n, used, left) => ckBtnText(used, left) + " – Aufgabe " + n;
+const CK_ALL_FIRST = "KI um ein Feedback bitten", CK_ALL_AGAIN = "Antworten erneut prüfen lassen", CK_ALL_DONE = "Keine KI-Prüfungen mehr übrig";
+const CK_HINT_BTN = "Ausführlichere Hinweise erhalten";
+const CK_HINT_HEAD = "Ausführlichere Hinweise (von einer KI erzeugt)";
+const CK_OK_SR = "Erfüllt: ", CK_MISS_SR = "Fehlt noch: ";
+// Kopf über der Checkliste: „Checkliste deiner Lehrkraft – Prüfung 2 von 5“ bzw. beim Lückentext „Deine Lücken – Prüfung 1 von 3“
+const ckHead = (f) => (f.kind === "gap" ? "Deine Lücken" : "Checkliste deiner Lehrkraft") + ` – Prüfung ${ckUsed(f)} von ${ckMax(f.kind)}`;
+const ckNum = (k) => (k === 2 ? "zwei" : k === 3 ? "drei" : k === 4 ? "vier" : String(k));
+// Hinweis unter der Checkliste nach der letzten Prüfung
+function ckNote(f) {
+  const c = ckLast(f), miss = c ? c.ok.filter((x) => !x).length : 0, left = ckLeft(f);
+  if (f.kind === "gap") {
+    if (!miss) return "Alle Lücken stimmen – prima!";
+    if (c.reveal && c.reveal.some(Boolean)) return "Bei den rot markierten Lücken steht jetzt das richtige Wort. Setze es ein, bevor du abgibst.";
+    return "Ändere die rot markierten Lücken. " + (left > 1 ? `Du hast noch ${ckNum(left)} Versuche.` : left === 1 ? "Du hast noch einen Versuch – danach wird dir das richtige Wort vorgesagt." : "");
+  }
+  if (!miss) return "Deine Antwort erfüllt alle Punkte der Checkliste – prima!" + (left ? " Du kannst trotzdem noch an ihr feilen." : "");
+  return "Baue die rot markierten Punkte noch in deine Antwort ein. " +
+    (left ? `Danach kannst du sie noch ${left === 1 ? "einmal" : left + "-mal"} von der KI prüfen lassen.` : "Eine weitere KI-Prüfung gibt es zu dieser Aufgabe nicht mehr.");
+}
+// eine Zeile der Checkliste: Punkt bzw. „Lücke n“ (mit dem eingesetzten Wort, falls bekannt; vorgesagt: „richtig ist: …“)
+function ckItemText(f, c, k, word) {
+  if (f.kind !== "gap") return ckPointsOf(f, c)[k] || "";
+  const told = c.reveal && c.reveal[k];
+  return "Lücke " + (k + 1) + (word ? ": „" + word + "“" : "") + (told ? " – richtig ist: „" + told + "“" : "");
+}
+const CK_HOW = `Die KI vergleicht deine Antwort mit der Checkliste deiner Lehrkraft und zeigt dir, was schon passt (grün) und was noch fehlt (rot). Zu jeder Aufgabe kannst du dir bis zu ${CHECK_MAX}-mal ein KI-Feedback holen (beim Lückentext ${GAP_CHECK_MAX}-mal) – nach jedem auch ausführlichere Hinweise.`;
+/* Dialog vor der ersten Prüfung einer Aufgabe (nums = alle Aufgaben dieser Anfrage, skipped = leere bzw. seit der letzten Prüfung
+   unveränderte Aufgaben, die nicht mitgehen; who = recipientSentence(nums)) – Freiwilligkeit, Empfänger, Erstversuch */
+function ckDialog(nums, skipped, vol, who, to) {
+  const single = nums.length === 1;
+  const keep = `${single ? "Deine Antwort" : "Deine Antworten"} beim ersten KI-Feedback ${single ? "wird" : "werden"} als erste Fassung gespeichert, verschlüsselt an deine Lehrkraft übermittelt (als Erstversuch) und später mit abgegeben.`;
+  const skip = skipped.length ? `${skipped.length === 1 ? "Aufgabe " + skipped[0] + " geht" : "Die Aufgaben " + to(skipped) + " gehen"} diesmal nicht mit (noch leer oder seit dem letzten KI-Feedback unverändert).\n` : "";
+  return { title: single ? `KI-Feedback zu Aufgabe ${nums[0]} anfordern?` : "KI-Feedback anfordern?", ok: "Feedback anfordern", cancel: "Weiterschreiben", safeFirst: true,
+    text: `${skip}${vol}\n${who}\n${CK_HOW} ${keep}` };
+}
+// nichts zu prüfen (Button unten): alle Aufgaben leer bzw. seit der letzten Prüfung unverändert
+const ckNothing = (empty, same, list) => (!same.length ? "Bitte beantworte zuerst die Aufgaben – deine Antworten sind noch leer."
+  : "Du hast deine Antworten seit dem letzten KI-Feedback nicht verändert" + (empty.length ? " (die übrigen sind noch leer)" : "") + ". Überarbeite sie zuerst – dann lohnt sich eine neue Prüfung.");
+const CK_SAME_ONE = "Du hast deine Antwort seit dem letzten KI-Feedback nicht verändert. Überarbeite sie zuerst – dann lohnt sich eine neue Prüfung.";
+const ckFinText = (has, vol) => (has
+  ? `Hast du deine Antworten überarbeitet, kannst du sie erneut von der KI prüfen lassen – zu jeder Aufgabe bis zu ${CHECK_MAX}-mal (beim Lückentext ${GAP_CHECK_MAX}-mal). ${vol}`
+  : `Wenn du alle Aufgaben bearbeitet hast, kannst du die KI um ein Feedback bitten – sie vergleicht deine Antworten mit der Checkliste deiner Lehrkraft. ${vol}`);
+const CK_REVISE = "Grün markierte Punkte erfüllt deine Antwort schon, rot markierte (mit der Sanduhr) fehlen noch. Baue die fehlenden Punkte ein und lass deine Antwort danach erneut prüfen. " +
+  "Wenn du fertig bist, klicke auf „Abgeben“ – abgegeben werden deine Antworten vom ersten KI-Feedback und deine überarbeiteten Antworten.";
+const CK_ED_HINT = "Du hast KI-Feedback erhalten. Überarbeite deine Antworten mithilfe der Checkliste und gib danach ganz unten ab.";
+const ckArrived = (nums, to) => `Dein KI-Feedback ${to(nums)} ist da – es steht ${nums.length === 1 ? "" : "jeweils "}unter deiner Antwort.`;
+const CK_NO_LIST = "Zu dieser Aufgabe hat deine Lehrkraft (noch) keine Checkliste bestätigt – deshalb gibt es hier kein KI-Feedback.";
+// Zwischenstand-PDF: wie oft eine Aufgabe schon geprüft wurde und was bleibt
+const ckPdfCount = (f) => `KI-Prüfungen zu dieser Aufgabe: ${ckUsed(f)} von ${ckMax(f.kind)}` + (ckLeft(f) ? ` – es ${ckLeft(f) === 1 ? "bleibt noch eine" : "bleiben noch " + ckLeft(f)}.` : " – es bleibt keine mehr.");
+// Zwischenstand-PDF: Hinweis unter „Bitte beachte“
+const CK_PDF_NOTE = "Hast du schon KI-Feedback bekommen, bleibt es in der Datei erhalten – auch, wie oft du deine Antworten schon hast prüfen lassen.";
+// Kennzeichen des Stands aller Prüfungen („1:2,3:1h“ = Aufgabe 1 zweimal, Aufgabe 3 einmal mit Hinweisen) – kam während eines Dialogs Neues?
+const ckSig = (feedback) => (Array.isArray(feedback) ? feedback.map((f, i) => (f ? (i + 1) + ":" + (ckUsed(f) || 1) + (ckLast(f) && ckLast(f).hint ? "h" : "") : "")).filter(Boolean).join(",") : "");
+/* CHECK:END */
 // Zahl der Foto-Aufgaben eines Blattes (S.sheet: answers = je Aufgabe die geprüfte Antwortart)
 const sheetHasGap = (sh) => !!(sh && Array.isArray(sh.answers) && sh.answers.some((a) => a && a.type === "gap"));
 const sheetPhotoCount = (sh) => (sh && Array.isArray(sh.answers) ? sh.answers.filter((a) => a && a.type === "photo").length : 0);
@@ -9568,188 +9750,6 @@ const FBT_FIRST_NONE = "(noch nicht übermittelt – kommt erst mit der Abgabe)"
 const fbtMeta = (nums, when, differ) => `KI-Feedback ${fbtTo(nums)}${differ ? ", zuerst am " : " am "}${when}`;
 /* FBTASK:END */
 
-/* CHECK:BEGIN – KI-Feedback als Abgleich mit der Checkliste der Lehrkraft (Wunsch der Lehrkraft vom 02.12.2026), reine Funktionen ohne
- * Abhängigkeiten (test/unit/check.test.mjs liest diesen Block). Die KI prüft je Aufgabe, welche Punkte der bestätigten Checkliste die Antwort
- * schon erfüllt (grün, Haken) und welche noch nicht (rot, Sanduhr); beim Lückentext je Lücke. Je Aufgabe höchstens CHECK_MAX Prüfungen,
- * beim Lückentext GAP_CHECK_MAX – die letzte sagt die richtigen Wörter der noch falschen Lücken vor; nach jeder Prüfung einmal
- * „Ausführlichere Hinweise“. Gezählt wird nur im Browser (Zwischenstand; wie früher „einmal“). Datensatz je Aufgabe (feedback[i] im Zustand,
- * Zwischenstand, Erstversuch, Abgabe, Live):
- *   {v:2, kind:"list"|"gap", points:[Text] (list: Punkte der letzten Prüfung) | n (gap: Zahl der Lücken),
- *    checks:[{at, ok:[Boolean], p?:[Text] (Punkte dieser Prüfung, falls sie sich seither geändert haben), reveal?:[Wort|null] (gap: die
- *    vorgesagten Wörter), hint?:{text, at}}]}
- * Ältere Datensätze {covered, missing, note?} (KI-Feedback bis zum 02.12.2026) bleiben lesbar (normFb). */
-const CHECK_MAX = 5, GAP_CHECK_MAX = 3;   // = LIMITS.checkMax, LIMITS.gapCheckMax (worker/lib.js; der Unit-Test vergleicht)
-const CK_POINTS = 8, CK_POINT = 160, CK_HINT = 900, CK_GAPS = 40, CK_WORD = 80;   // = LIMITS.checkPoints, checkPoint, hintChars, gapCount, gapWord
-const ckIsRec = (f) => !!f && typeof f === "object" && !Array.isArray(f) && f.v === 2 && (f.kind === "list" || f.kind === "gap") && Array.isArray(f.checks);
-const ckMax = (kind) => (kind === "gap" ? GAP_CHECK_MAX : CHECK_MAX);
-const ckUsed = (f) => (ckIsRec(f) ? f.checks.length : 0);
-// noch mögliche Prüfungen einer Aufgabe (kind = Art der Prüfung, solange es noch keinen Datensatz gibt)
-const ckLeft = (f, kind) => Math.max(0, ckMax(ckIsRec(f) ? f.kind : kind) - ckUsed(f));
-const ckLast = (f) => (ckIsRec(f) && f.checks.length ? f.checks[f.checks.length - 1] : null);
-const ckPointsOf = (f, c) => (c && Array.isArray(c.p) ? c.p : f.points || []);   // Punkte, mit denen eine Prüfung verglichen hat
-const ckLine = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
-const ckPts = (a) => (Array.isArray(a) ? a.slice(0, CK_POINTS).filter((x) => typeof x === "string").map((x) => ckLine(x, CK_POINT)).filter(Boolean) : []);
-const ckBools = (a, n) => Array.isArray(a) && a.length === n && a.every((x) => typeof x === "boolean");
-const ckReveal = (a, ok) => (Array.isArray(a) && a.length === ok.length ? a.map((w, k) => (!ok[k] && typeof w === "string" && w.trim() ? ckLine(w, CK_WORD) : null)) : null);
-// fremde Daten (Zwischenstand, Live, Abgabe für die Lehrkraft) prüfen und kappen → Datensatz v2 oder null
-function ckClean(r) {
-  if (!ckIsRec(r)) return null;
-  const gap = r.kind === "gap", n = gap && Number.isInteger(r.n) && r.n >= 1 && r.n <= CK_GAPS ? r.n : 0, points = gap ? [] : ckPts(r.points);
-  if (gap ? !n : !points.length) return null;
-  const checks = [];
-  for (const c of r.checks.slice(0, ckMax(r.kind))) {
-    if (!c || typeof c !== "object") continue;
-    const p = !gap && Array.isArray(c.p) ? ckPts(c.p) : null, len = gap ? n : (p && p.length ? p : points).length;
-    if (!ckBools(c.ok, len)) continue;
-    const o = { at: typeof c.at === "string" ? c.at.slice(0, 40) : "", ok: c.ok.slice() };
-    if (p && p.length) o.p = p;
-    const rv = gap ? ckReveal(c.reveal, c.ok) : null;
-    if (rv && rv.some(Boolean)) o.reveal = rv;
-    if (gap && c.ai === false) o.ai = false;
-    if (c.hint && typeof c.hint === "object" && ckLine(c.hint.text, CK_HINT)) o.hint = { text: ckLine(c.hint.text, CK_HINT), at: typeof c.hint.at === "string" ? c.hint.at.slice(0, 40) : "" };
-    checks.push(o);
-  }
-  if (!checks.length) return null;
-  return gap ? { v: 2, kind: "gap", n, checks } : { v: 2, kind: "list", points, checks };
-}
-/* Ergebnis des Servers zu einer Aufgabe ({kind:"list", points, ok} | {kind:"gap", ok, reveal?}) an den bisherigen Datensatz anhängen → neuer
-   Datensatz oder null (unbrauchbar). Haben sich die Punkte seit früheren Prüfungen geändert (die Lehrkraft hat die Checkliste neu
-   bestätigt), behalten die früheren Prüfungen ihre Punkte (p). Ein älterer Datensatz (Altformat) wird ersetzt. */
-function ckAdd(prev, r, at) {
-  if (!r || typeof r !== "object") return null;
-  const rec = ckIsRec(prev) && prev.kind === r.kind ? prev : null;
-  if (r.kind === "list") {
-    const points = ckPts(r.points);
-    if (!points.length || !ckBools(r.ok, points.length)) return null;
-    const same = (a, b) => a.length === b.length && a.every((x, k) => x === b[k]);
-    const old = rec ? rec.checks.map((c) => (c.p || same(rec.points, points) ? c : Object.assign({}, c, { p: rec.points }))) : [];
-    return { v: 2, kind: "list", points, checks: old.concat({ at, ok: r.ok.slice() }) };
-  }
-  if (r.kind === "gap") {
-    const n = Array.isArray(r.ok) ? r.ok.length : 0;
-    if (!n || n > CK_GAPS || !ckBools(r.ok, n)) return null;
-    const c = { at, ok: r.ok.slice() }, rv = ckReveal(r.reveal, r.ok);
-    if (rv && rv.some(Boolean)) c.reveal = rv;
-    if (r.ai === false) c.ai = false;   // der Server hat allein entschieden (eindeutige Wörter, Bausteine) – keine KI beteiligt
-    return { v: 2, kind: "gap", n, checks: (rec && rec.n === n ? rec.checks : []).concat(c) };
-  }
-  return null;
-}
-// Hinweise zur letzten Prüfung ablegen (nur einmal je Prüfung)
-function ckAddHint(rec, text, at) {
-  const t = ckLine(text, CK_HINT);
-  if (!ckIsRec(rec) || !rec.checks.length || !t) return rec;
-  const checks = rec.checks.slice(), last = checks[checks.length - 1];
-  if (last.hint) return rec;
-  checks[checks.length - 1] = Object.assign({}, last, { hint: { text: t, at } });
-  return Object.assign({}, rec, { checks });
-}
-/* Antwort einer Prüfung einarbeiten → {first, feedback, typing, ats, checked, at, notes} | null (unbrauchbar). prev = {first, feedback, typing,
-   ats, checked} bisher; targets = geprüfte Aufgaben (1-basiert); sent = gesendete Antworten (eine je Aufgabe); typing = Tippzeiten der
-   gesendeten Antworten (oder null); results = Antwort des Servers (gleich lang wie sent); at = Zeitpunkt (ISO). Die erste Fassung (Text,
-   Tippzeiten, Zeitpunkt) entsteht bei der ersten Prüfung einer Aufgabe; checked = Text bei der letzten Prüfung (für die Hinweise und
-   „seither unverändert“); at = frühester Zeitpunkt; notes = Aufgaben, zu denen der Server statt eines Ergebnisses einen Hinweis schickte
-   (dort gibt es inzwischen keine bestätigte Checkliste mehr). */
-function ckMerge(prev, targets, sent, typing, results, at) {
-  if (!Array.isArray(results) || !Array.isArray(sent) || results.length !== sent.length || !Array.isArray(targets) || !targets.length) return null;
-  const len = sent.length, p = prev || {}, copy = (a) => (Array.isArray(a) && a.length === len ? a.slice() : Array(len).fill(null));
-  const first = copy(p.first), feedback = copy(p.feedback), ty = copy(p.typing), ats = copy(p.ats), checked = copy(p.checked), notes = [];
-  for (const n of targets) {
-    if (!Number.isInteger(n) || n < 1 || n > len) return null;
-    const r = results[n - 1];
-    if (r && typeof r === "object" && typeof r.note === "string" && !r.kind) { notes.push(n); continue; }
-    const rec = ckAdd(feedback[n - 1], r, at);
-    if (!rec) return null;
-    if (feedback[n - 1] == null || first[n - 1] == null) { first[n - 1] = sent[n - 1]; ty[n - 1] = Array.isArray(typing) ? typing[n - 1] || null : null; ats[n - 1] = at; }
-    feedback[n - 1] = rec; checked[n - 1] = sent[n - 1];
-  }
-  const has = feedback.some(Boolean);
-  return { first: has ? first : null, feedback: has ? feedback : null, typing: has && (Array.isArray(typing) || Array.isArray(p.typing)) ? ty : null,
-    ats: has ? ats : null, checked, at: has ? ats.filter((x, i) => feedback[i] && x).sort()[0] || at : null, notes };
-}
-/* Zwei Datensätze derselben Aufgabe zusammenführen (Live-Gruppenarbeit: ein anderes Gerät hat inzwischen eine Prüfung bzw. Hinweise abgelegt):
-   alle Prüfungen beider nach Zeitpunkt, jede nur einmal (mit Hinweisen, falls eine der beiden sie hat), höchstens so viele wie erlaubt (die
-   neuesten); Punkte des Datensatzes mit der neuesten Prüfung – Prüfungen des anderen mit anderen Punkten behalten ihre (p). Unbrauchbar bzw.
-   verschiedene Art → der brauchbare bzw. a. */
-function ckUnion(a, b) {
-  a = ckClean(a); b = ckClean(b);
-  if (!a || !b) return a || b;
-  if (a.kind !== b.kind || (a.kind === "gap" && a.n !== b.n)) return a;
-  const newer = ckLast(b).at > ckLast(a).at ? b : a;
-  const same = (x, y) => x.length === y.length && x.every((v, k) => v === y[k]);
-  const own = (rec) => rec.checks.map((c) => (rec.kind === "list" && !c.p && !same(rec.points, newer.points) ? Object.assign({}, c, { p: rec.points }) : c));
-  const by = new Map();
-  for (const c of own(a).concat(own(b))) {
-    const k = c.at + "|" + c.ok.map((x) => (x ? 1 : 0)).join("");
-    const o = by.get(k);
-    if (!o || (!o.hint && c.hint)) by.set(k, c);
-  }
-  const checks = [...by.values()].sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0)).slice(-ckMax(a.kind));
-  return a.kind === "gap" ? { v: 2, kind: "gap", n: a.n, checks } : { v: 2, kind: "list", points: newer.points, checks };
-}
-// Text bei der letzten Prüfung je Aufgabe aus fremden Daten (Zwischenstand, Zwischenstand-PDF, Live): nur, wo es Feedback gibt, sonst null
-const ckChecked = (raw, feedback, max) => (Array.isArray(feedback) ? feedback.map((f, i) => (f && Array.isArray(raw) && typeof raw[i] === "string" ? raw[i].slice(0, max) : null)) : null);
-/* Texte (du-Form; keine Wörter zur Tippzeit-Messung) */
-const CK_BTN_FIRST = "KI-Feedback nur zu dieser Aufgabe";
-// Knopf an einer Aufgabe: vor der ersten Prüfung, mit noch möglichen Prüfungen, ohne
-const ckBtnText = (used, left) => (!used ? CK_BTN_FIRST : left ? `Erneut prüfen lassen (noch ${left}-mal)` : "Keine KI-Prüfung mehr übrig");
-// zugänglicher Name: der sichtbare Text und die Nummer der Aufgabe (WCAG 2.5.3)
-const ckBtnAria = (n, used, left) => ckBtnText(used, left) + " – Aufgabe " + n;
-const CK_ALL_FIRST = "KI um ein Feedback bitten", CK_ALL_AGAIN = "Antworten erneut prüfen lassen", CK_ALL_DONE = "Keine KI-Prüfungen mehr übrig";
-const CK_HINT_BTN = "Ausführlichere Hinweise erhalten";
-const CK_HINT_HEAD = "Ausführlichere Hinweise (von einer KI erzeugt)";
-const CK_OK_SR = "Erfüllt: ", CK_MISS_SR = "Fehlt noch: ";
-// Kopf über der Checkliste: „Checkliste deiner Lehrkraft – Prüfung 2 von 5“ bzw. beim Lückentext „Deine Lücken – Prüfung 1 von 3“
-const ckHead = (f) => (f.kind === "gap" ? "Deine Lücken" : "Checkliste deiner Lehrkraft") + ` – Prüfung ${ckUsed(f)} von ${ckMax(f.kind)}`;
-const ckNum = (k) => (k === 2 ? "zwei" : k === 3 ? "drei" : k === 4 ? "vier" : String(k));
-// Hinweis unter der Checkliste nach der letzten Prüfung
-function ckNote(f) {
-  const c = ckLast(f), miss = c ? c.ok.filter((x) => !x).length : 0, left = ckLeft(f);
-  if (f.kind === "gap") {
-    if (!miss) return "Alle Lücken stimmen – prima!";
-    if (c.reveal && c.reveal.some(Boolean)) return "Bei den rot markierten Lücken steht jetzt das richtige Wort. Setze es ein, bevor du abgibst.";
-    return "Ändere die rot markierten Lücken. " + (left > 1 ? `Du hast noch ${ckNum(left)} Versuche.` : left === 1 ? "Du hast noch einen Versuch – danach wird dir das richtige Wort vorgesagt." : "");
-  }
-  if (!miss) return "Deine Antwort erfüllt alle Punkte der Checkliste – prima!" + (left ? " Du kannst trotzdem noch an ihr feilen." : "");
-  return "Baue die rot markierten Punkte noch in deine Antwort ein. " +
-    (left ? `Danach kannst du sie noch ${left === 1 ? "einmal" : left + "-mal"} von der KI prüfen lassen.` : "Eine weitere KI-Prüfung gibt es zu dieser Aufgabe nicht mehr.");
-}
-// eine Zeile der Checkliste: Punkt bzw. „Lücke n“ (mit dem eingesetzten Wort, falls bekannt; vorgesagt: „richtig ist: …“)
-function ckItemText(f, c, k, word) {
-  if (f.kind !== "gap") return ckPointsOf(f, c)[k] || "";
-  const told = c.reveal && c.reveal[k];
-  return "Lücke " + (k + 1) + (word ? ": „" + word + "“" : "") + (told ? " – richtig ist: „" + told + "“" : "");
-}
-const CK_HOW = `Die KI vergleicht deine Antwort mit der Checkliste deiner Lehrkraft und zeigt dir, was schon passt (grün) und was noch fehlt (rot). Zu jeder Aufgabe kannst du dir bis zu ${CHECK_MAX}-mal ein KI-Feedback holen (beim Lückentext ${GAP_CHECK_MAX}-mal) – nach jedem auch ausführlichere Hinweise.`;
-/* Dialog vor der ersten Prüfung einer Aufgabe (nums = alle Aufgaben dieser Anfrage, skipped = leere bzw. seit der letzten Prüfung
-   unveränderte Aufgaben, die nicht mitgehen; who = recipientSentence(nums)) – Freiwilligkeit, Empfänger, Erstversuch */
-function ckDialog(nums, skipped, vol, who, to) {
-  const single = nums.length === 1;
-  const keep = `${single ? "Deine Antwort" : "Deine Antworten"} beim ersten KI-Feedback ${single ? "wird" : "werden"} als erste Fassung gespeichert, verschlüsselt an deine Lehrkraft übermittelt (als Erstversuch) und später mit abgegeben.`;
-  const skip = skipped.length ? `${skipped.length === 1 ? "Aufgabe " + skipped[0] + " geht" : "Die Aufgaben " + to(skipped) + " gehen"} diesmal nicht mit (noch leer oder seit dem letzten KI-Feedback unverändert).\n` : "";
-  return { title: single ? `KI-Feedback zu Aufgabe ${nums[0]} anfordern?` : "KI-Feedback anfordern?", ok: "Feedback anfordern", cancel: "Weiterschreiben", safeFirst: true,
-    text: `${skip}${vol}\n${who}\n${CK_HOW} ${keep}` };
-}
-// nichts zu prüfen (Button unten): alle Aufgaben leer bzw. seit der letzten Prüfung unverändert
-const ckNothing = (empty, same, list) => (!same.length ? "Bitte beantworte zuerst die Aufgaben – deine Antworten sind noch leer."
-  : "Du hast deine Antworten seit dem letzten KI-Feedback nicht verändert" + (empty.length ? " (die übrigen sind noch leer)" : "") + ". Überarbeite sie zuerst – dann lohnt sich eine neue Prüfung.");
-const CK_SAME_ONE = "Du hast deine Antwort seit dem letzten KI-Feedback nicht verändert. Überarbeite sie zuerst – dann lohnt sich eine neue Prüfung.";
-const ckFinText = (has, vol) => (has
-  ? `Hast du deine Antworten überarbeitet, kannst du sie erneut von der KI prüfen lassen – zu jeder Aufgabe bis zu ${CHECK_MAX}-mal (beim Lückentext ${GAP_CHECK_MAX}-mal). ${vol}`
-  : `Wenn du alle Aufgaben bearbeitet hast, kannst du die KI um ein Feedback bitten – sie vergleicht deine Antworten mit der Checkliste deiner Lehrkraft. ${vol}`);
-const CK_REVISE = "Grün markierte Punkte erfüllt deine Antwort schon, rot markierte (mit der Sanduhr) fehlen noch. Baue die fehlenden Punkte ein und lass deine Antwort danach erneut prüfen. " +
-  "Wenn du fertig bist, klicke auf „Abgeben“ – abgegeben werden deine Antworten vom ersten KI-Feedback und deine überarbeiteten Antworten.";
-const CK_ED_HINT = "Du hast KI-Feedback erhalten. Überarbeite deine Antworten mithilfe der Checkliste und gib danach ganz unten ab.";
-const ckArrived = (nums, to) => `Dein KI-Feedback ${to(nums)} ist da – es steht ${nums.length === 1 ? "" : "jeweils "}unter deiner Antwort.`;
-const CK_NO_LIST = "Zu dieser Aufgabe hat deine Lehrkraft (noch) keine Checkliste bestätigt – deshalb gibt es hier kein KI-Feedback.";
-// Zwischenstand-PDF: wie oft eine Aufgabe schon geprüft wurde und was bleibt
-const ckPdfCount = (f) => `KI-Prüfungen zu dieser Aufgabe: ${ckUsed(f)} von ${ckMax(f.kind)}` + (ckLeft(f) ? ` – es ${ckLeft(f) === 1 ? "bleibt noch eine" : "bleiben noch " + ckLeft(f)}.` : " – es bleibt keine mehr.");
-// Zwischenstand-PDF: Hinweis unter „Bitte beachte“
-const CK_PDF_NOTE = "Hast du schon KI-Feedback bekommen, bleibt es in der Datei erhalten – auch, wie oft du deine Antworten schon hast prüfen lassen.";
-// Kennzeichen des Stands aller Prüfungen („1:2,3:1h“ = Aufgabe 1 zweimal, Aufgabe 3 einmal mit Hinweisen) – kam während eines Dialogs Neues?
-const ckSig = (feedback) => (Array.isArray(feedback) ? feedback.map((f, i) => (f ? (i + 1) + ":" + (ckUsed(f) || 1) + (ckLast(f) && ckLast(f).hint ? "h" : "") : "")).filter(Boolean).join(",") : "");
-/* CHECK:END */
-
 /* ---------- KI-Feedback ---------- */
 // Format je Aufgabe: seit dem 02.12.2026 der Datensatz der Prüfung gegen die Checkliste (Block CHECK, {v:2, …}); ältere Zwischenstände,
 // Erstversuche und Abgaben tragen {covered, missing, note?} (covered = „gut“, missing = „tipps“ – historische Namen). Ein unbrauchbarer
@@ -11166,7 +11166,7 @@ async function liveFlush(L, idxs, ms) {
 // alle Felder zeigen den gespeicherten Stand des Raums (vor dem Bau der Abgabe: nie eine ungespeicherte Vorschau abgeben)
 function liveSettle(L) { S.tas.forEach((_, i) => { if (!liveMineBusy(L, i)) liveApply(i, L.val["a" + i] || LIVE_EMPTY); }); }
 
-/* ---------- KI-Feedback: je Aufgabe nur einmal für die ganze Gruppe ---------- */
+/* ---------- KI-Feedback: die Prüfungen je Aufgabe teilt sich die ganze Gruppe ---------- */
 // erste Fassung und KI-Feedback aus dem Raum → S.first / S.feedback (je Aufgabe beide oder keines), Signatur des gesendeten Erstversuchs
 function liveTakeFb(L) {
   const n = S.sheet ? S.sheet.tasks.length : 0, first = [], fb = [], ats = [], checked = [];

@@ -247,7 +247,8 @@ test("live: Texte – Wortlaut der Vorgaben, du-/ihr-Form, nie ein Wort zur Tipp
   assert.equal(L.LIVE_LEAVE_BTN, "Gruppenarbeit verlassen");
   assert.deepEqual([L.LIVE_LEAVE.title, L.LIVE_LEAVE.text], ["Gruppenarbeit verlassen?", "Der gemeinsame Stand bleibt für eure Gruppe erhalten. Mit dem Code des Feibeitsblattes, dem Zugangswort und dem Zahlencode kannst du dich wieder dazuschalten."]);
   assert.equal(L.LIVE_PDF_BTN, "Stand als PDF-Datei sichern");
-  assert.deepEqual(L.LIVE_ASK_FB, { title: "Erst die Gruppe fragen", text: "Das KI-Feedback zum Überarbeiten gibt es für eure ganze Gruppe zu jeder Aufgabe nur einmal – egal, auf welchem Gerät es angefordert wird. " +
+  assert.match(html, /const CHECK_MAX = 5, GAP_CHECK_MAX = 3;/, "die Zahlen in LIVE_ASK_FB folgen CHECK_MAX und GAP_CHECK_MAX");
+  assert.deepEqual(L.LIVE_ASK_FB, { title: "Erst die Gruppe fragen", text: "Die KI-Prüfungen gelten für eure ganze Gruppe: Zu jeder Aufgabe gibt es bis zu 5 (beim Lückentext 3) – egal, auf welchem Gerät ihr sie anfordert. " +
     "Hol dir deshalb zuerst die Zusage aller Gruppenmitglieder.", ok: "Alle sind einverstanden", cancel: "Noch nicht", safeFirst: true });
   assert.deepEqual(L.LIVE_ASK_SUBMIT, { title: "Erst die Gruppe fragen", text: "Abgeben kann eure Gruppe nur einmal – egal, auf welchem Gerät. Danach lässt sich auf keinem Gerät mehr etwas ändern. " +
     "Hol dir deshalb zuerst die Zusage aller Gruppenmitglieder.", ok: "Alle sind einverstanden", cancel: "Noch nicht", safeFirst: true });

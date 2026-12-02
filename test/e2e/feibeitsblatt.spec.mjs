@@ -1,13 +1,15 @@
 // feibeitsblatt.spec.mjs – kompletter Ablauf im echten Browser gegen den echten Worker (wrangler dev --local, lokale D1).
 // Simuliert werden nur LanguageTool (page.route) und die KI (test/mock-ai.mjs als Anbieter „custom“, eingerichtet über
 // die Oberfläche). Die Tests bauen aufeinander auf (eine Datenbank, eine Lehrkraft) → seriell, ein Worker.
-import { test, expect } from "@playwright/test";
+import { test, expect as baseExpect } from "@playwright/test";
+// E2E_SOFT=1: alle Prüfungen weich (nur zum Sammeln von Abweichungen beim Anpassen der Tests)
+const expect = process.env.E2E_SOFT ? new Proxy(baseExpect, { apply: (t, th, args) => baseExpect.soft(...args) }) : baseExpect;
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inflateSync, deflateSync } from "node:zlib";
 import { createHash, pbkdf2Sync, hkdfSync, createDecipheriv } from "node:crypto";
-import { expectedResults, expectedChecklist, parseFeedbackPrompt } from "../mock-ai.mjs";
+import { expectedChecklist, expectedCheck, expectedHint, expectedSolution, keyWord, parsePrompt } from "../mock-ai.mjs";
 import jsQR from "jsqr";
 import { deriveTeacherKeys, makeEnvelope, openPrivateKey, openEnvelope, deriveLiveKeys, openLive } from "../smoke.mjs";
 import { makePng } from "../png.mjs";
@@ -356,36 +358,47 @@ function pdfTaskText(sol, n) {
   if (b < 0) b = ops.length;
   return { text: ops.slice(a, b).map((o) => o.text).join(" "), ops: ops.slice(a, b) };
 }
-// Finale KI-Rückmeldung in der Lösungs-PDF: unter jeder Antwort mit Stichpunkten „Finale KI-Rückmeldung:“, darunter „Das gelingt dir
-// schon:“ / „Das hat gefehlt:“ mit den Punkten – alles schwarz (die Seite zeigt sie grün/rot); auf den Lösungsseiten weder Grün noch Rot
-const PDF_BLACK = "0 0 0";
-function expectFinalInPdf(sol, exp) {
-  expect(sol).not.toContain("0.12 0.42 0.16 rg"); expect(sol).not.toContain("0.7 0.15 0.12 rg");
-  for (const o of pdfTextOps(sol)) expect(new Set(o.color.split(" ")).size, o.text + " (" + o.color + ")").toBe(1);   // nur Schwarz und Grautöne
+/* Lösungs-PDF (seit dem 02.12.2026): je Aufgabe Aufgabenstellung (fett), Antwort (grau hinterlegt), Checkliste der Lehrkraft (blauer Kasten)
+   und Musterlösung (grüner Kasten; Lückentext und Weltkarte: „Lösung“); am Ende Sachlage, Fachbegriffe (oranger Kasten) und der Anhang */
+const SOL_CK_HEAD = "Checkliste deiner Lehrkraft – das sollte eine gute Antwort enthalten:";
+const SOL_MODEL_HEAD = "Musterlösung – so hätte eine Antwort aussehen können:";
+const SOL_PDF_NONE = "Die Musterlösungen deiner Lehrkraft lagen beim Herunterladen nicht vor – diese Datei enthält deine Antworten und das Material.";
+// exp je Aufgabe: {answer?, points: [Punkte] | [], model: Text | "" , gap?: true (Kasten „Lösung“)}
+function expectSolPdf(sol, exp) {
   exp.forEach((e, i) => {
     const { text, ops } = pdfTaskText(sol, i + 1);
-    if (!e.covered.length && !e.missing.length) { expect(text).not.toContain("Finale KI-Rückmeldung:"); return; }
-    const want = "Finale KI-Rückmeldung: " + (e.covered.length ? "Das gelingt dir schon: " + e.covered.map((c) => "• " + c).join(" ") : "") +
-      (e.covered.length && e.missing.length ? " " : "") + (e.missing.length ? "Das hat gefehlt: " + e.missing.map((m) => "• " + m).join(" ") : "");
-    expect(text, "Aufgabe " + (i + 1)).toContain(want);
-    expect(text.indexOf("Meine Lösung (abgegebene Fassung):")).toBeLessThan(text.indexOf("Finale KI-Rückmeldung:"));   // unter der Antwort
-    for (const o of ops.filter((x) => /^(Finale KI-Rückmeldung:|Das gelingt dir schon:|Das hat gefehlt:|• )/.test(x.text))) expect(o.color, o.text).toBe(PDF_BLACK);
+    if (e.answer !== undefined) expect(text, "Aufgabe " + (i + 1)).toContain("Meine Antwort (abgegebene Fassung): " + e.answer);
+    if (e.points.length) expect(text, "Aufgabe " + (i + 1)).toContain(SOL_CK_HEAD + " " + e.points.map((p) => "• " + p).join(" "));
+    else expect(text, "Aufgabe " + (i + 1)).not.toContain(SOL_CK_HEAD);
+    if (e.model) expect(text, "Aufgabe " + (i + 1)).toContain((e.gap ? "Lösung " : SOL_MODEL_HEAD + " ") + e.model);
+    else expect(text, "Aufgabe " + (i + 1)).not.toContain(SOL_MODEL_HEAD);
+    // Aufgabenstellung fett (/F2, 11 pt) direkt unter „Aufgabe n“
+    expect(ops[1] && ops[1].bold && ops[1].size === 11, "Aufgabenstellung fett").toBe(true);
   });
 }
-// Checkliste statt der finalen Rückmeldung: „Checkliste – prüfe selbst, ob deine Antwort das enthält:“ und je Punkt ein Kästchen
-const CK_PDF_HEAD = "Checkliste – prüfe selbst, ob deine Antwort das enthält:";
-function expectChecklistInPdf(sol, points) {
-  expect(sol).not.toContain("(Finale KI-R\\374ckmeldung:)");
-  points.forEach((pts, i) => {
-    const { text, ops } = pdfTaskText(sol, i + 1);
-    if (!pts.length) { expect(text).not.toContain(CK_PDF_HEAD); return; }
-    expect(text, "Aufgabe " + (i + 1)).toContain("Meine Lösung (abgegebene Fassung):");
-    expect(text, "Aufgabe " + (i + 1)).toContain(CK_PDF_HEAD + " " + pts.join(" "));
-    for (const o of ops.filter((x) => x.text === CK_PDF_HEAD || pts.includes(x.text))) expect(o.color, o.text).toBe(PDF_BLACK);
-  });
-  const boxes = (sol.match(/0 0 0 RG 0\.8 w [\d.]+ [\d.]+ 8 8 re S/g) || []).length;   // gezeichnete Kästchen zum Abhaken
-  expect(boxes).toBe(points.reduce((n, p) => n + p.length, 0));
+// Lösungsteil der Mock-KI (expectedSolution) in der PDF: Sachlage und Fachbegriffe
+function expectSolRest(sol, nrs) {
+  const e = expectedSolution(nrs), all = pdfTextOps(sol).filter((o) => !o.text.startsWith("Feibeitsblatt · ")).map((o) => o.text).join(" ");
+  expect(all).toContain("Informationen zur Sachlage " + e.sachlage);
+  expect(all).toContain("Fachbegriffe " + e.terms.map((x) => "• " + x.t + " " + x.d).join(" "));
 }
+
+/* KI-Feedback als Abgleich mit der Checkliste (#fb-n): Kopf, Punkte (grün/rot), Hinweis, ausführlichere Hinweise */
+const CK_ALL_FIRST = "KI um ein Feedback bitten", CK_ALL_AGAIN = "Antworten erneut prüfen lassen", CK_ALL_DONE = "Keine KI-Prüfungen mehr übrig";
+const CK_BTN_FIRST = "KI-Feedback nur zu dieser Aufgabe", CK_HINT_BTN = "Ausführlichere Hinweise erhalten";
+const ckBtnText = (used, left) => (!used ? CK_BTN_FIRST : left ? `Erneut prüfen lassen (noch ${left}-mal)` : "Keine KI-Prüfung mehr übrig");
+const checkOf = (page, n) => page.$eval("#fb-" + n, (box) => ({
+  visible: !box.classList.contains("hidden"),
+  head: box.querySelector(".ck-head") ? box.querySelector(".ck-head").textContent : null,
+  items: Array.from(box.querySelectorAll("ul.ck-list > li")).map((li) => [li.classList.contains("ck-ok"), li.querySelector(".ck-text").textContent, li.querySelector(".sr-only").textContent]),
+  note: box.querySelector(".ck-note") ? box.querySelector(".ck-note").textContent : null,
+  hint: box.querySelector(".ck-hint-text") ? box.querySelector(".ck-hint-text").textContent : null,
+  hintBtn: !!box.querySelector(".ck-hint-btn"),
+}));
+// erwartete Punkte einer Prüfung (Mock-KI): [erfüllt?, Punkt, Text für Screenreader]
+const ckItems = (points, answer) => expectedCheck(points, answer).map((ok, k) => [ok, points[k], ok ? "Erfüllt: " : "Fehlt noch: "]);
+// Checkliste der Mock-KI zu den Aufgaben des Haupt-Blattes (TASKS) – Aufgaben ohne Auftrag: aus der Aufgabenstellung
+const CK_MAIN = TASKS.map((t) => expectedChecklist(t.solution || t.text));
 
 /* ---------- YouTube-Videos unter dem Material (Test 7q; Gegenproben in 1, 1b, 2, 4b, 5, 7d) ---------- */
 // Kennungen echter, öffentlich bekannter Videos (11 Zeichen, Groß-/Kleinschreibung zählt) – YouTube selbst erreichen die Tests nie
@@ -454,32 +467,59 @@ async function typeAt(page, sel, text, opts) {   // opts z. B. { delay: 120 } (T
   await page.keyboard.press("Control+End");
   await page.keyboard.type(text, opts);
 }
-async function requestFeedback(page, inDialog) {
+async function requestFeedback(page, inDialog, title = "KI-Feedback anfordern?") {
   await expect(page.locator("#submit-btn")).toBeEnabled();   // das KI-Feedback ist freiwillig: Abgeben geht immer
   await page.click("#fb-btn");
   if (inDialog) { await expect(page.locator("#dlg.open")).toBeVisible(); await inDialog(); }
-  await confirmDialog(page, "KI-Feedback anfordern?");
-  await expect(page.locator("#t-1 .fbbox")).toBeVisible({ timeout: 60_000 });
+  await confirmDialog(page, title);
+  await expect(page.locator("#fb-btn")).toHaveText(new RegExp("^(" + CK_ALL_AGAIN + "|" + CK_ALL_DONE + ")$"), { timeout: 60_000 });
 }
-// waitFinal: warten, bis die finale KI-Rückmeldung da (oder endgültig gescheitert) ist – so erreicht keine Anfrage aus dem Hintergrund die
-// Mock-KI, nachdem die Seite geschlossen ist (ihr Modus und ihre Zählung gelten für alle Tests)
-async function submit(page, { waitFinal = true } = {}) {
+// erneute Prüfung (ohne Dialog) über den Button unten bzw. an einer Aufgabe (n) – wartet, bis die Antwort da ist
+async function checkAgain(page, n) {
+  const btn = page.locator(n ? "#fbt-btn-" + n : "#fb-btn");
+  await btn.click();
+  await expect(page.locator("#dlg.open")).toHaveCount(0);
+  await expect(page.locator(n ? "#fbt-st-" + n : "#fb-status")).not.toHaveClass(/\bbusy\b/, { timeout: 60_000 });
+}
+// Blatt-Editor: Jahrgangsstufe (Pflichtfeld) wählen, falls noch keine gewählt ist, dann „Code generieren“
+const GRADE = "8";
+async function clickGen(page, grade = GRADE) {
+  if (!(await page.locator("#b-grade").inputValue())) await page.selectOption("#b-grade", grade);
+  await page.click("#b-gen");
+}
+/* Nach „Code generieren“: Vorschlag der Checkliste abwarten (edit: vor dem Bestätigen ändern), „Checkliste bestätigen“; danach schlägt die KI
+   den Lösungsteil vor – solution: true bestätigt ihn, false lässt ihn unbestätigt (dann fehlt er in der Lösungs-PDF) */
+async function confirmChecklist(page, { solution = true, edit = null } = {}) {
+  await expect(page.locator("#ck-status")).toHaveText(/^(Die KI hat eine Checkliste vorgeschlagen\.)?$/, { timeout: 60_000 });
+  await expect(page.locator("#ck-save")).toBeEnabled({ timeout: 60_000 });
+  if (edit) await edit();
+  await page.click("#ck-save");
+  await expect(page.locator("#ck-status")).toHaveText(/^(Checkliste bestätigt\.|Gespeichert – ohne Checklistenpunkte\.)$/, { timeout: 30_000 });
+  await expect(page.locator("#so-status")).toHaveText(/^(Die KI hat einen Lösungsteil vorgeschlagen\.)?$/, { timeout: 60_000 });
+  await expect(page.locator("#so-save")).toBeEnabled({ timeout: 60_000 });
+  if (solution) {
+    await page.click("#so-save");
+    await expect(page.locator("#so-status")).toHaveText("Lösungsteil bestätigt.", { timeout: 30_000 });
+  }
+}
+// Abgabe: „Jetzt abgeben?“ bestätigen → Bestätigungsseite; die Lösungen der Lehrkraft sind geladen (#done-wait weg)
+async function submit(page, { title = "Jetzt abgeben?" } = {}) {
   await expect(page.locator("#submit-btn")).toBeEnabled();
   await page.click("#submit-btn");
-  await confirmDialog(page, "Jetzt abgeben?");
+  await confirmDialog(page, title);
   await expect(page.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
   await expect(page.locator("#done-time")).toHaveText(/^Abgegeben am [A-Za-z]+, \d\d\.\d\d\.\d{4} um \d\d:\d\d Uhr\.$/);
-  if (waitFinal) { await expect(page.locator("#done-wait")).toBeHidden({ timeout: 60_000 }); await expect(page.locator("#done-pdf")).toBeEnabled(); }
+  await expect(page.locator("#done-wait")).toBeHidden({ timeout: 30_000 });
+  await expect(page.locator("#done-pdf")).toBeEnabled();
+  await expect(page.locator("#done-pdf")).not.toHaveAttribute("aria-disabled", "true");
 }
-// Feedback-Box einer Aufgabe auslesen
-const feedbackOf = (page, n) => page.$eval("#t-" + n + " .fbbox", (box) => {
-  const list = (sel) => { const ul = box.querySelector(sel); return ul ? Array.from(ul.children).map((li) => li.textContent) : []; };
-  const color = (sel) => { const ul = box.querySelector(sel); return ul ? getComputedStyle(ul).color : null; };
-  const note = box.querySelector(".fb-note");
-  return { covered: list("ul.fb-ok"), missing: list("ul.fb-miss"), note: note ? note.textContent : undefined,
-    okColor: color("ul.fb-ok"), missColor: color("ul.fb-miss") };
-});
-const noteOf = (r) => (r.note === undefined ? {} : { note: r.note });
+// Lösungs-PDF auf der Bestätigungsseite herunterladen → Buffer
+async function donePdf(page) {
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#done-pdf")]);
+  const buf = await readFile(await dl.path());
+  await expect(page.locator("#done-status")).toHaveText(/^Die PDF-Datei wird heruntergeladen – speichere sie in deinen Unterlagen\./, { timeout: 30_000 });
+  return { buf, name: dl.suggestedFilename() };
+}
 
 /* ====================================================================== */
 
@@ -523,14 +563,9 @@ test("1 Lehrkraft: 1104 → Passwort festlegen → KI-Einstellungen (Mock) + Ver
   await expect(page.locator("#tv-ai")).toBeVisible();
   await expect(page.locator("#ai-save")).toBeEnabled();
   await expect(page.locator("#ai-prov")).toHaveValue("cloudflare");
-  // Wartezeit auf die finale KI-Rückmeldung (30, 60 oder 90 s; Neuinstallation: Vorgabe 30) – Speichern und Wirkung prüft 7r
-  await expect(page.locator("fieldset.fwset > legend")).toHaveText("Wartezeit auf die finale KI-Rückmeldung");
-  await expect(page.getByRole("group", { name: "Wartezeit auf die finale KI-Rückmeldung" })).toHaveAccessibleDescription(/^Nach der Abgabe warten die Schüler:innen höchstens so lange auf die finale KI-Rückmeldung, bevor sie ihre Lösungen herunterladen können\. /);
-  await expect(page.getByRole("radio", { name: "30 Sekunden (Vorgabe)" })).toBeChecked();
-  await expect(page.getByRole("radio", { name: "60 Sekunden" })).not.toBeChecked();
-  await expect(page.getByRole("radio", { name: "90 Sekunden" })).not.toBeChecked();
-  await expect(page.locator("#fw-save")).toHaveText("Wartezeit speichern");
-  expect(JSON.parse((await t.calls((e) => e.path === "/api/teacher/ai" && e.method === "GET")).at(-1).body).finalWaitSec).toBe(30);
+  // keine Wartezeit auf eine finale KI-Rückmeldung mehr (seit dem 02.12.2026 gibt es nach der Abgabe keine KI-Rückmeldung)
+  await expect(page.locator("fieldset.fwset, #fw-save")).toHaveCount(0);
+  expect(JSON.parse((await t.calls((e) => e.path === "/api/teacher/ai" && e.method === "GET")).at(-1).body).finalWaitSec).toBeUndefined();
   await expect(page.locator("#ai-prov option:checked")).toHaveText("Cloudflare Workers AI – Empfehlung (ohne API-Schlüssel)");
   const cfInfo = page.locator('.provinfo[data-prov="cloudflare"]');
   await expect(cfInfo).toBeVisible();
@@ -775,14 +810,17 @@ test("1 Lehrkraft: 1104 → Passwort festlegen → KI-Einstellungen (Mock) + Ver
   await expect(page.locator("#tv-builder")).toBeVisible();
   await expect(page.locator("#b-rows > tr")).toHaveCount(3);
   // Spalte 2 ist der Auftrag an die KI (intern weiter „solution“): Kopf, Beschriftung, Platzhalter und Hinweis erklären ihn
-  await expect(page.locator("table.builder thead th").nth(1)).toHaveText("Auftrag an die KI (nur für das KI-Feedback, für Schüler:innen unsichtbar)");
+  await expect(page.locator("table.builder thead th").nth(1)).toHaveText("Auftrag an die KI (Grundlage für Checkliste, Musterlösung und KI-Feedback; für Schüler:innen unsichtbar)");
   await expect(page.locator('label[for="bs-1"]')).toHaveText("Auftrag an die KI 1");
   await expect(page.locator("#bs-1")).toHaveAttribute("placeholder", /^Worauf soll die KI beim Feedback achten\? z\. B\. „/);
-  await expect(page.locator("#b-soltip")).toContainText("kein starres Ziel");
-  await expect(page.locator("#b-soltip")).toContainText("Tipps zum Überarbeiten");
-  await expect(page.locator("#b-soltip")).toContainText("Ohne Auftrag gibt es zu dieser Aufgabe kein KI-Feedback.");
+  await expect(page.locator("#b-soltip")).toContainText("Daraus schlägt die KI nach „Code generieren“ die Checkliste (die Punkte, die eine gute Antwort erfüllt) und eine Musterlösung vor");
+  await expect(page.locator("#b-soltip")).toContainText("je Punkt erfüllt (grün) oder noch nicht (rot)");
+  await expect(page.locator("#b-soltip")).toContainText("Ohne bestätigte Checkliste gibt es zu einer Text- oder Tabellenaufgabe kein KI-Feedback");
   await expect(page.locator("#b-soltip b").nth(1)).toHaveText("Beispiel");
-  for (const w of ["Musterlösung", "Kernpunkt", "angesprochen"]) await expect(page.locator("#tv-builder")).not.toContainText(w);
+  for (const w of ["Kernpunkt", "angesprochen"]) await expect(page.locator("#tv-builder")).not.toContainText(w);
+  // Jahrgangsstufe der Lerngruppe (Pflicht): 1–13, ohne Vorauswahl
+  await expect(page.locator("#b-grade")).toHaveValue("");
+  await expect(page.locator("#b-grade option")).toHaveCount(14);
   await page.fill("#b-title", TITLE);
   // Aufgabenstellung: derselbe formatierbare Editor wie beim Material (Name über aria-labelledby, eigene Werkzeugleiste)
   await expect(page.locator("#bq-1")).toHaveAttribute("contenteditable", "true");
@@ -954,6 +992,13 @@ test("1 Lehrkraft: 1104 → Passwort festlegen → KI-Einstellungen (Mock) + Ver
     failPartOnce = false;
     return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "Testfehler", code: "server_error" }) });
   });
+  // Jahrgangsstufe ist Pflicht: ohne Wahl kein Anlegen (nichts gesendet)
+  await expect(page.locator("#b-grade")).toHaveValue("");
+  await page.click("#b-gen");
+  await expect(page.locator("#b-err")).toHaveText("Bitte wählen Sie die Jahrgangsstufe der Lerngruppe – danach richtet die KI die Sprache ihrer Vorschläge und Hinweise aus.");
+  await expect(page.locator("#b-grade")).toBeFocused();
+  expect(await t.calls((r) => r.method === "POST" && r.path === "/api/teacher/sheets")).toEqual([]);
+  await page.selectOption("#b-grade", "8");
   await page.click("#b-gen");
   await expect(page.locator("#b-result")).toBeVisible();
   await expect(page.locator("#b-res-img")).toHaveText("3 Dateien konnten nicht gespeichert werden (Aufgabe 1, Bild 1: Testfehler; Aufgabe 1, Bild 2: zurückgestellt; Aufgabe 2, PDF-Datei 1: Testfehler). Das Feibeitsblatt selbst ist angelegt.", { timeout: 60_000 });
@@ -1006,6 +1051,18 @@ test("1 Lehrkraft: 1104 → Passwort festlegen → KI-Einstellungen (Mock) + Ver
     if (n === 0) S.pdf = { id: res.file.id, name: res.file.name, bytes: res.file.bytes };
   }
   expect(S.pdf).toEqual({ id: expect.stringMatching(/^[0-9a-f]{16}$/), name: PDF_NAME, bytes: PDF_BUF.length });
+  // Checkliste beim Anlegen: Vorschlag der KI (je Zeile des Auftrags ein Punkt, ohne Auftrag aus der Aufgabenstellung) → bestätigen;
+  // danach schlägt die KI den Lösungsteil vor (Musterlösungen, Sachlage, Fachbegriffe) → bestätigen
+  await expect(page.locator("#ck-status")).toHaveText("Die KI hat eine Checkliste vorgeschlagen.", { timeout: 60_000 });
+  await expect(page.locator("#ck-grade")).toHaveValue("8");
+  for (const [i, pts] of CK_MAIN.entries()) await expect(page.locator("#ck-" + (i + 1))).toHaveValue(pts.join("\n"));
+  await confirmChecklist(page);
+  const soExp = expectedSolution([1, 2, 3]);
+  for (const x of soExp.tasks) await expect(page.locator("#so-" + x.n)).toHaveValue(x.text);
+  await expect(page.locator("#so-sach")).toHaveValue(soExp.sachlage);
+  await expect(page.locator("#so-t-1")).toHaveValue(soExp.terms[0].t);
+  await expect(page.locator("#so-d-1")).toHaveValue(soExp.terms[0].d);
+  await expect(page.locator("#so-state")).toHaveText(/^Bestätigter Lösungsteil vom \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr – die Schüler:innen bekommen ihn nach ihrer Abgabe in ihrer Lösungs-PDF\.$/);
   await page.click("#b-res-back");
   await expect(page.locator("#t-sel")).toBeVisible();
   await expect(page.locator("#t-sel-code")).toHaveText(S.shown);
@@ -1017,7 +1074,7 @@ test("1 Lehrkraft: 1104 → Passwort festlegen → KI-Einstellungen (Mock) + Ver
   await expect(page.locator("#t-sel-tasks .si")).toHaveCount(3);
   await expect(page.locator("#t-sel-tasks .si").nth(0).locator(".task-label").last()).toHaveText("Auftrag an die KI");
   await expect(page.locator("#t-sel-tasks .si").nth(0).locator(".sol")).toHaveText(TASKS[0].solution);
-  await expect(page.locator("#t-sel-tasks .si").nth(2).locator(".sol")).toHaveText("– keiner (kein KI-Feedback) –");
+  await expect(page.locator("#t-sel-tasks .si").nth(2).locator(".sol")).toHaveText("– keiner (die KI leitet die Checkliste aus Aufgabenstellung und Material ab) –");
   const si0 = page.locator("#t-sel-tasks .si").nth(0);
   await expect(si0.locator(".material p")).toHaveCount(2);
   await expect(si0.locator(".material a")).toHaveAttribute("target", "_blank");
