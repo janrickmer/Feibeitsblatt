@@ -1480,7 +1480,7 @@
           <button type="button" class="btn ghost small" id="t-ck-edit">Checkliste und Lösungsteil bearbeiten</button>
         </div>
         <p class="status" id="t-export-status" aria-live="polite"></p>
-        <p class="fhint">„Als PDF-Datei herunterladen“ sichert das Feibeitsblatt vollständig: Die Datei zeigt Aufgaben, Material und Bilder und enthält im Hintergrund auch Ihre Aufträge an die KI und die PDF-Dateien (keine Abgaben). Mit „Feibeitsblatt aus PDF-Datei laden“ (oben) verwenden Sie es später wieder, etwa in einer Parallelklasse: Es bekommt dann einen neuen Code, und seine Abgaben erscheinen getrennt.<span id="t-analog-hint"> „Notfall-Feibeitsblatt (analog) als PDF herunterladen“ erstellt ein Arbeitsblatt zum Ausdrucken mit Schreiblinien und einem QR-Code, der zur Checkliste zum Abhaken führt – zu der Checkliste, die Sie beim Anlegen bestätigt haben.</span> „Checkliste bearbeiten“ ändert die Checkliste, die in der Lösungs-PDF der Schüler:innen steht, wenn die finale KI-Rückmeldung nicht rechtzeitig kommt.</p>
+        <p class="fhint">„Als PDF-Datei herunterladen“ sichert das Feibeitsblatt vollständig: Die Datei zeigt Aufgaben, Material und Bilder und enthält im Hintergrund auch Ihre Aufträge an die KI und die PDF-Dateien (keine Abgaben). Mit „Feibeitsblatt aus PDF-Datei laden“ (oben) verwenden Sie es später wieder, etwa in einer Parallelklasse: Es bekommt dann einen neuen Code, und seine Abgaben erscheinen getrennt.<span id="t-analog-hint"> „Notfall-Feibeitsblatt (analog) als PDF herunterladen“ erstellt ein Arbeitsblatt zum Ausdrucken mit Schreiblinien und einem QR-Code, der zur Checkliste zum Abhaken führt – zu der Checkliste, die Sie beim Anlegen bestätigt haben.</span> „Checkliste und Lösungsteil bearbeiten“ ändert die Checkliste (Grundlage des KI-Feedbacks) und den Lösungsteil (Musterlösungen, Informationen zur Sachlage, Fachbegriffe) – beides steht nach der Abgabe in der Lösungs-PDF der Schüler:innen.</p>
 
         <div class="subhead">
           <h3>Abgaben</h3>
@@ -1543,7 +1543,7 @@
               <label for="b-esc-id">Kennung des Escape-Rooms</label>
               <input type="text" id="b-esc-id" maxlength="60" placeholder="z. B. powi-jg10-fastfashion" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="b-esc-hint">
             </div>
-            <p class="fhint" id="b-esc-hint">Kennung genau wie im Quelltext des Escape-Rooms (ESCAPE_ROOM.id): 3 bis 60 Zeichen, nur a–z, 0–9 und Bindestrich. Schüler:innen öffnen dieses Feibeitsblatt dann nur über den Escape-Room – über den Link am Ende oder mit ihrer Überblick-PDF; die Eingabe des Codes auf der Startseite ist gesperrt, es gibt nur Einzelarbeit und kein analoges Arbeitsblatt. Den Code tragen Sie nach dem Anlegen im Quelltext des Escape-Rooms ein (FEIBEITSBLATT_CODE). Liegt der Quelltext öffentlich (z. B. GitHub Pages), kann jede:r mit dem Code das Feibeitsblatt öffnen und abgeben – schreiben Sie in die Aufgaben und Aufträge an die KI nichts Vertrauliches. Die finale KI-Rückmeldung nach einer (auch erfundenen) Abgabe nennt konkret, was gefehlt hat, und die bestätigte Checkliste ist mit dem Code abrufbar – beides verrät, worauf Ihre Aufträge an die KI hinauslaufen.</p>
+            <p class="fhint" id="b-esc-hint">Kennung genau wie im Quelltext des Escape-Rooms (ESCAPE_ROOM.id): 3 bis 60 Zeichen, nur a–z, 0–9 und Bindestrich. Schüler:innen öffnen dieses Feibeitsblatt dann nur über den Escape-Room – über den Link am Ende oder mit ihrer Überblick-PDF; die Eingabe des Codes auf der Startseite ist gesperrt, es gibt nur Einzelarbeit und kein analoges Arbeitsblatt. Den Code tragen Sie nach dem Anlegen im Quelltext des Escape-Rooms ein (FEIBEITSBLATT_CODE). Liegt der Quelltext öffentlich (z. B. GitHub Pages), kann jede:r mit dem Code das Feibeitsblatt öffnen und abgeben – schreiben Sie in die Aufgaben und Aufträge an die KI nichts Vertrauliches. Nach einer (auch erfundenen) Abgabe bekommt jede:r den bestätigten Lösungsteil mit den Musterlösungen, und die bestätigte Checkliste ist mit dem Code abrufbar – beides verrät, worauf Ihre Aufträge an die KI hinauslaufen.</p>
           </div>
         </fieldset>
         <p class="note" id="b-soltip" style="margin:0 0 14px"><b>Auftrag an die KI:</b> Schreiben Sie der KI, worauf es bei dieser Aufgabe ankommt – etwa welche Inhalte, Begriffe oder Argumente zu einer guten Antwort gehören, welche Fehler häufig vorkommen und worauf es nicht ankommt. Daraus schlägt die KI nach „Code generieren“ die Checkliste (die Punkte, die eine gute Antwort erfüllt) und eine Musterlösung vor; beides prüfen, ändern und bestätigen Sie. Beim KI-Feedback gleicht die KI die Antworten nur mit der bestätigten Checkliste ab – je Punkt erfüllt (grün) oder noch nicht (rot); Ihr Auftrag hilft ihr dabei als Erwartung, eigene Worte der Schüler:innen zählen genauso wie Ihre Formulierung. Auf Wunsch erklärt die KI nach jeder Prüfung in höchstens fünf Sätzen, wie die Einfärbung zustande kommt und was noch fehlt; die richtige Lösung – auch einzelne Begriffe oder Zahlen daraus – verrät sie dabei nur, wenn Ihr Auftrag es ausdrücklich erlaubt. Noten vergibt sie nicht. Sie sieht nur Texte (Aufgabenstellung, Material, Ihren Auftrag, die Checkliste und die Antwort, dazu als Zusammenhang die Infokästen des Feibeitsblattes), keine Bilder, Videos, PDF-Dateien oder Inhalte verlinkter Seiten. Den Auftrag sehen die Schüler:innen nicht – schreiben Sie trotzdem nichts hinein, was geheim bleiben muss (z. B. für eine Klassenarbeit). Ohne Auftrag leitet die KI die Checkliste aus Aufgabenstellung und Material ab. Ohne bestätigte Checkliste gibt es zu einer Text- oder Tabellenaufgabe kein KI-Feedback; beim Lückentext prüft die KI jede Lücke (bis zu dreimal, danach wird das richtige Wort vorgesagt).<br><b>Beispiel</b> zur Aufgabe „Erkläre, wozu Pflanzen Licht brauchen.“: „Eine gute Antwort erklärt, dass Licht die Energie für die Fotosynthese liefert und die Pflanze damit Zucker herstellt. Der Begriff ‚Fotosynthese‘ soll fallen. Rechtschreibung ist hier nicht wichtig. Verrate die Lösung in den Hinweisen nicht.“</p>
@@ -1579,7 +1579,7 @@
         <p class="status bad hidden" id="b-res-box" role="status"></p>
         <div class="ckcreate hidden" id="b-ck">
           <h2 class="pvh">Checkliste und Lösungsteil</h2>
-          <p class="note" id="b-ck-intro">Die KI schlägt aus Ihren Aufträgen an die KI Punkte vor, mit denen die Schüler:innen ihre Antworten selbst prüfen können – bitte prüfen, ändern und bestätigen Sie sie. Die Checkliste steht in der Lösungs-PDF der Schüler:innen unter jeder Antwort ohne KI-Rückmeldung (wenn die finale KI-Rückmeldung nicht rechtzeitig kommt oder abgewählt wurde und bei Aufgaben ohne Auftrag an die KI) und hinter dem QR-Code des analogen Arbeitsblattes. Für den Vorschlag bekommt die KI nur die Aufgabenstellungen, das Material und Ihre Aufträge, keine Daten der Schüler:innen. Nach dem Bestätigen ist die Checkliste für alle sichtbar, die den Link kennen – schreiben Sie deshalb nichts Geheimes hinein.</p>
+          <p class="note" id="b-ck-intro"></p>
           <div id="b-ck-slot"></div>
         </div>
         <div class="row">
@@ -1608,12 +1608,12 @@
         </div>
         <div class="provinfo note" data-prov="cloudflare">
           <p><b>Cloudflare Workers AI</b> (Empfehlung) läuft im selben Cloudflare-Konto wie der Server dieser Seite – ohne API-Schlüssel und ohne weiteren KI-Dienstleister. Vorgabemodell ist Gemma 4 (26B, von Google, offen lizenziert); ist es ausgelastet, weicht der Server auf GLM-4.7-Flash aus. Der Denkmodus der Modelle wird abgeschaltet, damit das Kontingent reicht – der Verbindungstest zeigt, ob es wirkt (Token „im Denkmodus“: 0). Aktiv wird Workers AI erst, wenn Sie den Anbieter speichern.</p>
-          <p><b>Limits:</b> kostenlos 10.000 „Neurons“ pro Tag für das ganze Cloudflare-Konto (alle Modelle zusammen; Neustart um 0:00 Uhr UTC, also 1:00 Uhr MEZ bzw. 2:00 Uhr MESZ), höchstens 300 Anfragen pro Minute. Eine Feedback-Anfrage kostet je nach Umfang etwa 20–50 Neurons – das reicht für etwa 200–450 Anfragen am Tag; je Schüler:in fallen meist zwei an (KI-Feedback und finale KI-Rückmeldung), mit „KI-Feedback nur zu dieser Aufgabe“ bis zu n + 1 bei n Aufgaben mit Auftrag an die KI (eine Anfrage zu einer einzelnen Aufgabe kostet etwa 10–20 Neurons). Viel Material, lange Aufträge an die KI und viele Aufgaben machen jede Anfrage teurer (bei Workers AI zählen alle Token, auch wiederkehrende): Ein großes Feibeitsblatt oder sehr viele Anfragen können das Kontingent für alle Klassen aufbrauchen. Ist es aufgebraucht, springt die Reserve-KI ein (falls eingerichtet); sonst können die Schüler:innen bis zum Neustart ohne KI-Feedback abgeben. Den geschätzten Verbrauch zeigt diese Seite; genau steht er im Cloudflare-Dashboard unter „Workers AI“. Mit dem kostenpflichtigen Plan „Workers Paid“ wird Verbrauch über 10.000 Neurons berechnet (0,011 US-$ je 1.000 Neurons).</p>
+          <p><b>Limits:</b> kostenlos 10.000 „Neurons“ pro Tag für das ganze Cloudflare-Konto (alle Modelle zusammen; Neustart um 0:00 Uhr UTC, also 1:00 Uhr MEZ bzw. 2:00 Uhr MESZ), höchstens 300 Anfragen pro Minute. Eine Feedback-Anfrage kostet je nach Umfang etwa 20–50 Neurons – das reicht für etwa 200–450 Anfragen am Tag; je Schüler:in fallen bis zu fünf Prüfungen je Aufgabe an (beim Lückentext drei), dazu auf Wunsch je Prüfung eine Anfrage für ausführlichere Hinweise (eine Anfrage zu einer einzelnen Aufgabe kostet etwa 10–20 Neurons). Viel Material, lange Aufträge an die KI und viele Aufgaben machen jede Anfrage teurer (bei Workers AI zählen alle Token, auch wiederkehrende): Ein großes Feibeitsblatt oder sehr viele Anfragen können das Kontingent für alle Klassen aufbrauchen. Ist es aufgebraucht, springt die Reserve-KI ein (falls eingerichtet); sonst können die Schüler:innen bis zum Neustart ohne KI-Feedback abgeben. Den geschätzten Verbrauch zeigt diese Seite; genau steht er im Cloudflare-Dashboard unter „Workers AI“. Mit dem kostenpflichtigen Plan „Workers Paid“ wird Verbrauch über 10.000 Neurons berechnet (0,011 US-$ je 1.000 Neurons).</p>
           <p><b>Datenschutz:</b> Laut Cloudflare speichert Workers AI Ein- und Ausgaben nur so lange, wie es zur Beantwortung nötig ist, und nutzt sie nicht zum Training – abgesehen von begrenzten Ausnahmen (Sicherheit, gesetzliche Pflichten); Betriebsdaten wie Zeitpunkt, Modell und Token-Zahl speichert Cloudflare. Empfänger ist Cloudflare, Inc. (San Francisco, USA) – derselbe Anbieter, der den Server dieser Seite betreibt. Die Datenbank liegt in der EU, die KI-Verarbeitung durch Workers AI kann aber auch außerhalb der EU stattfinden (Cloudflare bietet für Workers AI keine Beschränkung auf die EU an); die Übermittlung stützt sich laut Cloudflare auf das EU-US Data Privacy Framework, ersatzweise auf Standardvertragsklauseln. Der Server nutzt kein AI Gateway, damit Anfragen nicht protokolliert werden.</p>
         </div>
         <div class="provinfo note hidden" data-prov="groq">
           <p><b>Groq</b> betreibt offene Modelle (z. B. gpt-oss-120b, Llama 3.3 70B) auf eigener Hardware und antwortet sehr schnell. Schlüssel: <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com → API Keys</a> (kostenloses Konto, keine Kreditkarte).</p>
-          <p><b>Limits</b> (bitte in der Groq-Konsole unter „Limits“ prüfen): je nach Modell etwa 30 Anfragen pro Minute und 1000 pro Tag, dazu Token-Limits je Modell (bei gpt-oss-120b etwa 8.000 Token pro Minute und 200.000 pro Tag). Jede Feedback-Anfrage ist eine Anfrage – je Schülerin bzw. Schüler das freiwillige KI-Feedback und die finale KI-Rückmeldung nach der Abgabe, also meist zwei (mit „KI-Feedback nur zu dieser Aufgabe“ bis zu n + 1 bei n Aufgaben mit Auftrag an die KI); gecachte Token (Aufgaben, Material und Aufträge an die KI ab der zweiten Anfrage derselben Art zu denselben Aufgaben) zählen bei Groq nicht mit. Ist ein Modell ausgelastet oder sein Tageskontingent erschöpft, weicht der Server automatisch auf das nächste Modell aus – und danach auf die Reserve-KI, falls eingerichtet. Groq eignet sich deshalb auch als Reserve-KI.</p>
+          <p><b>Limits</b> (bitte in der Groq-Konsole unter „Limits“ prüfen): je nach Modell etwa 30 Anfragen pro Minute und 1000 pro Tag, dazu Token-Limits je Modell (bei gpt-oss-120b etwa 8.000 Token pro Minute und 200.000 pro Tag). Jede Prüfung und jede Bitte um ausführlichere Hinweise ist eine Anfrage – je Schülerin bzw. Schüler bis zu fünf Prüfungen je Aufgabe (beim Lückentext drei), nach der Abgabe keine mehr; gecachte Token (Aufgaben, Material, Checklisten und Aufträge an die KI ab der zweiten Anfrage derselben Art zu denselben Aufgaben) zählen bei Groq nicht mit. Ist ein Modell ausgelastet oder sein Tageskontingent erschöpft, weicht der Server automatisch auf das nächste Modell aus – und danach auf die Reserve-KI, falls eingerichtet. Groq eignet sich deshalb auch als Reserve-KI.</p>
           <p><b>Datenschutz:</b> Rechtsträger ist Groq LLC (USA); Vertragspartner für Kund:innen im EWR ist Groq UK Limited (London). Kundendaten liegen laut Groq in Rechenzentren in den USA; verarbeitet wird auch in anderen Ländern. Prüfen Sie die Bedingungen, bevor Schülertexte gesendet werden.</p>
         </div>
         <div class="provinfo note hidden" data-prov="openrouter">
@@ -3362,7 +3362,7 @@ function show(id) {
    o.backdrop gibt einen eigenen Wert vor (ltConsent: null = nur geschlossen, keine Antwort).
    Es gibt nur einen Dialog: Ist schon einer offen (z. B. kommt eine Antwort des Servers an, während „Ohne KI-Feedback abgeben?“
    offen ist), bekommt der zweite Aufruf sofort null (= keine Antwort) – Text und Antwort des offenen Dialogs bleiben unverändert.
-   o.check = {label, checked}: ein Kästchen unter dem Text (Abgabe-Dialog: finale KI-Rückmeldung) – sein Zustand steht nach dem Schließen
+   o.check = {label, checked}: ein Kästchen unter dem Text – sein Zustand steht nach dem Schließen
    in $("dlg-check").checked (bis zum nächsten Aufruf); ohne o.check ist die Zeile verborgen. */
 let dlgResolve = null, dlgReturn = null, dlgOpenedAt = 0, dlgBackdrop = false, dlgGuardUntil = 0;
 function askConfirm(o) {
@@ -4616,8 +4616,8 @@ const authorityLink = () => (OPERATOR.authority.url ? newTabLink(OPERATOR.author
 // Ende des Satzes „… bei einer Datenschutz-Aufsichtsbehörde beschweren“: die für den Betreiber zuständige mit Anschrift und Webadresse
 const authorityTail = () => (AUTH_TEXT ? [" – für den Betreiber zuständig ist: " + AUTH_TEXT + (OPERATOR.authority.url ? ", " : "."),
   authorityLink(), OPERATOR.authority.url ? "." : null] : ["."]);
-// Kurzfassung (nennt auch den KI-Dienst: auf dem Server wird nur verschlüsselt gespeichert, das KI-Feedback aber geht an einen Dienst –
-// ebenso nach der Abgabe für die finale KI-Rückmeldung, außer sie wird beim Abgeben abgewählt)
+// Kurzfassung (nennt auch den KI-Dienst: auf dem Server wird nur verschlüsselt gespeichert, das KI-Feedback aber geht an einen Dienst;
+// nach der Abgabe geht nichts mehr an die KI)
 // group: Partner- / Gruppenarbeit – derselbe Inhalt in der „ihr“-Form (Angaben-Bildschirm der Gruppe); typing: das Blatt misst Tippzeiten
 // (ttMeasured) – dann am Ende genau der eine neutrale Satz TT_SHORT, nichts weiter zur Messung (Schalter, Wirkung und Geltungsbereich stehen
 // im eigenen Abschnitt des ausführlichen Hinweises, privacyNoticeDom)
@@ -4631,7 +4631,7 @@ function privacyShortText(p, list, withAi, group, typing) {
     (!withAi ? "Zu diesem Feibeitsblatt gibt es kein KI-Feedback. Die Rechtschreibprüfung ist freiwillig."
       : list.length ? `Das KI-Feedback ist freiwillig. ${w.D} Antworten gehen – ohne ${w.d} Angaben – an den KI-Dienst „${list[0].label}“` +
         (list.length > 1 ? ` (wenn er ${RESERVE_WHEN}, an eine Reserve)` : "") +
-        `, wenn ${w.du} das KI-Feedback ${w.anf}, und nach der Abgabe für die finale KI-Rückmeldung – außer ${w.du} ${w.wa} sie beim Abgeben ab. Auch die Rechtschreibprüfung ist freiwillig.`
+        `, wenn ${w.du} das KI-Feedback ${w.anf} – die KI vergleicht sie dann mit der Checkliste ${w.d === "eure" ? "eurer" : "deiner"} Lehrkraft. Auch die Rechtschreibprüfung ist freiwillig.`
       : "Das KI-Feedback und die Rechtschreibprüfung sind freiwillig.") +
     (typing ? " " + TT_SHORT(group) : "");
 }
@@ -4670,9 +4670,9 @@ const CHECK_STAY = ` Die Häkchen einer solchen Checkliste löscht ${CHECK_PAGE}
   "hast; früher geht es mit „Alle Häkchen entfernen“.";
 const CHECK_GITHUB_ITEM = `Nur wenn du eine Checkliste über den QR-Code öffnest: GitHub, Inc. (USA) liefert die Checklisten-Seite (${CHECK_HOST}) aus (GitHub Pages) ` +
   `und verarbeitet dabei technisch die Internetadresse deines Geräts. Für Übermittlungen in die USA stützt sich GitHub ${DPF_SCC}.`;
-// Zweites Senden nach der Abgabe (requestFinalFeedback) – steht beim ersten KI-Dienst, wie in renderPrivacy und im Abgabe-Dialog
-const FB2_SEND = " Nach der Abgabe gehen deine Antworten – auch ohne vorheriges KI-Feedback – auf demselben Weg an die KI: für die finale KI-Rückmeldung, die zu jeder Aufgabe nennt, " +
-  "was gelungen ist und was gefehlt hat, und die der Server danach verschlüsselt zu deiner Abgabe speichert – dort kann sie nur deine Lehrkraft lesen (beim Abgeben kannst du sie abwählen).";
+// Wie oft und was an die KI geht (Abgleich mit der Checkliste, Block CHECK) – steht beim ersten KI-Dienst, wie in renderPrivacy
+const CK_SEND = ` Die KI vergleicht deine Antworten dabei mit der Checkliste deiner Lehrkraft – zu jeder Aufgabe bis zu ${CHECK_MAX}-mal (beim Lückentext ${GAP_CHECK_MAX}-mal); ` +
+  `mit „${CK_HINT_BTN}“ gehen die geprüfte Antwort und das Ergebnis der Prüfung noch einmal auf demselben Weg an die KI. Nach der Abgabe geht nichts mehr an die KI.`;
 /* YouTube-Videos unter dem Material (nur bei Blättern mit Videos – sheetHasVideos): eigene Absätze bzw. Listenpunkte neben den übrigen,
    nie in deren Sätze gemischt; privacyNoticeDom mit der Option videos, die Kurzfassungen bekommen einen eigenen Absatz (ytShort in
    #p-privacy-yt bzw. #privacy-yt – die Kurzfassung selbst bleibt unverändert). Grundlage ist die Einwilligung je Video mit dem Klick auf
@@ -4817,12 +4817,12 @@ const PRIV_IHR = {
   checkGithub: `Nur wenn ihr eine Checkliste über den QR-Code öffnet: GitHub, Inc. (USA) liefert die Checklisten-Seite (${CHECK_HOST}) aus (GitHub Pages) ` +
     `und verarbeitet dabei technisch die Internetadresse eures Geräts. Für Übermittlungen in die USA stützt sich GitHub ${DPF_SCC}.`,
   github: `GitHub, Inc. (USA) liefert diese Seite aus (GitHub Pages) und verarbeitet dabei technisch die Internetadresse eures Geräts. Für Übermittlungen in die USA stützt sich GitHub ${DPF_SCC}.`,
-  fb2Send: " Nach der Abgabe gehen eure Antworten – auch ohne vorheriges KI-Feedback – auf demselben Weg an die KI: für die finale KI-Rückmeldung, die zu jeder Aufgabe nennt, " +
-    "was gelungen ist und was gefehlt hat, und die der Server danach verschlüsselt zu eurer Abgabe speichert – dort kann sie nur eure Lehrkraft lesen (beim Abgeben könnt ihr sie abwählen).",
+  ckSend: ` Die KI vergleicht eure Antworten dabei mit der Checkliste eurer Lehrkraft – zu jeder Aufgabe bis zu ${CHECK_MAX}-mal (beim Lückentext ${GAP_CHECK_MAX}-mal); ` +
+    `mit „${CK_HINT_BTN}“ gehen die geprüfte Antwort und das Ergebnis der Prüfung noch einmal auf demselben Weg an die KI. Nach der Abgabe geht nichts mehr an die KI.`,
   noAiSet: "Ein KI-Dienst ist für dieses Feibeitsblatt gerade nicht eingerichtet – eure Antworten gehen an keine KI.",
   ...YT_PRIV_IHR, ...PHOTO_PRIV_IHR, ...LIVE_PRIV_IHR,
 };
-const PRIV_DU = { draftStay: DRAFT_STAY, ...DRAFT_ONLINE_DU, checkPurpose: CHECK_PURPOSE, checkStay: CHECK_STAY, checkGithub: CHECK_GITHUB_ITEM, github: GITHUB_ITEM, fb2Send: FB2_SEND, noAiSet: NO_AI_SET, ...YT_PRIV_DU, ...PHOTO_PRIV_DU, ...LIVE_PRIV_DU };
+const PRIV_DU = { draftStay: DRAFT_STAY, ...DRAFT_ONLINE_DU, checkPurpose: CHECK_PURPOSE, checkStay: CHECK_STAY, checkGithub: CHECK_GITHUB_ITEM, github: GITHUB_ITEM, ckSend: CK_SEND, noAiSet: NO_AI_SET, ...YT_PRIV_DU, ...PHOTO_PRIV_DU, ...LIVE_PRIV_DU };
 /* Feibeitsblatt als Finale eines Escape-Rooms (nur Einzelarbeit, also nur die du-Form): eigene Absätze bzw. Listenpunkte neben den
    übrigen – nie in deren Sätze gemischt. Voller Name, Geburtsdatum und Bestätigungscode bleiben auf dem Gerät (Zwischenstand,
    Zwischenstand-PDF, Abschluss-PDF) – außer die Schülerin sichert den Zwischenstand online: dann liegen sie verschlüsselt mit auf dem
@@ -4874,7 +4874,7 @@ const TT_SHORT = (g) => (g
   : "Beim Schreiben misst diese Seite außerdem die Tippzeiten; widersprechen kannst du unter „Alle Informationen zum Datenschutz“.");
 // Zugriff auf das Gerät (§ 25 TDDDG) – nur die Tatsache, im Fließtext unter „Welche Daten?“; was im Zwischenstand steht, folgt TT_KEEP_IN_DRAFT.
 // ai (Blatt mit KI-Feedback): „bis zur Abgabe“ bzw. „bis dahin“ beim Zwischenstand. Nach der Abgabe hält die Seite keine Tippzeiten mehr
-// (die finale KI-Rückmeldung speichert der Server selbst – nichts wird nachgereicht)
+// (nach der Abgabe geht nichts mehr an die KI – nichts wird nachgereicht)
 const TT_ACCESS = (g, keep = TT_KEEP_IN_DRAFT, ai = true) => (g
   ? "Für die Tippzeiten liest diese Seite beim Schreiben in eurem Browser die Zeitpunkte eurer Eingaben aus" +
     (keep ? `, hält sie bis zur Abgabe im Arbeitsspeicher und speichert die Tippzeiten bis ${ai ? "zur Abgabe" : "dahin"} auch in eurem Zwischenstand in diesem Browser` : " und hält sie bis zur Abgabe im Arbeitsspeicher") +
@@ -4967,32 +4967,30 @@ function privacyNoticeDom(p, list, opts) {
   items.push(h("li", { text: "Cloudflare, Inc. (San Francisco, USA) betreibt den Server und die Datenbank dieser Seite; die Datenbank liegt in der EU. " +
     t(`Gespeichert werden deine Angaben und Antworten${tt ? " (samt Tippzeiten)" : ""} dort nur verschlüsselt.`, `Gespeichert werden eure Angaben und Antworten${tt ? " (samt Tippzeiten)" : ""} dort nur verschlüsselt.`) +
     B.draftCloud +   // online gesicherter Zwischenstand (nur auf Klick): Schlüssel aus dem Zwischenstand-Code, den der Server nie erhält
-    (withAi ? t(" Für das KI-Feedback und die finale KI-Rückmeldung verarbeitet der Server deine Antworten – ohne deine Angaben – kurz unverschlüsselt, um sie an den KI-Dienst weiterzugeben; er speichert sie nicht. " +
-        "Die finale KI-Rückmeldung verschlüsselt der Server für deine Lehrkraft und speichert sie nur verschlüsselt zu deiner Abgabe.",
-      " Für das KI-Feedback und die finale KI-Rückmeldung verarbeitet der Server eure Antworten – ohne eure Angaben – kurz unverschlüsselt, um sie an den KI-Dienst weiterzugeben; er speichert sie nicht. " +
-        "Die finale KI-Rückmeldung verschlüsselt der Server für eure Lehrkraft und speichert sie nur verschlüsselt zu eurer Abgabe.") : "") +
+    (withAi ? t(" Für das KI-Feedback verarbeitet der Server deine Antworten – ohne deine Angaben – kurz unverschlüsselt, um sie an den KI-Dienst weiterzugeben; er speichert sie nicht.",
+      " Für das KI-Feedback verarbeitet der Server eure Antworten – ohne eure Angaben – kurz unverschlüsselt, um sie an den KI-Dienst weiterzugeben; er speichert sie nicht.") : "") +
     t(" Technisch bedingt verarbeitet Cloudflare auch die Internetadresse (IP-Adresse) deines Geräts.", " Technisch bedingt verarbeitet Cloudflare auch die Internetadresse (IP-Adresse) eures Geräts.") +
-    (cfAt < 0 ? "" : (cfAt === 0 ? t(" Wenn du das KI-Feedback anforderst und für die finale KI-Rückmeldung nach der Abgabe, ist Cloudflare zugleich der KI-Dienst (Workers AI)",
-      " Wenn ihr das KI-Feedback anfordert und für die finale KI-Rückmeldung nach der Abgabe, ist Cloudflare zugleich der KI-Dienst (Workers AI)")
+    (cfAt < 0 ? "" : (cfAt === 0 ? t(" Wenn du das KI-Feedback anforderst, ist Cloudflare zugleich der KI-Dienst (Workers AI)",
+      " Wenn ihr das KI-Feedback anfordert, ist Cloudflare zugleich der KI-Dienst (Workers AI)")
       : ` Nur wenn der KI-Dienst ${firstName} ${RESERVE_WHEN}, ist Cloudflare zugleich der KI-Dienst (Workers AI, Reserve)`) +
-      t(": Dafür bekommt Cloudflare deine Antworten zusammen mit den Aufgaben, dem Material und dem Auftrag deiner Lehrkraft; die KI-Verarbeitung kann auch außerhalb der EU stattfinden.",
-        ": Dafür bekommt Cloudflare eure Antworten zusammen mit den Aufgaben, dem Material und dem Auftrag eurer Lehrkraft; die KI-Verarbeitung kann auch außerhalb der EU stattfinden.") +
-      (cfAt === 0 ? B.fb2Send : "")) +
+      t(": Dafür bekommt Cloudflare deine Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und dem Auftrag deiner Lehrkraft; die KI-Verarbeitung kann auch außerhalb der EU stattfinden.",
+        ": Dafür bekommt Cloudflare eure Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und dem Auftrag eurer Lehrkraft; die KI-Verarbeitung kann auch außerhalb der EU stattfinden.") +
+      (cfAt === 0 ? B.ckSend : "")) +
     ` Für Übermittlungen in die USA stützt sich Cloudflare ${DPF_SCC}.` }));
   if (o.pages) items.push(h("li", { text: B.github }));
   else if (CHECK_HOST) items.push(h("li", { text: B.checkGithub }));   // nur die Checklisten-Seite kommt von GitHub Pages
   ai.forEach((x, i) => {
     if (x.id === "cloudflare") return;
     items.push(h("li", { text: (i === 0
-      ? t(`Wenn du das KI-Feedback anforderst und für die finale KI-Rückmeldung nach der Abgabe (außer du wählst sie ab): der KI-Dienst „${x.label}“. Er bekommt deine Antworten zusammen mit den Aufgaben, dem Material und dem Auftrag deiner Lehrkraft – ${withoutData} – und verarbeitet sie nach seinen eigenen Bedingungen.`,
-        `Wenn ihr das KI-Feedback anfordert und für die finale KI-Rückmeldung nach der Abgabe (außer ihr wählt sie ab): der KI-Dienst „${x.label}“. Er bekommt eure Antworten zusammen mit den Aufgaben, dem Material und dem Auftrag eurer Lehrkraft – ohne eure Namenskürzel und die Klasse – und verarbeitet sie nach seinen eigenen Bedingungen.`) + B.fb2Send
+      ? t(`Wenn du das KI-Feedback anforderst: der KI-Dienst „${x.label}“. Er bekommt deine Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und dem Auftrag deiner Lehrkraft – ${withoutData} – und verarbeitet sie nach seinen eigenen Bedingungen.`,
+        `Wenn ihr das KI-Feedback anfordert: der KI-Dienst „${x.label}“. Er bekommt eure Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und dem Auftrag eurer Lehrkraft – ohne eure Namenskürzel und die Klasse – und verarbeitet sie nach seinen eigenen Bedingungen.`) + B.ckSend
       : `Nur wenn der KI-Dienst ${firstName} ${RESERVE_WHEN}: der KI-Dienst „${x.label}“ (Reserve). Er bekommt dieselben Daten und verarbeitet sie nach seinen eigenen Bedingungen.`) +
       ` Grundlage einer Übermittlung außerhalb der EU: ${x.transfer || TRANSFER_UNKNOWN}.` }));
   });
   if (!withAi) items.push(h("li", { text: t("Zu diesem Feibeitsblatt gibt es kein KI-Feedback – deine Antworten gehen an keine KI.", "Zu diesem Feibeitsblatt gibt es kein KI-Feedback – eure Antworten gehen an keine KI.") }));
-  else if (o.general) items.push(h("li", { text: "Wenn du das KI-Feedback anforderst und für die finale KI-Rückmeldung nach der Abgabe (außer du wählst sie beim Abgeben ab): der KI-Dienst, " +
+  else if (o.general) items.push(h("li", { text: "Wenn du das KI-Feedback anforderst: der KI-Dienst, " +
     `den deine Lehrkraft eingerichtet hat – und, falls sie eine Reserve eingerichtet hat, ein zweiter KI-Dienst, wenn der erste ${RESERVE_WHEN}. Diese Seite nennt dir jeden mit Sitz und ` +
-    `Grundlage der Übermittlung, bevor etwas gesendet wird. Der KI-Dienst bekommt deine Antworten zusammen mit den Aufgaben, dem Material und dem Auftrag deiner Lehrkraft – ${withoutData}.` }));
+    `Grundlage der Übermittlung, bevor etwas gesendet wird. Der KI-Dienst bekommt deine Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und dem Auftrag deiner Lehrkraft – ${withoutData}.` + CK_SEND }));
   else if (!ai.length) items.push(h("li", { text: o.site ? "Ein KI-Dienst ist gerade nicht eingerichtet – deine Antworten gehen an keine KI." : B.noAiSet }));
   items.push(h("li", { text: t("Nur wenn du die Rechtschreibprüfung nutzt (freiwillig; laut Anbieter erst ab 16 Jahren, mit 16 und 17 nur mit Erlaubnis deiner Eltern): " +
     "LanguageTool (Learneo, Inc., USA) bekommt den Text der geprüften Antwort – ohne deine Angaben, aber mit der Internetadresse deines Geräts. ",
@@ -5015,11 +5013,11 @@ function privacyNoticeDom(p, list, opts) {
   const ttWhere = (your) => [ttInDraft && `in ${your} Zwischenstand`, withAi && "im Erstversuch", "in der Abgabe"].filter(Boolean).join(", ").replace(/, (?=[^,]*$)/, " und ");
   const bases = [
     t(`Bearbeiten und Abgeben – deine Angaben (bei Partner- oder Gruppenarbeit auch die Kürzel der anderen), dein Zwischenstand (auch der online gesicherte)${withAi ? ", der Erstversuch" : ""} und die Abgabe${ttOut}` +
-      (withAi ? " – und das KI-Feedback, wenn du es anforderst, sowie die finale KI-Rückmeldung nach der Abgabe: " : ": ") + "Art. 6 Abs. 1 Buchst. b DSGVO. Du nutzt dieses kostenlose Angebot und forderst " +
-      (withAi ? "das KI-Feedback selbst an; die finale KI-Rückmeldung kannst du beim Abgeben abwählen." : "es selbst an."),
+      (withAi ? " – und das KI-Feedback, wenn du es anforderst: " : ": ") + "Art. 6 Abs. 1 Buchst. b DSGVO. Du nutzt dieses kostenlose Angebot und forderst " +
+      (withAi ? "das KI-Feedback selbst an." : "es selbst an."),
     `Bearbeiten und Abgeben – eure Angaben (die Kürzel aller in der Gruppe und die Klasse), euer Zwischenstand (auch der online gesicherte)${withAi ? ", der Erstversuch" : ""} und die Abgabe${ttOut}` +
-      (withAi ? " – und das KI-Feedback, wenn ihr es anfordert, sowie die finale KI-Rückmeldung nach der Abgabe: " : ": ") + "Art. 6 Abs. 1 Buchst. b DSGVO. Ihr nutzt dieses kostenlose Angebot und fordert " +
-      (withAi ? "das KI-Feedback selbst an; die finale KI-Rückmeldung könnt ihr beim Abgeben abwählen." : "es selbst an.")),
+      (withAi ? " – und das KI-Feedback, wenn ihr es anfordert: " : ": ") + "Art. 6 Abs. 1 Buchst. b DSGVO. Ihr nutzt dieses kostenlose Angebot und fordert " +
+      (withAi ? "das KI-Feedback selbst an." : "es selbst an.")),
     tt ? t(`Tippzeiten (wie viel Zeit zwischen zwei eingegebenen Zeichen vergeht; sie stehen ${ttWhere("deinem")}): ` +
       "Art. 6 Abs. 1 Buchst. f DSGVO – das berechtigte Interesse, den Schreibprozess sichtbar zu machen, damit deine Lehrkraft bei Auffälligkeiten mit dir über deine Arbeitsweise sprechen kann; " +
       `die Tippzeiten dienen ${TT_USE}. Der Messung kannst du widersprechen – mit dem Schalter „${TT_SWITCH_DU}“ (siehe „${TT_OBJ_HEAD}“).`,
@@ -5045,12 +5043,12 @@ function privacyNoticeDom(p, list, opts) {
       t("Deine Angaben und Antworten liest deine Lehrkraft, die das Feibeitsblatt mit dem Lehrkraft-Zugang dieser Seite angelegt hat. Bei Fragen kannst du dich an den Betreiber oder an deine Lehrkraft wenden.",
         "Eure Angaben und Antworten liest eure Lehrkraft, die das Feibeitsblatt mit dem Lehrkraft-Zugang dieser Seite angelegt hat. Bei Fragen könnt ihr euch an den Betreiber oder an eure Lehrkraft wenden.")),
     head(t("Wozu werden deine Daten verarbeitet?", "Wozu werden eure Daten verarbeitet?")),
-    para((withAi ? t("Damit du die Aufgaben deiner Lehrkraft bearbeiten und abgeben kannst und – wenn du möchtest – Rückmeldungen einer KI zum Überarbeiten bekommst und nach der Abgabe " +
-      "eine finale KI-Rückmeldung, die zu jeder Aufgabe nennt, was gelungen ist und was gefehlt hat. " +
-      "Deine Lehrkraft sieht deine Antworten (mit KI-Feedback deine erste und deine überarbeitete Fassung) und die KI-Rückmeldungen – auch die finale zu deiner abgegebenen Fassung.",
-    "Damit ihr die Aufgaben eurer Lehrkraft bearbeiten und abgeben könnt und – wenn ihr möchtet – Rückmeldungen einer KI zum Überarbeiten bekommt und nach der Abgabe " +
-      "eine finale KI-Rückmeldung, die zu jeder Aufgabe nennt, was gelungen ist und was gefehlt hat. " +
-      "Eure Lehrkraft sieht eure Antworten (mit KI-Feedback eure erste und eure überarbeitete Fassung) und die KI-Rückmeldungen – auch die finale zu eurer abgegebenen Fassung.")
+    para((withAi ? t("Damit du die Aufgaben deiner Lehrkraft bearbeiten und abgeben kannst und – wenn du möchtest – zum Überarbeiten von einer KI erfährst, welche Punkte der Checkliste " +
+      "deiner Lehrkraft deine Antwort schon erfüllt und welche noch fehlen (auf Wunsch mit ausführlicheren Hinweisen). Nach der Abgabe bekommst du die Lösungen deiner Lehrkraft als PDF-Datei; " +
+      "dafür geht nichts mehr an die KI. Deine Lehrkraft sieht deine Antworten (mit KI-Feedback deine erste und deine überarbeitete Fassung) und die KI-Rückmeldungen.",
+    "Damit ihr die Aufgaben eurer Lehrkraft bearbeiten und abgeben könnt und – wenn ihr möchtet – zum Überarbeiten von einer KI erfahrt, welche Punkte der Checkliste " +
+      "eurer Lehrkraft eure Antwort schon erfüllt und welche noch fehlen (auf Wunsch mit ausführlicheren Hinweisen). Nach der Abgabe bekommt ihr die Lösungen eurer Lehrkraft als PDF-Datei; " +
+      "dafür geht nichts mehr an die KI. Eure Lehrkraft sieht eure Antworten (mit KI-Feedback eure erste und eure überarbeitete Fassung) und die KI-Rückmeldungen.")
       : t("Damit du die Aufgaben deiner Lehrkraft bearbeiten und abgeben kannst. Deine Lehrkraft sieht deine Antworten.", "Damit ihr die Aufgaben eurer Lehrkraft bearbeiten und abgeben könnt. Eure Lehrkraft sieht eure Antworten.")) +
       (tt ? TT_PURPOSE(g) : "") + B.checkPurpose + B.draftPurpose),
     esc ? para(ESC_PRIV.purpose(esc)) : null,
@@ -5066,7 +5064,7 @@ function privacyNoticeDom(p, list, opts) {
       "wer die Angaben einträgt, trägt die Kürzel der anderen mit ein, deshalb sollen alle in der Gruppe davon wissen; bei Einzelarbeit die ersten Buchstaben des Vor- und " +
       "Nachnamens, der Geburtstag (Tag und Monat, ohne Jahr) und die Klasse. Außerdem eure Antworten") +
       (tt ? " mit ihren Tippzeiten (je eingegebenem Zeichen, wie viele Millisekunden seit dem vorangehenden Zeichen vergangen sind – längere Pausen nur als „mehr als 70 Millisekunden“, keine Uhrzeiten; nach einem Widerspruch keine)" : "") +
-      (withAi ? ", die KI-Rückmeldungen, bei einer Abgabe ohne KI-Feedback ein Vermerk dazu (war das KI-Feedback nicht möglich, mit dem Grund), ob die finale KI-Rückmeldung abgewählt wurde" : "") +
+      (withAi ? ", die KI-Rückmeldungen, bei einer Abgabe ohne KI-Feedback ein Vermerk dazu (war das KI-Feedback nicht möglich, mit dem Grund)" : "") +
       t(" und die Zeitpunkte. Beim Aufruf verarbeitet der Server technisch die Internetadresse (IP-Adresse) deines Geräts; gespeichert wird sie nicht im Klartext, ",
         " und die Zeitpunkte. Beim Aufruf verarbeitet der Server technisch die Internetadresse (IP-Adresse) eures Geräts; gespeichert wird sie nicht im Klartext, ") +
       "sondern nur unkenntlich gemacht in Zählern, die Missbrauch und Überlastung verhindern (z. B. zu viele Abgaben aus einem Netz) – höchstens etwa einen Tag lang."),
@@ -5099,15 +5097,15 @@ function privacyNoticeDom(p, list, opts) {
     head(t("Musst du mitmachen?", "Müsst ihr mitmachen?")),
     para(t("Deine Angaben sind nötig, damit deine Lehrkraft die Abgabe dir zuordnen kann – ohne sie kannst du nicht abgeben. ",
       "Eure Angaben sind nötig, damit eure Lehrkraft die Abgabe euch zuordnen kann – ohne sie könnt ihr nicht abgeben. ") +
-      (withAi ? "Das KI-Feedback, die finale KI-Rückmeldung (beim Abgeben abwählbar) und die Rechtschreibprüfung sind freiwillig: " : "Die Rechtschreibprüfung ist freiwillig: ") +
+      (withAi ? "Das KI-Feedback und die Rechtschreibprüfung sind freiwillig: " : "Die Rechtschreibprüfung ist freiwillig: ") +
       t("Du kannst auch ohne sie abgeben, ohne dass dir daraus ein Nachteil entsteht.", "Ihr könnt auch ohne sie abgeben, ohne dass euch daraus ein Nachteil entsteht.") +
       B.draftChoice +
       (tt ? t(` Die Tippzeiten misst diese Seite, solange du nicht widersprichst (siehe „${TT_OBJ_HEAD}“).`, ` Die Tippzeiten misst diese Seite, solange ihr nicht widersprecht (siehe „${TT_OBJ_HEAD}“).`) : "") +
       (yt ? B.ytChoice : "") +   // kein „ohne Nachteil“ zusagen: eine Aufgabe kann das Video voraussetzen
       (lv ? B.liveChoice : "")),
     withAi ? head(t("Entscheidet die KI über dich?", "Entscheidet die KI über euch?")) : null,
-    withAi ? para(t("Nein. Die KI gibt nur Hinweise und Tipps – nach der Abgabe auch, was gefehlt hat –, keine Noten. Über deine Arbeit entscheidet deine Lehrkraft. Die Rückmeldungen sind als KI-erzeugt gekennzeichnet; die KI kann sich irren – prüfe sie selbst.",
-      "Nein. Die KI gibt nur Hinweise und Tipps – nach der Abgabe auch, was gefehlt hat –, keine Noten. Über eure Arbeit entscheidet eure Lehrkraft. Die Rückmeldungen sind als KI-erzeugt gekennzeichnet; die KI kann sich irren – prüft sie selbst.")) : null,
+    withAi ? para(t("Nein. Die KI zeigt nur, welche Punkte der Checkliste deine Antwort schon erfüllt, und gibt Hinweise – keine Noten. Über deine Arbeit entscheidet deine Lehrkraft. Die Rückmeldungen sind als KI-erzeugt gekennzeichnet; die KI kann sich irren – prüfe sie selbst.",
+      "Nein. Die KI zeigt nur, welche Punkte der Checkliste eure Antwort schon erfüllt, und gibt Hinweise – keine Noten. Über eure Arbeit entscheidet eure Lehrkraft. Die Rückmeldungen sind als KI-erzeugt gekennzeichnet; die KI kann sich irren – prüft sie selbst.")) : null,
     // Widerspruch gegen die Tippzeit-Messung: eigener Abschnitt mit dem Schalter (bzw. auf „Impressum & Datenschutz“, wo er steht),
     // getrennt von „Deine Rechte“ (Art. 21 Abs. 4 DSGVO) – dort nur ein kurzer Verweis
     tt ? head(TT_OBJ_HEAD) : null,
@@ -9557,9 +9555,8 @@ const FBT_NO_AI_MORE = "Ein KI-Dienst ist für dieses Feibeitsblatt gerade nicht
 const fbtFallback = (open, reason, later) => `Ein weiteres KI-Feedback${open.length === 1 ? " zu Aufgabe " + open[0] : ""} ist gerade nicht möglich (${reason}). Du kannst es ${later} noch einmal versuchen oder trotzdem abgeben.`;
 /* Während einer Anfrage zu einzelnen Aufgaben bleiben die übrigen Felder bearbeitbar: Arbeitet die Schüler:in gerade in einem Eingabefeld
    (el = das Element mit dem Fokus, answer = ein Antwortfeld bzw. eine Tabellenzelle darin), holt die ankommende Rückmeldung weder den Fokus
-   noch scrollt sie weg – die Statuszeile sagt an, dass sie da ist (fbtArrived) */
+   noch scrollt sie weg – die Statuszeile sagt an, dass sie da ist (ckArrived, Block CHECK) */
 const fbtBusyIn = (el, answer) => !!el && (!!answer || el.isContentEditable === true || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
-const fbtArrived = (nums) => `Dein KI-Feedback ${fbtTo(nums)} ist da – es steht ${nums.length === 1 ? "" : "jeweils "}unter deiner Antwort.`;
 // Zwischenstand-PDF: Zeile „Stand:“ (… · KI-Feedback zu den Aufgaben 1 und 3 erhalten)
 const fbtGot = (feedback) => (fbtPartial(feedback) ? fbtTo(fbtNums(feedback)) + " erhalten" : "schon erhalten");
 // Lehrkraft (Sie-Form über die Schüler:innen): Erstversuch mit KI-Feedback nur zu einzelnen Aufgaben
@@ -9575,7 +9572,7 @@ const fbtMeta = (nums, when, differ) => `KI-Feedback ${fbtTo(nums)}${differ ? ",
  * Abhängigkeiten (test/unit/check.test.mjs liest diesen Block). Die KI prüft je Aufgabe, welche Punkte der bestätigten Checkliste die Antwort
  * schon erfüllt (grün, Haken) und welche noch nicht (rot, Sanduhr); beim Lückentext je Lücke. Je Aufgabe höchstens CHECK_MAX Prüfungen,
  * beim Lückentext GAP_CHECK_MAX – die letzte sagt die richtigen Wörter der noch falschen Lücken vor; nach jeder Prüfung einmal
- * „Ausführlichere Hinweise“. Gezählt wird nur im Browser (Zwischenstand; wie früher „einmal“). Datensatz je Aufgabe (S.feedback[i],
+ * „Ausführlichere Hinweise“. Gezählt wird nur im Browser (Zwischenstand; wie früher „einmal“). Datensatz je Aufgabe (feedback[i] im Zustand,
  * Zwischenstand, Erstversuch, Abgabe, Live):
  *   {v:2, kind:"list"|"gap", points:[Text] (list: Punkte der letzten Prüfung) | n (gap: Zahl der Lücken),
  *    checks:[{at, ok:[Boolean], p?:[Text] (Punkte dieser Prüfung, falls sie sich seither geändert haben), reveal?:[Wort|null] (gap: die
@@ -9591,7 +9588,7 @@ const ckLeft = (f, kind) => Math.max(0, ckMax(ckIsRec(f) ? f.kind : kind) - ckUs
 const ckLast = (f) => (ckIsRec(f) && f.checks.length ? f.checks[f.checks.length - 1] : null);
 const ckPointsOf = (f, c) => (c && Array.isArray(c.p) ? c.p : f.points || []);   // Punkte, mit denen eine Prüfung verglichen hat
 const ckLine = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
-const ckPts = (a) => (Array.isArray(a) ? a.slice(0, CK_POINTS).map((x) => ckLine(x, CK_POINT)).filter(Boolean) : []);
+const ckPts = (a) => (Array.isArray(a) ? a.slice(0, CK_POINTS).filter((x) => typeof x === "string").map((x) => ckLine(x, CK_POINT)).filter(Boolean) : []);
 const ckBools = (a, n) => Array.isArray(a) && a.length === n && a.every((x) => typeof x === "boolean");
 const ckReveal = (a, ok) => (Array.isArray(a) && a.length === ok.length ? a.map((w, k) => (!ok[k] && typeof w === "string" && w.trim() ? ckLine(w, CK_WORD) : null)) : null);
 // fremde Daten (Zwischenstand, Live, Abgabe für die Lehrkraft) prüfen und kappen → Datensatz v2 oder null
@@ -9739,8 +9736,8 @@ const ckNothing = (empty, same, list) => (!same.length ? "Bitte beantworte zuers
 const CK_SAME_ONE = "Du hast deine Antwort seit dem letzten KI-Feedback nicht verändert. Überarbeite sie zuerst – dann lohnt sich eine neue Prüfung.";
 const ckFinText = (has, vol) => (has
   ? `Hast du deine Antworten überarbeitet, kannst du sie erneut von der KI prüfen lassen – zu jeder Aufgabe bis zu ${CHECK_MAX}-mal (beim Lückentext ${GAP_CHECK_MAX}-mal). ${vol}`
-  : `Wenn du alle Aufgaben bearbeitet hast, kannst du die KI um ein Feedback bitten: Sie vergleicht deine Antworten mit der Checkliste deiner Lehrkraft. ${vol}`);
-const CK_REVISE = "Grün mit Haken markierte Punkte erfüllt deine Antwort schon, rot mit Sanduhr markierte fehlen noch. Baue die fehlenden Punkte ein und lass deine Antwort danach erneut prüfen. " +
+  : `Wenn du alle Aufgaben bearbeitet hast, kannst du die KI um ein Feedback bitten – sie vergleicht deine Antworten mit der Checkliste deiner Lehrkraft. ${vol}`);
+const CK_REVISE = "Grün markierte Punkte erfüllt deine Antwort schon, rot markierte (mit der Sanduhr) fehlen noch. Baue die fehlenden Punkte ein und lass deine Antwort danach erneut prüfen. " +
   "Wenn du fertig bist, klicke auf „Abgeben“ – abgegeben werden deine Antworten vom ersten KI-Feedback und deine überarbeiteten Antworten.";
 const CK_ED_HINT = "Du hast KI-Feedback erhalten. Überarbeite deine Antworten mithilfe der Checkliste und gib danach ganz unten ab.";
 const ckArrived = (nums, to) => `Dein KI-Feedback ${to(nums)} ist da – es steht ${nums.length === 1 ? "" : "jeweils "}unter deiner Antwort.`;
@@ -11276,7 +11273,7 @@ async function liveSubSend(L) {
   if (L.pendSub !== p) return;
   if (await liveSend(L, Object.assign({ t: "sub", attempt: p.attempt }, p.receivedAt ? { receivedAt: p.receivedAt } : null, sol ? { sol } : null))) { if (sol) L.solLast = last; }
 }
-// Lösungen im Raum auf den neuesten Stand bringen (Checkliste geladen, finale KI-Rückmeldung da oder endgültig nicht)
+// Lösungen im Raum auf den neuesten Stand bringen (Lösungen der Lehrkraft geholt bzw. endgültig nicht ladbar)
 function liveSolPush(sub) { const L = S.live; if (L && L.iSubmitted && sub && S.lastSubmission === sub) liveSolSend(L); }
 async function liveSolSend(L) {
   const sub = S.lastSubmission;
@@ -11683,7 +11680,7 @@ function gapSpecDom(spec) {
     text: "[" + (k + 1) + ": " + ((gaps[k] && [gaps[k].a].concat(gaps[k].alts || []).join(" / ")) || "–") + "]" }) : null]).filter(Boolean));
   return h("div", { class: "ansinfo" }, [h("span", { class: "task-label", text: `Antwortart: Lückentext ${GAP_MODE_TEXT[spec.mode]} – ${N} ${N === 1 ? "Lücke" : "Lücken"}` }), txt,
     spec.mode === "bank" && spec.extra && spec.extra.length ? h("p", { text: "Ablenker: " + spec.extra.join(", ") }) : null,
-    h("p", { class: "fhint", text: "Die Lösungen sehen die Schüler:innen nicht; die KI bekommt sie fürs KI-Feedback und die finale KI-Rückmeldung." })]);
+    h("p", { class: "fhint", text: "Die Lösungen sehen die Schüler:innen erst nach ihrer Abgabe (in der Lösungs-PDF); die KI bekommt sie zum Prüfen der Lücken." })]);
 }
 function teacherFiles(code, metas, n) {
   const list = cleanFiles(metas);
@@ -12165,12 +12162,13 @@ function fb2Of(p) {
   if (!p.feedback2) return null;
   return { results: changed.map((c, i) => (c ? p.feedback2.results[i] || null : normFb(p.feedback[i] || {}))), same: false, kept: changed.map((c) => !c), at: p.feedback2.at };
 }
-// Lösungs-PDF einer Abgabe aus der Übersicht: dieselbe Datei, die die Schülerin bzw. der Schüler nach der Abgabe bekommt (makeSolutionsPdf)
-function teacherSolutionsSub(s, checklist) {
+// Lösungs-PDF einer Abgabe aus der Übersicht: dieselbe Datei, die die Schülerin bzw. der Schüler nach der Abgabe bekommt (makeSolutionsPdf),
+// mit den Lösungen der Lehrkraft (sol, teacherSolLoad) und dem Material des Blattes im Anhang
+function teacherSolutionsSub(s, sol) {
   const p = s.p, tasks = (T.selSheet && T.selSheet.tasks) || [];
   const n = tasks.length ? Math.min(Math.max(p.answers.length, tasks.length), 30) : Math.min(p.answers.length, 30);
   const fb2 = fb2Of(p), withFb = Array.isArray(p.feedback);
-  return { code: T.sel, title: (T.selSheet && T.selSheet.title) || "", tasks: Array.from({ length: n }, (_, i) => (tasks[i] ? String(tasks[i].text || "") : "")),
+  return { code: T.sel, title: (T.selSheet && T.selSheet.title) || "", teacher: true, tasks: Array.from({ length: n }, (_, i) => (tasks[i] ? String(tasks[i].text || "") : "")),
     kinds: Array.from({ length: n }, (_, i) => (tasks[i] ? cleanAnswer(tasks[i].answer).type : "text")), person: p.person,
     gapParts: gapPartsOf(Array.from({ length: n }, (_, i) => (tasks[i] ? cleanAnswer(tasks[i].answer, true) : null))),
     boxes: boxGaps(tasks, cleanMaterial),   // Infokästen der Lehrkraft an ihrer Stelle (Block BOX)
@@ -12178,19 +12176,21 @@ function teacherSolutionsSub(s, checklist) {
       (p.answers[i] || {}).photo ? { photo: p.answers[i].photo } : null)),   // Antwortart Foto: das Foto für die Lösungs-PDF
     // ältere Abgaben ohne noAi: wie in den Details „nicht möglich“ (noAiNote)
     feedback: withFb ? p.feedback : null, feedbackError: p.feedbackError || "", noAi: p.noAi || (withFb ? "" : "unavailable"), receivedAt: s.receivedAt,
-    // nicht übermittelt: gewählt (bzw. bei älteren Abgaben: mit erstem Feedback), aber keine gespeichert; abgewählt sagt die PDF selbst
-    feedback2: fb2, fb2Missing: !fb2 && !p.finalMismatch && (p.finalWanted === true || (!p.finalMode && withFb)), finalWanted: p.finalWanted === false ? false : undefined,
-    finalMismatch: !!p.finalMismatch,
-    checklist: checklist || false };   // statt der fehlenden Rückmeldung die Checkliste (beim Klick geladen, teacherChecklistLoad)
+    feedback2: fb2 && fb2.final ? fb2 : null,   // ältere Abgaben: die finale KI-Rückmeldung von damals
+    sol: sol || null,
+    media: { material: tasks.map((t) => t.material), images: tasks.map((t) => cleanImages(t.images)), files: tasks.map((t) => cleanFiles(t.files)), videos: tasks.map((t) => cleanVideos(t.videos)) } };
 }
-// Gespeicherte Checkliste des ausgewählten Blattes für die Lösungs-PDF aus der Übersicht (wie bei den Schüler:innen) → {ai, points} | false
-async function teacherChecklistLoad() {
-  try {
-    const r = await TA(ckPath(T.sel));
-    const fin = r && r.checklist && r.checklist.final;
-    const points = fin && Array.isArray(fin.tasks) ? fin.tasks.slice(0, 30).map((t) => (t && Array.isArray(t.points) ? t.points.filter((x) => typeof x === "string" && x.trim()).slice(0, CHECK_POINTS) : [])) : [];
-    return points.some((x) => x.length) ? { ai: fin.ai === true, points } : false;
-  } catch (e) { if (handleAuthError(e)) throw e; return false; }
+// Lösungen des ausgewählten Blattes für die Lösungs-PDF aus der Übersicht – wie die Schüler:innen sie nach der Abgabe bekommen: bestätigte
+// Checkliste, bestätigter Lösungsteil, Lösungen von Lückentexten und Weltkarten (aus dem Blatt) → wie cleanSolution, null = keine
+async function teacherSolLoad() {
+  const code = T.sel, tasks = (T.selSheet && T.selSheet.tasks) || [];
+  const get = (path) => TA(path).catch((e) => { if (handleAuthError(e)) throw e; return null; });
+  const [ck, so] = await Promise.all([get(ckPath(code)), get(soPath(code))]);
+  const fin = ck && ck.checklist && ck.checklist.final, sf = so && so.solution && so.solution.final;
+  const specs = tasks.map((t) => cleanAnswer(t.answer, true));
+  return cleanSolution({ checklist: fin ? { ai: fin.ai, tasks: fin.tasks } : null, solution: sf ? { ai: sf.ai, tasks: sf.tasks, sachlage: sf.sachlage, terms: sf.terms } : null,
+    gaps: specs.map((a) => (a.type === "gap" && Array.isArray(a.gaps) ? a.gaps.map((g) => String((g && g.a) || "")) : null)),
+    maps: specs.map((a) => (a.type === "map" && Array.isArray(a.items) ? a.items.map((it) => ({ label: it.label, countries: (it.countries || []).map((c) => c.name) })) : null)) }, tasks.length);
 }
 // „Feibeitsblatt-Loesungen-K7Q-M4X-8b-MaxMu-2026-10-27.pdf“ – Klasse und Kürzel, damit sich die Dateien unterscheiden (nie der Geburtstag)
 function teacherSolutionsName(s) {
@@ -12270,7 +12270,15 @@ function buildDetail(s, older) {
     };
     const f = Array.isArray(p.feedback) && p.feedback[i] ? normFb(p.feedback[i]) : null;
     const fbEl = markAi(h("div", { class: "dfb" }), "feedback", hasAiPoints(f));
-    if (f) {   // zu verschiedenen Zeitpunkten angefordert (einzelne Aufgaben): der Zeitpunkt je Aufgabe
+    if (f && ckIsRec(f)) {   // Abgleich mit der Checkliste (Block CHECK): letzte Prüfung, Verlauf, ausführlichere Hinweise
+      const c = ckLast(f);
+      fbEl.appendChild(h("p", { class: "fb-head", text: `KI-Feedback: ${ckUsed(f)} von ${ckMax(f.kind)} Prüfungen` + (c.at && toDate(c.at) ? ` (zuletzt am ${fmtDT(c.at)})` : "") }));
+      fbEl.appendChild(h("p", { class: "fb-note", text: f.kind === "gap" ? "Lücken bei der letzten Prüfung:" : "Checkliste bei der letzten Prüfung:" }));
+      fbEl.appendChild(h("ul", { class: "ck-list" }, c.ok.map((ok, k) => h("li", { class: ok ? "ck-ok" : "ck-miss" },
+        [ckIcon(ok), h("span", { class: "sr-only", text: ok ? CK_OK_SR : CK_MISS_SR }), h("span", { class: "ck-text", text: ckItemText(f, c, k, null) })]))));
+      if (f.checks.length > 1) fbEl.appendChild(h("p", { class: "fb-note", text: "Verlauf: " + f.checks.map((x, k) => `Prüfung ${k + 1}: ${x.ok.filter(Boolean).length} von ${x.ok.length} erfüllt`).join(" · ") }));
+      f.checks.forEach((x, k) => { if (x.hint) fbEl.appendChild(h("p", { class: "fb-note", text: `Ausführlichere Hinweise zu Prüfung ${k + 1} (von einer KI erzeugt): ${x.hint.text}` })); });
+    } else if (f) {   // zu verschiedenen Zeitpunkten angefordert (einzelne Aufgaben): der Zeitpunkt je Aufgabe
       fbEl.appendChild(h("p", { class: "fb-head", text: "Angezeigtes KI-Feedback" + (atsDiffer && p.feedbackAts[i] ? ` (am ${fmtDT(p.feedbackAts[i])})` : "") }));
       if (f.covered.length) fbEl.append(h("p", { class: "fb-ok", text: "Gelingt schon:" }), h("ul", { class: "fb-ok" }, f.covered.map((x) => h("li", { text: x }))));
       if (f.missing.length) fbEl.append(h("p", { class: "fb-miss", text: "Tipps zum Überarbeiten:" }), h("ul", { class: "fb-miss" }, f.missing.map((x) => h("li", { text: x }))));
@@ -12335,13 +12343,18 @@ function buildDetail(s, older) {
   const pdf = isFirst ? null : h("button", { type: "button", class: "btn small dpdf", text: "Lösungs-PDF herunterladen" });
   if (pdf) pdf.addEventListener("click", async () => {
     const st = $("t-subs-status"), code = T.sel;
+    if (pdf.getAttribute("aria-busy") === "true") return;
+    pdf.setAttribute("aria-busy", "true");
+    setStatus(st, "Die Lösungs-PDF wird erstellt … das kann einen Moment dauern.", "busy");
     try {
-      // ohne finale Rückmeldung wie bei den Schüler:innen die Checkliste des Blattes (nur dann geladen)
-      const checklist = await teacherChecklistLoad();   // wie bei den Schüler:innen: auch bei Aufgaben ohne KI-Rückmeldung
+      const sol = await teacherSolLoad();   // Checkliste, Lösungsteil, Lösungen – wie bei den Schüler:innen
       if (T.sel !== code) return;   // inzwischen ein anderes Blatt gewählt oder abgemeldet
-      downloadBlob(new Blob([makeSolutionsPdf(teacherSolutionsSub(s, checklist))], { type: "application/pdf" }), teacherSolutionsName(s));
+      const bytes = await makeSolutionsPdf(teacherSolutionsSub(s, sol));
+      if (T.sel !== code) return;
+      downloadBlob(new Blob([bytes], { type: "application/pdf" }), teacherSolutionsName(s));
       setStatus(st, "", "");
     } catch (e) { if (!handleAuthError(e)) setStatus(st, "Die PDF-Datei konnte nicht erstellt werden. Bitte versuchen Sie es erneut.", "bad"); }
+    finally { pdf.removeAttribute("aria-busy"); }
   });
   box.appendChild(h("div", { class: "ddel" }, [pdf, del]));
   return box;
@@ -12966,8 +12979,8 @@ $("t-del-sheet").addEventListener("click", async () => {
 /* ---------- Checkliste (Lehrkraft): beim Anlegen bestätigt, für die Lösungs-PDF und das analoge Arbeitsblatt ----------
  * Ein Editor (#ck-box) in drei Lagen (CK.mode): "create" – gleich nach „Code generieren“ im Ergebnis des Blatt-Editors (#b-ck-slot):
  * die KI schlägt einmal vor (POST, als Entwurf beim Blatt gespeichert), die Lehrkraft prüft, ändert und bestätigt (PUT – ab jetzt
- * öffentlich: Lösungs-PDF der Schüler:innen, wenn die finale KI-Rückmeldung fehlt, und QR-Code des analogen Arbeitsblattes);
- * "edit" – „Checkliste bearbeiten“ in den Blattdetails (#tv-analog, speichern ohne PDF); "analog" – „Analoges Arbeitsblatt“ ohne
+ * öffentlich und Grundlage des KI-Feedbacks: Lösungs-PDF der Schüler:innen und QR-Code des analogen Arbeitsblattes; danach der Lösungsteil, #so-box);
+ * "edit" – „Checkliste und Lösungsteil bearbeiten“ in den Blattdetails (#tv-analog, speichern ohne PDF); "analog" – „Analoges Arbeitsblatt“ ohne
  * bestätigte Checkliste (ältere Blätter): speichern und PDF wie bisher. Mit bestätigter Checkliste lädt „Notfall-Feibeitsblatt (analog)
  * als PDF herunterladen“ das PDF direkt (openAnalog) – ohne noch einmal zu fragen. Der Editor wird zwischen den Ansichten verschoben (ckMount),
  * es gibt ihn nur einmal. Abbruchzähler T.analogRun wie T.importRun/T.exportRun: nach Verlassen oder Abmelden kommt nichts mehr an. */

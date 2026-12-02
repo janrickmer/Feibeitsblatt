@@ -861,159 +861,35 @@ test("typing: Datenschutzhinweis – Wirkung und Geltungsbereich des Schalters f
     "Bei deiner Abgabe sieht deine Lehrkraft dann „ohne Messung (widersprochen)“ – das ist dein Recht und für deine Lehrkraft kein Anlass für einen Verdacht. Nimmst du den Haken wieder weg, misst die Seite erst ab dann wieder.");
 });
 
-test("typing: nach der Abgabe – keine Nutzlast und keine Tippzeiten mehr gehalten; die finale Rückmeldung speichert der Server, nichts wird nachgereicht", () => {
+test("typing: nach der Abgabe – keine Nutzlast und keine Tippzeiten mehr gehalten; keine finale KI-Rückmeldung, nichts wird nachgereicht", () => {
   const body = (start, end) => { const a = html.indexOf(start), b = html.indexOf(end, a); assert.ok(a > 0 && b > a, start); return html.slice(a, b); };
-  // die Frist für „Rückmeldung erneut anfordern“: so lange, wie der Server eine finale Anfrage annimmt
-  assert.match(html, /const FB2_WINDOW_MS = 15 \* 60e3;/);
+  // die Lösungen der Lehrkraft gibt es so lange, wie der Server eine Anfrage zur eigenen Abgabe annimmt
+  assert.match(html, /const SOL_WINDOW_MS = 15 \* 60e3;/);
   assert.equal(15 * 60e3, REPLACE_WINDOW_MS);
-  // das Nachreichen gibt es nicht mehr: kein feedback2 an /api/submit, keine gehaltene Nutzlast, kein Widerspruch-Nachführen für sie
-  for (const x of ["fb2Base", "sendFeedback2", "fb2Hold", "fb2Release", "fb2FollowOptOut", "fb2OptedOut", "fb2Reach", "TT_HELD", 'stage: "feedback2"', "FB2_HOLD_MS"])
+  // das Nachreichen und die finale KI-Rückmeldung gibt es nicht mehr: kein feedback2 an /api/submit, keine gehaltene Nutzlast, keine Wartezeit
+  for (const x of ["fb2Base", "sendFeedback2", "fb2Hold", "fb2Release", "fb2FollowOptOut", "fb2OptedOut", "fb2Reach", "TT_HELD", 'stage: "feedback2"', "FB2_HOLD_MS",
+    "requestFinalFeedback(", "doneGate(", "finalWaitOf(", "fb2Check(", 'id="done-fb"', 'id="fw-save"'])
     assert.ok(!html.includes(x), x);
   // S.lastSubmission (daraus entstehen die PDF-Dateien der Schüler:innen) trägt nie die Nutzlast, ihre Tippzeiten oder den Schlüssel
   const last = body("S.lastSubmission = {", "};");
   for (const x of ["payload,", "payload:", "typing", "pub"]) assert.ok(!last.includes(x), x);
-  for (const f of ["function makeSolutionsPdf(", "function escPdfPages("]) {
+  for (const f of ["function makeSolutionsPdf(", "function escPdfPages(", "function solLoadMedia("]) {
     const src = body(f, "\n}\n");
     for (const x of ["typing", ".payload"]) assert.ok(!src.includes(x), f + " " + x);
   }
-  // nach der Abgabe: die Tippzeiten der ersten Fassung weg, die Nutzlast wird nicht gemerkt; die Frist zählt ab dem Absenden (nie länger als beim Server)
+  // nach der Abgabe: die Tippzeiten der ersten Fassung weg, die Nutzlast wird nicht gemerkt; dann die Lösungen der Lehrkraft (ohne Tippzeiten)
   const submit = body("async function submitAll()", "\n}\n");
-  const kSent = submit.indexOf("await sendSealed(payload"), kAt = submit.indexOf("const sentAt = Date.now(), sentMono = performance.now();");
-  assert.ok(kAt > 0 && kSent > kAt);
+  const kSent = submit.indexOf("await sendSealed(payload");
+  assert.ok(kSent > 0);
   assert.ok(submit.indexOf("S.firstTyping = null;") > kSent);
-  assert.ok(last.includes("fb2Until: sentAt + FB2_WINDOW_MS, fb2Mono: sentMono + FB2_WINDOW_MS,"));
-  assert.ok(last.includes("waitSec: finalWaitOf(S.sheet.finalWaitSec),"));
-  // nach dem Senden wird die Nutzlast nur noch gelesen (Angaben, Antworten, Feedback, Vermerke für S.lastSubmission) – nie gemerkt
+  assert.ok(submit.indexOf("loadSolution(S.lastSubmission)") > kSent);
   const after = submit.slice(submit.indexOf("\n", kSent));
-  assert.deepEqual([...new Set(after.match(/\bpayload\b(\.\w+)?/g))].sort(), ["payload.answers", "payload.feedback", "payload.feedbackError", "payload.finalWanted", "payload.noAi", "payload.person"]);
-  // die finale Rückmeldung: einmal POST /api/feedback (final: true), danach nur der ruhige Hinweis, wenn der Server sie nicht gespeichert hat
-  const req = body("async function requestFinalFeedback()", "\n}\n");
-  assert.ok(req.includes("if (!sub || !sub.fb2Want) return;"));
-  assert.ok(req.includes("fb2TeacherShow(sub, r.stored);"));
-  assert.ok(!req.includes("/api/submit"));
+  assert.deepEqual([...new Set(after.match(/\bpayload\b(\.\w+)?/g))].sort(), ["payload.answers", "payload.feedback", "payload.feedbackError", "payload.noAi", "payload.person"]);
+  // POST /api/solution: nur Code, Kennung der Bearbeitung und Eingang – keine Antworten, keine Tippzeiten
+  const ls = body("function loadSolution(sub) {", "\n}\n");
+  assert.ok(ls.includes("body: { code: sub.code, attempt: sub.attempt, receivedAt: sub.serverAt }"));
   // der Widerspruch aus einem anderen Tab betrifft nach der Abgabe nichts mehr auf dieser Seite (ttFollowStored endet bei S.submitted)
   assert.ok(!body('window.addEventListener("storage", (e) => {', "\n});\n").includes("fb2"));
-});
-
-test("finale Rückmeldung: Hinweise unter der Rückmeldung (nicht für die Lehrkraft gespeichert) und unter „Rückmeldung erneut anfordern“ (Frist vorbei) – ruhig, ohne Tippzeiten", () => {
-  const body = (start, end) => { const a = html.indexOf(start), b = html.indexOf(end, a); assert.ok(a > 0 && b > a, start); return html.slice(a, b); };
-  const X = new Function(body("const FB2_WINDOW_MS = ", "// Frist für eine (neue) finale Anfrage vorbei?") + "\nreturn { FB2_MIN, FB2_TEACHER_FAILED, fb2RetryText };")();
-  assert.equal(X.FB2_MIN, REPLACE_WINDOW_MS / 60e3);
-  // „Die finale KI-Rückmeldung“ wie im Abgabe-Dialog; nie behaupten, was die Lehrkraft jetzt hat (Abgabe bzw. Blatt womöglich gelöscht)
-  assert.equal(X.FB2_TEACHER_FAILED, "Die finale KI-Rückmeldung ließ sich nicht an deine Lehrkraft übermitteln. Deine Abgabe ist davon nicht betroffen.");
-  assert.doesNotMatch(X.FB2_TEACHER_FAILED, /sie hat|hat deine Abgabe|bekommt deine Abgabe/);
-  // so kündigt es der Abgabe-Dialog an (fb2DialogLine): der Server speichert sie verschlüsselt zur Abgabe, dort liest sie nur die Lehrkraft
-  assert.match(html, /"der Server speichert sie verschlüsselt zu deiner Abgabe, dort kann sie nur deine Lehrkraft lesen\. " \+ recipientSentence\(\)/);
-  assert.ok(!html.includes("geht verschlüsselt auch an deine Lehrkraft") && !html.includes("auch an eure Lehrkraft geht"));
-  // nach Ablauf der Frist nimmt der Server keine finale Anfrage mehr an (final_expired) – der Text sagt es, der Knopf verschwindet
-  assert.equal(X.fb2RetryText(true), "Seit deiner Abgabe sind mehr als 15 Minuten vergangen – eine finale KI-Rückmeldung ist jetzt nicht mehr möglich.");
-  assert.equal(X.fb2RetryText(false), "");
-  // keine Tippzeit-Sätze an sichtbaren Stellen (wie NO_TT in den E2E-Tests) – auch nicht in den Dialog- und Datenschutzsätzen zur finalen Rückmeldung
-  const NO_TT = /Tippzeit|misst|Messung|gemessen|Zeitmess|Schreibprozess|widersprech|Widerspruch|Schalter|Haken/i;
-  for (const x of [X.FB2_TEACHER_FAILED, X.fb2RetryText(true)]) assert.doesNotMatch(x, NO_TT);
-  for (const x of [body("const fb2DialogLine = ", ";\n"), body("const FB2_SEND = ", ";\n"), body("  fb2Send: ", ",\n")]) assert.doesNotMatch(x, NO_TT);
-  // angezeigt nur, wenn der Server sie nicht gespeichert hat und dieselbe Abgabe noch dasteht – erst einblenden, dann füllen (liveFill)
-  const show = body("function fb2TeacherShow(", "\n}\n") + "\n}\n";
-  const run = (stored, same = true) => {
-    const sub = {}, calls = [], el = { id: "done-fb-teacher" };
-    const S = { lastSubmission: same ? sub : {} };
-    new Function("S", "$", "liveFill", "FB2_TEACHER_FAILED", show + "\nreturn fb2TeacherShow;")(S, (id) => (id === "done-fb-teacher" ? el : null),
-      (a, b, text, still) => calls.push({ a, b, text, still: still() }), X.FB2_TEACHER_FAILED)(sub, stored);
-    return calls;
-  };
-  assert.deepEqual(run(true), []);
-  for (const st of [false, undefined, null, "true", 1]) assert.deepEqual(run(st).map((c) => [c.text, c.still]), [[X.FB2_TEACHER_FAILED, true]]);
-  assert.deepEqual(run(false, false), []);   // inzwischen „Neues Feibeitsblatt öffnen“
-  assert.match(html, /<p class="donefb-note hidden" id="done-fb-teacher" role="status"><\/p>/);
-  assert.match(html, /<button type="button" class="btn ghost small hidden" id="done-fb-retry" aria-describedby="done-fb-retry-note">Rückmeldung erneut anfordern<\/button>\s*<p class="donefb-note hidden" id="done-fb-retry-note" role="status"><\/p>/);
-});
-
-test("finale Rückmeldung: fb2Check rechnet die Frist nach, solange „Rückmeldung erneut anfordern“ dasteht – auch wenn die Wanduhr springt (Ruhezustand) oder zurückgestellt wird", () => {
-  const body = (start, end) => { const a = html.indexOf(start), b = html.indexOf(end, a); assert.ok(a > 0 && b > a, start); return html.slice(a, b); };
-  const src = body("const FB2_WINDOW_MS = ", "// Unter der Rückmeldung, wenn der Server sie nicht");
-  // nachgebaut: Wanduhr (Date.now) und Zeitgeber-Uhr (performance.now) getrennt steuerbar, Zeitgeber werden nur aufgezeichnet
-  const el = (hidden) => {
-    const cls = new Set(hidden ? ["hidden"] : []);
-    return { textContent: "", classList: { contains: (c) => cls.has(c), add: (c) => cls.add(c), remove: (c) => cls.delete(c) } };
-  };
-  const run = ({ wallLeft, monoLeft, visible = true, sub: has = true, failText = "" }) => {
-    let wall = 1_800_000_000_000, mono = 5_000;
-    const timers = [], fills = [], status = [];
-    const sub = { fb2Until: wall + wallLeft, fb2Mono: mono + monoLeft, fb2FailText: failText };
-    const els = { "done-fb-retry": el(!visible), "done-fb-retry-note": el(true), "done-fb-status": el(false) };
-    const S = { lastSubmission: has ? sub : null };
-    const env = { S, $: (id) => els[id], Date: { now: () => wall }, performance: { now: () => mono },
-      setTimeout: (f, ms) => { timers.push(ms); return timers.length; }, clearTimeout: () => {},
-      liveFill: (box, t, text) => { fills.push(text); box.classList.remove("hidden"); t.textContent = text; },
-      fb2StatusWithChecklist: (s, e, text, cls) => status.push([text, cls]) };
-    const X = new Function(...Object.keys(env), src + "\nreturn { FB2_TICK_MS, fb2Check, fb2Expired };")(...Object.values(env));
-    X.fb2Check();
-    return { X, S, sub, els, timers, fills, status, jump: (dWall, dMono) => { wall += dWall; mono += dMono; } };
-  };
-  const retryHidden = (r) => r.els["done-fb-retry"].classList.contains("hidden");
-  // noch 10 Minuten: Knopf bleibt, nächste Prüfung nach FB2_TICK_MS (nicht erst nach 10 Minuten – ein Zeitgeber zählt die Schlafzeit nicht)
-  let r = run({ wallLeft: 10 * 60e3, monoLeft: 10 * 60e3, failText: "Die KI ist gerade sehr stark ausgelastet. Deine Abgabe ist davon nicht betroffen" });
-  assert.equal(r.X.FB2_TICK_MS, 15e3);
-  assert.deepEqual(r.timers, [15e3]);
-  assert.equal(retryHidden(r), false);
-  assert.deepEqual([r.fills, r.status, r.sub.fb2RetryLate], [[], [], undefined]);
-  // Ruhezustand: die Wanduhr springt 16 Minuten, die Zeitgeber-Uhr kaum → bei der nächsten Prüfung Knopf weg, Hinweis, kein weiterer Zeitgeber
-  r.jump(16 * 60e3, 15e3);
-  r.X.fb2Check();
-  assert.equal(retryHidden(r), true);
-  assert.equal(r.sub.fb2RetryLate, true);
-  assert.deepEqual(r.fills, ["Seit deiner Abgabe sind mehr als 15 Minuten vergangen – eine finale KI-Rückmeldung ist jetzt nicht mehr möglich."]);
-  assert.deepEqual(r.status, [["Die KI ist gerade sehr stark ausgelastet. Deine Abgabe ist davon nicht betroffen.", "bad"]]);   // ohne das Angebot eines neuen Versuchs
-  assert.deepEqual(r.timers, [15e3]);
-  // noch einmal geprüft (z. B. beim Zurückkehren): nichts doppelt
-  r.X.fb2Check();
-  assert.equal(r.fills.length, 1);
-  // kurz vor Ablauf: der letzte Zeitgeber trifft genau die Frist
-  r = run({ wallLeft: 4e3, monoLeft: 4e3 });
-  assert.deepEqual(r.timers, [4e3]);
-  // Wanduhr zurückgestellt (wallLeft groß), seit dem Absenden aber 15 Minuten vergangen (monoLeft ≤ 0) → trotzdem abgelaufen
-  r = run({ wallLeft: 60 * 60e3, monoLeft: 0 });
-  assert.equal(retryHidden(r), true);
-  assert.deepEqual(r.timers, []);
-  assert.equal(r.X.fb2Expired(r.sub), true);
-  // ohne sichtbaren Knopf läuft kein Zeitgeber (auch nicht ohne Abgabe auf der Seite)
-  r = run({ wallLeft: 10 * 60e3, monoLeft: 10 * 60e3, visible: false });
-  assert.deepEqual([r.timers, r.fills, r.sub.fb2RetryLate], [[], [], undefined]);
-  r = run({ wallLeft: 10 * 60e3, monoLeft: 10 * 60e3, sub: false });
-  assert.deepEqual(r.timers, []);
-  // aufgerufen beim Zurückkehren, vor dem Klick (Fokus, Mauszeiger auf dem Knopf), wenn der Knopf erscheint oder verschwindet
-  assert.ok(html.includes('document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") fb2Check(); });'));
-  assert.ok(html.includes('window.addEventListener("pageshow", () => fb2Check());') && html.includes('window.addEventListener("focus", () => fb2Check());'));
-  assert.ok(html.includes('for (const ev of ["focus", "pointerenter"]) $("done-fb-retry").addEventListener(ev, () => fb2Check());'));
-  assert.ok(body("function finalFeedbackFailed(", "\n}\n").includes("fb2Check();"));
-  assert.ok(body("function fb2Drop(", "\n}\n").includes("fb2Check();"));
-  assert.ok(body("function resetFinalFeedback()", "\n}\n").includes("clearTimeout(fb2Check.timer); fb2Check.timer = 0;"));
-});
-
-test("finale Rückmeldung: Wartezeit der Lehrkraft (30/60/90 s) steuert die Sperre des Downloads; die Lehrkraft-Ansicht entschlüsselt die vom Server gespeicherte Rückmeldung", () => {
-  const body = (start, end) => { const a = html.indexOf(start), b = html.indexOf(end, a); assert.ok(a > 0 && b > a, start); return html.slice(a, b); };
-  const W = new Function(body("const FINAL_WAIT_OPTIONS = ", "async function fetchSheet(") + "\nreturn { FINAL_WAIT_OPTIONS, FINAL_WAIT_DEFAULT, finalWaitOf };")();
-  assert.deepEqual(W.FINAL_WAIT_OPTIONS, [30, 60, 90]);
-  assert.equal(W.FINAL_WAIT_DEFAULT, 30);
-  for (const v of [30, 60, 90]) assert.equal(W.finalWaitOf(v), v);
-  for (const v of [undefined, null, 0, 45, 120, "60", 60.5, NaN, [60], {}]) assert.equal(W.finalWaitOf(v), 30);
-  assert.ok(body("async function fetchSheet(", "\n}\n").includes("finalWaitSec: finalWaitOf(sh.finalWaitSec !== undefined ? sh.finalWaitSec : r.finalWaitSec),"));
-  assert.ok(body("function doneGate(", "\n}\n").includes("sub.gateUntil = Date.now() + finalWaitOf(sub.waitSec) * 1000;"));
-  // KI-Einstellungen: drei Optionen mit Legende, Knopf und Statuszeile; gespeichert über PUT /api/teacher/final-wait
-  for (const v of [30, 60, 90]) assert.match(html, new RegExp(`<input type="radio" name="fw" id="fw-${v}" value="${v}">`));
-  assert.match(html, /<legend>Wartezeit auf die finale KI-Rückmeldung<\/legend>/);
-  assert.match(html, /<button type="button" class="btn" id="fw-save">Wartezeit speichern<\/button>/);
-  assert.match(html, /<p class="status" id="fw-status" role="status"><\/p>/);
-  assert.ok(html.includes('TA("/api/teacher/final-wait", { method: "PUT", body: { waitSec: sel } })'));
-  assert.ok(body("async function openAi()", "\n}\n").includes("fwFill(r.finalWaitSec);"));
-  // Lehrkraft: finalEnv mit demselben Schlüssel geöffnet, nur die erwartete Form, gekappt; ein Fehler kostet nur die Rückmeldung
-  const subs = body("async function loadSubs()", "\n}\n");
-  const k = subs.indexOf('if (s.finalEnv && (typeof s.finalEnv === "string" || typeof s.finalEnv === "object")) {');
-  assert.ok(k > subs.indexOf("p.feedback2 = p.feedback2 && typeof p.feedback2"));   // die vom Server gespeicherte gewinnt
-  const part = subs.slice(k, subs.indexOf("} catch (e) { /* bleibt", k));
-  assert.ok(part.includes("await Crypto.open(T.priv, s.finalEnv)"));
-  assert.ok(part.includes('f.kind === "feibeitsblatt-final" && f.v === 1 && Array.isArray(f.results)'));
-  assert.ok(part.includes("f.results.slice(0, 30).map((x) => (x && typeof x === \"object\" ? normFb(x) : null))"));
 });
 
 test("finale Rückmeldung (Lehrkraft): Prüfwert ah – der Browser rechnet ihn genau wie der Worker (bereinigt wie validateAnswers, SHA-256 über JSON); passt er nicht, zeigt die Ansicht die gespeicherte Rückmeldung nicht, nur FINAL_MISMATCH_NOTE", async () => {
