@@ -14,7 +14,7 @@ const blk = (n) => { const a = html.indexOf("/* " + n + ":BEGIN"), b = html.inde
 const block = blk("LIVE");
 const NAMES = "LIVE_WORDS, LIVE_NUM_LEN, LIVE_NUM_MIN, LIVE_NUM_SPAN, LIVE_WORD_MAX, LIVE_ROOM_RE, LIVE_KDF_PREFIX, LIVE_KDF_SALT, LIVE_KDF_ITER, LIVE_INFO_ID, LIVE_INFO_ENC, " +
   "LIVE_CREATE_TRIES, LIVE_PV_MS, LIVE_SET_IDLE_MS, LIVE_SET_MAX_MS, LIVE_UNLOCK_MS, LIVE_PING_MS, LIVE_PONG_MS, LIVE_INIT_MS, LIVE_ACK_MS, LIVE_RETRY_MAX_MS, LIVE_GRACE_MS, " +
-  "LIVE_MSG_WINDOW_MS, LIVE_PV_BUDGET, LIVE_SET_BUDGET, LIVE_SOL_MAX, LIVE_TEXT_MAX, LIVE_PHOTO_MAX, LIVE_META_MAX, LIVE_IDLE_DAYS, LIVE_FB2_PENDING_MS, " +
+  "LIVE_MSG_WINDOW_MS, LIVE_PV_BUDGET, LIVE_SET_BUDGET, LIVE_SOL_MAX, LIVE_TEXT_MAX, LIVE_PHOTO_MAX, LIVE_META_MAX, LIVE_IDLE_DAYS, LIVE_SOL_PENDING_MS, " +
   "liveRandom, liveWord, liveNumber, normLiveWord, normLiveNumber, liveWordOk, liveNumberOk, liveB64, liveUnB64, liveDerive, liveSeal, liveOpen, liveWsUrl, liveRetryMs, " +
   "liveHold, liveHeld, liveExpire, liveBudget, liveReconcile, liveCleanMeta, liveCleanAnswer, liveCleanFb, liveCleanSig, liveCleanSub, liveLastOut, liveLastIn, liveFits, " +
   "LIVE_MODE_D, LIVE_SETUP, LIVE_SETUP_FAIL, LIVE_LOCAL_HINT, LIVE_INFO_TEXT, LIVE_JOINING, LIVE_JOIN_WORD, LIVE_JOIN_NUM, LIVE_JOIN_WRONG, LIVE_JOIN_FAIL, LIVE_OTHER_SHEET, " +
@@ -167,8 +167,11 @@ test("live: Entschlüsseltes ist fremde Eingabe – Angaben, Antwort, Feedback, 
   assert.deepEqual(L.liveCleanAnswer({ t: "[Foto]", p: "data:image/jpeg;base64,/9j/AAAA", d: "fertig" }, 8000, photo), { t: "[Foto]", p: "data:image/jpeg;base64,/9j/AAAA" });
   assert.deepEqual(L.liveCleanAnswer({ t: "", p: "", d: "open" }, 8000, photo), { t: "", p: "" });
   const norm = (f) => ({ covered: Array.isArray(f.covered) ? f.covered.filter((x) => typeof x === "string") : [], missing: [] });
-  assert.deepEqual(L.liveCleanFb({ first: "abcdef", fb: { covered: ["gut", 5] }, at: "2026-11-24T08:00:00.000Z" }, 3, norm), { first: "abc", fb: { covered: ["gut"], missing: [] }, at: "2026-11-24T08:00:00.000Z" });
+  assert.deepEqual(L.liveCleanFb({ first: "abcdef", fb: { covered: ["gut", 5] }, at: "2026-11-24T08:00:00.000Z" }, 3, norm), { first: "abc", fb: { covered: ["gut"], missing: [] }, at: "2026-11-24T08:00:00.000Z", checked: null });
   assert.equal(L.liveCleanFb({ first: "a", fb: { covered: [] } }, 9, norm).at, null);
+  // Text bei der letzten Prüfung (für „seither unverändert“ und die Hinweise) – gekappt; ein unbrauchbarer Datensatz (norm → null) zählt nicht
+  assert.equal(L.liveCleanFb({ first: "a", fb: {}, checked: "abcdef" }, 3, norm).checked, "abc");
+  assert.equal(L.liveCleanFb({ first: "a", fb: {} }, 9, () => null), null);
   for (const bad of [null, [], { first: 5, fb: {} }, { first: "a" }, { first: "a", fb: [] }, { first: "a", fb: "x" }]) assert.equal(L.liveCleanFb(bad, 9, norm), null);
   for (const [o, sig] of [[{ sig: "1,3" }, "1,3"], [{ sig: "" }, ""], [{ sig: "12" }, "12"], [{ sig: "1,x" }, null], [{ sig: 5 }, null], [null, null], [{ sig: "1,,2" }, null], [{ sig: "123" }, null]])
     assert.equal(L.liveCleanSig(o), sig, JSON.stringify(o));
@@ -244,12 +247,13 @@ test("live: Texte – Wortlaut der Vorgaben, du-/ihr-Form, nie ein Wort zur Tipp
   assert.equal(L.LIVE_LEAVE_BTN, "Gruppenarbeit verlassen");
   assert.deepEqual([L.LIVE_LEAVE.title, L.LIVE_LEAVE.text], ["Gruppenarbeit verlassen?", "Der gemeinsame Stand bleibt für eure Gruppe erhalten. Mit dem Code des Feibeitsblattes, dem Zugangswort und dem Zahlencode kannst du dich wieder dazuschalten."]);
   assert.equal(L.LIVE_PDF_BTN, "Stand als PDF-Datei sichern");
-  assert.deepEqual(L.LIVE_ASK_FB, { title: "Erst die Gruppe fragen", text: "Das KI-Feedback zum Überarbeiten gibt es für eure ganze Gruppe zu jeder Aufgabe nur einmal – egal, auf welchem Gerät es angefordert wird. " +
+  assert.match(html, /const CHECK_MAX = 5, GAP_CHECK_MAX = 3;/, "die Zahlen in LIVE_ASK_FB folgen CHECK_MAX und GAP_CHECK_MAX");
+  assert.deepEqual(L.LIVE_ASK_FB, { title: "Erst die Gruppe fragen", text: "Die KI-Prüfungen gelten für eure ganze Gruppe: Zu jeder Aufgabe gibt es bis zu 5 (beim Lückentext 3) – egal, auf welchem Gerät ihr sie anfordert. " +
     "Hol dir deshalb zuerst die Zusage aller Gruppenmitglieder.", ok: "Alle sind einverstanden", cancel: "Noch nicht", safeFirst: true });
   assert.deepEqual(L.LIVE_ASK_SUBMIT, { title: "Erst die Gruppe fragen", text: "Abgeben kann eure Gruppe nur einmal – egal, auf welchem Gerät. Danach lässt sich auf keinem Gerät mehr etwas ändern. " +
     "Hol dir deshalb zuerst die Zusage aller Gruppenmitglieder.", ok: "Alle sind einverstanden", cancel: "Noch nicht", safeFirst: true });
   // Ablehnungen des Raums
-  assert.equal(L.liveDenyText("set", 2, false), "Zu dieser Aufgabe hat eure Gruppe schon KI-Feedback bekommen.");
+  assert.equal(L.liveDenyText("set", 2, false), "Zu dieser Aufgabe hat eure Gruppe schon alle KI-Prüfungen genutzt.");
   assert.equal(L.liveDenyText("claimed", 2, false), "Ein anderes Gerät eurer Gruppe fordert gerade KI-Feedback zu dieser Aufgabe an.");
   assert.equal(L.liveDenyText("locked", 2, false), "In Aufgabe 2 schreibt gerade jemand aus eurer Gruppe – wartet, bis die Eingabe fertig ist.");
   assert.equal(L.liveDenyText("submitting", 0, false), "Ein anderes Gerät eurer Gruppe gibt gerade ab.");
@@ -260,7 +264,7 @@ test("live: Texte – Wortlaut der Vorgaben, du-/ihr-Form, nie ein Wort zur Tipp
   // Abgabe-Ansicht
   assert.equal(L.liveDoneText("24.11.2026", "09:05"), "Ein Mitglied eurer Gruppe hat das Feibeitsblatt am 24.11.2026 um 09:05 Uhr abgegeben. Ändern lässt sich nichts mehr.");
   assert.equal(L.LIVE_DONE_PDF, "Abgegebene Lösungen als PDF-Datei herunterladen");
-  assert.equal(L.LIVE_DONE_WAIT, "Die finale KI-Rückmeldung wird gerade erstellt – sie steht in der PDF-Datei, sobald dieser Hinweis verschwindet.");
+  assert.equal(L.LIVE_DONE_WAIT, "Die Lösungen werden gerade vorbereitet – sie stehen in der PDF-Datei, sobald dieser Hinweis verschwindet.");
   assert.equal(L.LIVE_DONE_GONE, "Die Abgabe wurde inzwischen gelöscht – die Lösungen lassen sich hier nicht mehr herunterladen.");
   assert.equal(L.LIVE_DONE_NONE, "Die Lösungen liegen hier noch nicht vor.");
   assert.equal(L.livePdfHead("birke", "48213", "K7Q-M4X"), "Zugangswort: birke · Zahlencode: 48213 (Code des Feibeitsblattes: K7Q-M4X)");
@@ -307,9 +311,9 @@ test("live: Gruppen messen nie Tippzeiten – ttMeasured, Erfassung, Nutzlast (o
   assert.equal(tm({ tasks: ["a"], answers: [{ type: "map" }] }, false), false);
   // Erfassung und Abgleich: bei Gruppen kein Zeitpunkt, keine Werte
   assert.match(html, /const ttOff = \(\) => S\.ttOptOut \|\| isGroup\(S\.person\);/);
-  assert.match(body("function ttSync(el) {", "\n}\n"), /if \(ttOff\(\)\) \{ el\._evTs = el\._evType = undefined; return; \}/);
+  assert.match(body("function ttSync(el) {", "\n}\n"), /if \(ttOff\(\)\) \{ el\._evTs = el\._evType = el\._evPaste = undefined; return; \}/);
   assert.match(body("function answersNow() {", "\n}\n"), /ttOff\(\) \? texts\.map\(\(\) => null\)/);
-  assert.match(html, /if \(!ttOff\(\)\) \{ ta\._evType = e\.inputType \|\| ""; ta\._evTs = performance\.now\(\); \}/);
+  assert.match(html, /if \(!ttOff\(\)\) \{ ta\._evType = t; ta\._evTs = performance\.now\(\); ta\._evPaste = !e\.isComposing && pastedInput\(t, prev, ta\.value\); \}/);
   // Nutzlast von Erstversuch und Abgabe
   const gt = new Function("S", "isGroup", body("const ttGroupPayload = ", "\n") + "\nreturn ttGroupPayload;");
   assert.deepEqual(gt({ live: {}, person: { gruppe: [] } }, (p) => Array.isArray(p.gruppe))(), { v: 1, omitted: "live" });
@@ -344,43 +348,41 @@ test("live: im Live-Modus kein Zwischenstand auf dem Gerät und kein Online-Zwis
 
 test("live: Lösungen nach der Abgabe (sol) – alles für die Lösungs-PDF, nie Tippzeiten; fremde Eingabe wird geprüft und gekappt; passt samt Fotos in den Raum", async () => {
   const PH = "data:image/jpeg;base64,/9j/" + "A".repeat(400);
-  const deps = { cleanGroup: G.cleanGroup, cleanPhoto: (v) => (typeof v === "string" && v.startsWith("data:image/jpeg;base64,/9j/") ? v : ""), normFb: (r) => ({ covered: (r && r.covered) || [], missing: (r && r.missing) || [] }), max: 8000 };
-  const sub = { code: "K7QM4X", title: "Das Gewissen", tasks: ["Aufgabe eins", "Foto"], kinds: ["text", "photo"], person: { gruppe: ["MaxMu", "LiMu"], klasse: "8b" },
+  const SOL = { checklist: { ai: true, points: [["Punkt"], []] }, solution: { ai: true, texts: ["Muster", ""], sachlage: "Sachlage", terms: [{ t: "Begriff", d: "Erklärung" }] }, gaps: [null, null], maps: [null, null] };
+  const deps = { cleanGroup: G.cleanGroup, cleanPhoto: (v) => (typeof v === "string" && v.startsWith("data:image/jpeg;base64,/9j/") ? v : ""), normFb: (r) => ({ covered: (r && r.covered) || [], missing: (r && r.missing) || [] }), max: 8000,
+    cleanSol: (r, n) => (r && typeof r === "object" ? { n, keys: Object.keys(r).sort() } : null) };
+  const sub = { code: "K7QM4X", title: "Das Gewissen", tasks: ["Aufgabe eins", "Foto"], kinds: ["text", "photo"], gapParts: [null, null], person: { gruppe: ["MaxMu", "LiMu"], klasse: "8b" },
     answers: [{ first: "erste", final: "letzte" }, { first: "[Foto]", final: "[Foto]", photo: PH }], feedback: [{ covered: ["a"], missing: ["b"] }, null], feedbackError: "", noAi: "",
-    receivedAt: 1790000000000, serverAt: 1790000000123, finalWanted: true, fb2Want: true, fb2State: "loading", fb2Final: false, feedback2: null, checklist: undefined,
-    typing: { v: 1 }, attempt: "0123456789abcdef", recipients: ["groq"], fb2Until: 1, gateOpen: false };
+    receivedAt: 1790000000000, serverAt: 1790000000123, sol: undefined, media: { material: [[], []] }, typing: { v: 1 }, attempt: "0123456789abcdef", recipients: ["groq"] };
   const out = L.liveSolOut(sub, true);
-  assert.deepEqual(Object.keys(out).sort(), ["answers", "checklist", "code", "fb2", "feedback", "feedback2", "feedbackError", "finalWanted", "kinds", "noAi", "person", "receivedAt", "tasks", "title", "v"]);
-  assert.equal(JSON.stringify(out).includes("typing"), false);   // nie Tippzeiten, keine Kennung, keine Empfänger
+  assert.deepEqual(Object.keys(out).sort(), ["answers", "code", "feedback", "feedbackError", "gapParts", "kinds", "noAi", "person", "receivedAt", "sol", "tasks", "title", "v"]);
+  assert.equal(out.v, 2);
+  assert.equal(JSON.stringify(out).includes("typing"), false);   // nie Tippzeiten, keine Kennung, keine Empfänger, kein Material (das hat jedes Gerät selbst)
   assert.equal(JSON.stringify(out).includes("0123456789abcdef"), false);
-  assert.deepEqual([out.fb2, out.checklist, out.receivedAt, out.answers[1].photo], ["pending", null, 1790000000123, PH]);
+  assert.deepEqual([out.sol, out.receivedAt, out.answers[1].photo], ["pending", 1790000000123, PH]);   // Lösungen der Lehrkraft werden noch geholt
   assert.equal(L.liveSolOut(sub, false).answers[1].photo, undefined);                    // zu groß: ohne Fotos
-  // Stand der finalen KI-Rückmeldung: läuft / da / keine (abgewählt, nicht angeboten, gescheitert, nicht abgewartet)
-  assert.equal(L.liveSolOut({ ...sub, fb2State: "" }, true).fb2, "pending");
-  assert.equal(L.liveSolOut({ ...sub, fb2State: "failed" }, true).fb2, "none");
-  assert.equal(L.liveSolOut({ ...sub, fb2State: "dropped" }, true).fb2, "none");
-  assert.equal(L.liveSolOut({ ...sub, fb2Final: true }, true).fb2, "none");
-  assert.equal(L.liveSolOut({ ...sub, fb2Want: false, finalWanted: false }, true).fb2, "none");
-  const done = L.liveSolOut({ ...sub, fb2State: "done", feedback2: { results: [{ covered: ["gut"], missing: ["fehlt"] }, { covered: [], missing: [] }], final: true, at: "2026-11-24T10:00:00.000Z" }, checklist: { ai: true, points: [["Punkt"], []] } }, true);
-  assert.deepEqual([done.fb2, done.feedback2.final, done.checklist], ["done", true, { ai: true, points: [["Punkt"], []] }]);
-  assert.equal(L.liveSolOut({ ...sub, checklist: false }, true).checklist, false);
-  // … und zurück: derselbe Datensatz für makeSolutionsPdf
+  assert.equal(L.liveSolOut({ ...sub, sol: null }, true).sol, null);                    // keine bzw. nicht ladbar
+  const done = L.liveSolOut({ ...sub, sol: SOL }, true);
+  assert.deepEqual(done.sol, SOL);
+  // … und zurück: derselbe Datensatz für makeSolutionsPdf (die Lösungen über cleanSolution)
   const back = L.liveCleanSol(JSON.parse(JSON.stringify(done)), deps);
   assert.deepEqual(back.answers, sub.answers);
-  assert.deepEqual([back.code, back.title, back.tasks, back.kinds, back.person, back.receivedAt, back.finalWanted, back.fb2], ["K7QM4X", "Das Gewissen", sub.tasks, sub.kinds, sub.person, 1790000000123, true, "done"]);
+  assert.deepEqual([back.code, back.title, back.tasks, back.kinds, back.person, back.receivedAt], ["K7QM4X", "Das Gewissen", sub.tasks, sub.kinds, sub.person, 1790000000123]);
   assert.deepEqual(back.feedback, [{ covered: ["a"], missing: ["b"] }, null]);
-  assert.deepEqual(back.feedback2.results[0], { covered: ["gut"], missing: ["fehlt"] });
-  assert.deepEqual(back.checklist, { ai: true, points: [["Punkt"], []] });
+  assert.deepEqual(back.sol, { n: 2, keys: ["checklist", "gaps", "maps", "solution"] });
+  assert.equal(L.liveCleanSol(JSON.parse(JSON.stringify(out)), deps).sol, undefined);   // „pending“: die Abgabe-Ansicht wartet bzw. holt selbst
+  // eine ältere Seite (v 1, mit finaler KI-Rückmeldung): lesbar, aber ohne Lösungen der Lehrkraft
+  assert.equal(L.liveCleanSol({ ...JSON.parse(JSON.stringify(done)), v: 1 }, deps).sol, null);
+  // Lückentext: Textstücke für den lesbaren Text (nur Listen aus Texten)
+  assert.deepEqual(L.liveCleanSol({ ...JSON.parse(JSON.stringify(done)), gapParts: [["Der ", " ist grün."], [1, 2]] }, deps).gapParts, [["Der ", " ist grün."], null]);
   // fremde Eingabe: Unbrauchbares → null; Zusätze entfallen, Längen gekappt, Fotos nur geprüft
-  for (const bad of [null, "x", [], { v: 2 }, { v: 1, code: "K7QM4X", answers: [], person: { gruppe: ["Nur"], klasse: "8b" } }, { v: 1, code: "k7", answers: [], person: sub.person }]) assert.equal(L.liveCleanSol(bad, deps), null);
-  const evil = L.liveCleanSol({ v: 1, code: "K7QM4X", title: "T".repeat(999), tasks: [1, "x".repeat(9999)], kinds: ["text", "geheim"], person: { gruppe: ["MaxMu", "LiMu"], klasse: "8b", extra: 1 },
-    answers: [{ first: "a".repeat(9000), final: 7, photo: "javascript:alert(1)" }, "kaputt"], feedback: "x", feedback2: { results: "x" }, noAi: "frei", receivedAt: -5, finalWanted: "ja", fb2: "sonstwas", checklist: { points: [[1, " ", "p".repeat(500)]] }, typing: { v: 1 }, __proto__: { x: 1 } }, deps);
+  for (const bad of [null, "x", [], { v: 3 }, { v: 2, code: "K7QM4X", answers: [], person: { gruppe: ["Nur"], klasse: "8b" } }, { v: 2, code: "k7", answers: [], person: sub.person }]) assert.equal(L.liveCleanSol(bad, deps), null);
+  const evil = L.liveCleanSol({ v: 2, code: "K7QM4X", title: "T".repeat(999), tasks: [1, "x".repeat(9999)], kinds: ["text", "geheim"], person: { gruppe: ["MaxMu", "LiMu"], klasse: "8b", extra: 1 },
+    answers: [{ first: "a".repeat(9000), final: 7, photo: "javascript:alert(1)" }, "kaputt"], feedback: "x", noAi: "frei", receivedAt: -5, sol: "x", typing: { v: 1 }, __proto__: { x: 1 } }, { ...deps, cleanSol: () => null });
   assert.deepEqual([evil.title.length, evil.tasks, evil.kinds], [200, ["", "x".repeat(4000)], ["text", "text"]]);
   assert.deepEqual(evil.answers, [{ first: "a".repeat(8000), final: "" }, { first: "", final: "" }]);
-  assert.deepEqual([evil.feedback, evil.feedback2, evil.noAi, evil.receivedAt, evil.finalWanted, evil.fb2, evil.typing], [null, null, "", 0, undefined, "none", undefined]);
-  assert.deepEqual(evil.checklist, { ai: false, points: [["p".repeat(160)]] });
+  assert.deepEqual([evil.feedback, evil.noAi, evil.receivedAt, evil.sol, evil.typing], [null, "", 0, null, undefined]);
   assert.deepEqual(Object.keys(evil.person), ["gruppe", "klasse"]);
-  assert.equal(L.liveCleanSol({ ...JSON.parse(JSON.stringify(done)), fb2: "pending", feedback2: null }, deps).fb2, "pending");
   // die größte Abgabe (3 Fotos mit je 200 KB, lange Texte) passt verschlüsselt in den Raum; ohne Fotos erst recht
   const big = "data:image/jpeg;base64,/9j/" + "B".repeat(4 * Math.ceil(200 * 1024 / 3) - 4);
   const large = L.liveSolOut({ ...sub, tasks: Array(6).fill("t".repeat(4000)), kinds: ["text", "text", "text", "photo", "photo", "photo"],
@@ -434,13 +436,13 @@ test("live: im Skript – Takt beim Tippen, der Schreibende wird nie überschrie
   assert.match(html, /dlgGuardUntil = o\.guard \? dlgOpenedAt \+ 500 : 0;/);
   // ohne Zusage des Raums geht nichts an die KI bzw. an /api/submit
   assert.ok(rf.indexOf("await liveClaim()") > 0 && rf.indexOf("await liveClaim()") < rf.indexOf('api("POST", "/api/feedback"'));
-  assert.ok(rf.indexOf("livePushFb(sel())") > rf.indexOf('api("POST", "/api/feedback"'));
+  assert.ok(rf.indexOf("livePushFb(got.map((n) => n - 1))") > rf.indexOf('api("POST", "/api/feedback"'));
   assert.ok(sa.indexOf("await liveClaimSub()") > 0 && sa.indexOf("await liveClaimSub()") < sa.indexOf("await sendSealed(payload"));
   assert.ok(sa.indexOf("liveSettle(S.live)") < sa.indexOf("const now = answersNow();"));   // abgegeben wird der gespeicherte gemeinsame Stand
   assert.ok(sa.indexOf("liveSubmitted(S.lastSubmission)") > sa.indexOf("await sendSealed(payload"));
   assert.match(sa, /if \(S\.live\) liveUnsub\(\);/);
   // Lösungen der anderen: nach Checkliste, finaler Rückmeldung bzw. deren Ausbleiben nachgereicht
-  for (const fn of ["function fb2Drop(sub) {", "function finalFeedbackGone(sub) {", "function fb2LoadChecklist(sub) {", "async function requestFinalFeedback() {", "function finalFeedbackFailed(e) {"]) assert.match(body(fn, "\n}\n"), /liveSolPush\(sub\)/, fn);
+  assert.match(body("function loadSolution(sub) {", "\n}\n"), /liveSolPush\(sub\)/);   // Lösungen der Lehrkraft geholt (oder nicht ladbar): nachreichen
   // Verbindung: erst nachfragen (POST /api/live/join), wachsende Pause, Lebenszeichen
   const lost = body("async function liveLost(L, gen, code, hadInit) {", "\n}\n");
   assert.match(lost, /if \(code === 4404\) \{ liveGone\(L\); return; \}/);

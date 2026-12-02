@@ -11,7 +11,7 @@ const NAMES = "TT_RED_MS, TT_YELLOW_MS, TT_SLOW, TT_NONE, TT_HIGH_PCT, TT_MAX_LE
   "TT_KEEP_IN_DRAFT, cellText, tableText, tableRows, ttDiff, ttNew, ttApply, ttCodes, ttClass, ttEncode, ttDecode, ttGraphemes, ttSegments, " +
   "ttShare, ttHigh, ttCellText, ttTableText, ttTableCells, ttTableLines, ttEnvelopeFits, ttHasData, ttDraftOut, ttCleanDraft, ttCleanPayload, " +
   "ttShareParts, ttPctText, ttSummary, TT_ZERO_NOTE, ttSegmentsCut, ttCutNote, TT_CUT_NOTES, ttDraftStrip, ttDetail, " +
-  "ttOptOutPayload, ttDraftFlags, ttStoredFlags, ttKeepOptOut, TT_OPTOUT_NOTE, TT_USE";
+  "ttOptOutPayload, ttDraftFlags, ttStoredFlags, ttKeepOptOut, TT_OPTOUT_NOTE, TT_USE, TT_PASTE";
 // Intl als Parameter: so lässt sich der Rückfall ohne Intl.Segmenter (Firefox vor Version 125) prüfen
 const load = (src, intl) => new Function("Intl", src + "\nreturn { " + NAMES + " };")(intl === undefined ? Intl : intl);
 const T = load(block);
@@ -50,6 +50,8 @@ test("typing: Klassen – ≤ 15 ms rot, ≤ 70 ms gelb, sonst grün, 255 ohne F
   assert.equal(ttClass(70), "y");
   assert.equal(ttClass(71), "g");
   assert.equal(ttClass(255), "");
+  assert.equal(ttClass(254), "p");   // eingefügt (TT_PASTE)
+  assert.equal(T.TT_PASTE, 254);
 });
 
 test("typing: Werte – erstes Zeichen 71, aufgerundet, negativ 71, unbekannt, eingefroren, Leerraum", () => {
@@ -63,10 +65,10 @@ test("typing: Werte – erstes Zeichen 71, aufgerundet, negativ 71, unbekannt, e
   assert.deepEqual(codesOf(tt), [71, 16, 70, 71]);
   ttApply(tt, "abcde", 1155.2578125 + 15.2, "insertText");   // 15,2 → 16 (gelb)
   assert.equal(codesOf(tt)[4], 16);
-  // Leerraum → 255
+  // Leerzeichen gemessen wie Zeichen (seit dem 02.12.2026), anderer Leerraum (\n, \t) → 255
   const w = ttNew("", null);
-  typeText(w, "a b\nc\td", 0, 5);
-  assert.deepEqual(codesOf(w), [71, 255, 5, 255, 5, 255, 5]);
+  typeText(w, "a b\nc\td\u00a0e", 0, 5);
+  assert.deepEqual(codesOf(w), [71, 5, 5, 255, 5, 255, 5, 5, 5]);
   // negativer Abstand (eingefügt mitten im Text): das Folgezeichen ist grün, nie rot
   const m = ttNew("", null);
   typeText(m, "ac", 1000, 100);
@@ -93,7 +95,7 @@ test("typing: Ereignisse – langsam, mehrere Zeichen auf einmal, Ersetzen, Komp
   const v = ttNew("", null);
   const t = typeText(v, "Ich ", 0, 120);
   assert.equal(ttApply(v, "Ich Wort", t + 150, "insertText"), true);
-  assert.deepEqual(codesOf(v), [71, 71, 71, 255, 71, 0, 0, 0]);
+  assert.deepEqual(codesOf(v), [71, 71, 71, 71, 71, 0, 0, 0]);
   // Autokorrektur „teh“ → „the“: nur die geänderte Stelle neu (h gemessen, e 0 ms)
   const a = ttNew("", null);
   typeText(a, "teh", 1000, 100);
@@ -108,7 +110,7 @@ test("typing: Ereignisse – langsam, mehrere Zeichen auf einmal, Ersetzen, Komp
   assert.equal(ttApply(c, "Haus", 901, "insertFromComposition"), false);
   assert.deepEqual(codesOf(c), before);
   assert.equal(c.ver, ver);
-  // Rücknahme der Einfügesperre auf den alten Text: keine Änderung
+  // derselbe Text noch einmal (z. B. ein Ereignis ohne Änderung): keine Änderung
   assert.equal(ttApply(c, "Haus", 950, "insertText"), false);
   // Länge stimmt nach jeder Art von Änderung
   for (const next of ["", "Maus", "Hausmaus", "aus", "H", "Haus"]) { ttApply(c, next, 1000, "insertText"); assert.equal(c.recs.length, next.length); }
@@ -233,11 +235,11 @@ test("typing: Rückgängig holt auch eingefrorene Werte und ein ersetztes Wort z
   // Wort markiert und überschrieben, dann Rückgängig: das alte Wort mit seinen Zeiten, nicht rot
   const w = ttNew("", null);
   typeText(w, "Ein Wort", 1000, 30);
-  assert.deepEqual(codesOf(w), [71, 30, 30, 255, 30, 30, 30, 30]);
+  assert.deepEqual(codesOf(w), [71, 30, 30, 30, 30, 30, 30, 30]);
   ttApply(w, "Ein x", 5000, "insertText", 5);
-  assert.deepEqual(codesOf(w), [71, 30, 30, 255, 71]);
+  assert.deepEqual(codesOf(w), [71, 30, 30, 30, 71]);
   ttApply(w, "Ein Wort", 6000, "historyUndo");
-  assert.deepEqual(codesOf(w), [71, 30, 30, 255, 30, 30, 30, 30]);
+  assert.deepEqual(codesOf(w), [71, 30, 30, 30, 30, 30, 30, 30]);
   // „Hallo“ → „Halo“: mit Cursor (nach der Rücktaste an Stelle 2) verschwindet das erste „l“, ohne ihn das zweite
   const h = () => { const tt = ttNew("", null); typeText(tt, "Hallo", 0, 30); return tt; };   // Zeitpunkte 0, 30, 60, 90, 120
   const c1 = h(); ttApply(c1, "Halo", 500, "deleteContentBackward", 2);
@@ -269,12 +271,12 @@ test("typing: langsam getippt bleibt grün – egal wo eingefügt, gelöscht ode
       assert.equal(c.length, tt.text.length);
       for (let g = 0; g < gs.length - 1; g++) {
         const i = gs[g];
-        if (/\s/.test(tt.text[i])) assert.equal(c[i], TT_NONE);
+        if (/\s/.test(tt.text[i]) && tt.text[i] !== " ") assert.equal(c[i], TT_NONE);   // Leerzeichen werden gemessen, anderer Leerraum nicht
         else assert.equal(c[i], TT_SLOW, JSON.stringify([tt.text, i]));
       }
       const sh = ttShare([[tt.text, c]]);
       assert.equal(sh.r + sh.y, 0);
-      assert.ok(ttSegments(tt.text, c).every((x) => x.c === "g" || x.c === ""));
+      assert.ok(ttSegments(tt.text, c).every((x) => x.c === "g" || x.c === "sg" || x.c === ""));
     }
   }
 });
@@ -349,7 +351,8 @@ test("typing: Base64 – Rundlauf, abgelehnt wird alles, was nicht genau passt",
   assert.equal(ttDecode(5, "a"), null);
   assert.equal(ttDecode(ok, null), null);
   assert.equal(ttDecode(ttEncode(Uint8Array.from([0, 72, 1])), "abc"), null);    // 72 ungültig
-  assert.equal(ttDecode(ttEncode(Uint8Array.from([0, 254, 1])), "abc"), null);   // 254 ungültig
+  assert.equal(ttDecode(ttEncode(Uint8Array.from([0, 253, 1])), "abc"), null);   // 253 ungültig
+  assert.deepEqual(Array.from(ttDecode(ttEncode(Uint8Array.from([0, 254, 1])), "abc")), [0, 254, 1]);   // 254 = eingefügt
   assert.equal(ttDecode("AAA", "aa"), null);          // keine Vierergruppe
   assert.equal(ttDecode("A@AA", "abc"), null);        // fremde Zeichen
   assert.equal(ttDecode("A=AA", "abc"), null);
@@ -372,8 +375,15 @@ test("typing: Abschnitte für die Anzeige – Verkettung = Text, Leerzeichen, \\
     for (const s of segs) if (s.c) assert.doesNotMatch(s.s, /\n/);
   }
   const R = (t) => Uint8Array.from(Array.from(t, (ch) => (/\s/.test(ch) ? 255 : 0)));
-  assert.deepEqual(ttSegments("ab cd", R("ab cd")), [{ s: "ab cd", c: "r" }]);          // Leerzeichen übernimmt die Klasse
-  assert.deepEqual(ttSegments("ab   cd", R("ab   cd")), [{ s: "ab   cd", c: "r" }]);
+  // Leerzeichen ohne Messung (ältere Stände) bleiben ohne Färbung – sie übernehmen keine Klasse mehr (Schriftfarbe statt Textmarker)
+  assert.deepEqual(ttSegments("ab cd", R("ab cd")), [{ s: "ab", c: "r" }, { s: " ", c: "" }, { s: "cd", c: "r" }]);
+  assert.deepEqual(ttSegments("ab   cd", R("ab   cd")), [{ s: "ab", c: "r" }, { s: "   ", c: "" }, { s: "cd", c: "r" }]);
+  // gemessene Leerzeichen: Textmarker in ihrer Farbe (sr, sy, sg); eingefügt: Zeichen "p", Leerzeichen "sr"
+  assert.deepEqual(ttSegments("a b c d", Uint8Array.from([71, 0, 71, 30, 71, 71, 71])),
+    [{ s: "a", c: "g" }, { s: " ", c: "sr" }, { s: "b", c: "g" }, { s: " ", c: "sy" }, { s: "c", c: "g" }, { s: " ", c: "sg" }, { s: "d", c: "g" }]);
+  assert.deepEqual(ttSegments("ab cd", Uint8Array.from([254, 254, 254, 254, 254])), [{ s: "ab", c: "p" }, { s: " ", c: "sr" }, { s: "cd", c: "p" }]);
+  assert.deepEqual(ttSegments("ab\u00a0c", Uint8Array.from([254, 254, 254, 71])), [{ s: "ab", c: "p" }, { s: "\u00a0", c: "sr" }, { s: "c", c: "g" }]);
+  assert.deepEqual(ttSegments("ab\ncd", Uint8Array.from([254, 254, 254, 254, 254])), [{ s: "ab", c: "p" }, { s: "\n", c: "" }, { s: "cd", c: "p" }]);   // \n ohne Färbung
   assert.deepEqual(ttSegments("ab\ncd", R("ab\ncd")), [{ s: "ab", c: "r" }, { s: "\n", c: "" }, { s: "cd", c: "r" }]);   // \n trennt
   assert.deepEqual(ttSegments("ab\tcd", R("ab\tcd")), [{ s: "ab", c: "r" }, { s: "\t", c: "" }, { s: "cd", c: "r" }]);
   assert.deepEqual(ttSegments(" ab ", R(" ab ")), [{ s: " ", c: "" }, { s: "ab", c: "r" }, { s: " ", c: "" }]);
@@ -387,8 +397,10 @@ test("typing: Abschnitte für die Anzeige – Verkettung = Text, Leerzeichen, \\
   assert.deepEqual(ttSegmentsCut(yg, ygc, 3), { segs: [{ s: "abcd", c: "g" }, { s: "ef", c: "r" }], cut: 1 });
   assert.deepEqual(ttSegmentsCut(yg, ygc, 5), { segs: [{ s: "a", c: "y" }, { s: "b", c: "g" }, { s: "c", c: "y" }, { s: "d", c: "g" }, { s: "ef", c: "r" }], cut: 0 });
   assert.deepEqual(ttSegments(yg, ygc, 3), [{ s: "abcd", c: "g" }, { s: "ef", c: "r" }]);
-  // ein Leerzeichen zwischen Gelb und Grün übernimmt nach dem Zusammenfassen die Klasse
-  assert.deepEqual(ttSegmentsCut("ab cd", Uint8Array.from([30, 30, 255, 71, 71]), 2), { segs: [{ s: "ab cd", c: "g" }], cut: 1 });
+  // gelbe Leerzeichen werden beim Zusammenfassen grün; „nur Rot“ behält auch Eingefügtes und rote Leerzeichen
+  assert.deepEqual(ttSegmentsCut("ab cd", Uint8Array.from([30, 30, 30, 0, 0]), 3), { segs: [{ s: "ab", c: "y" }, { s: " ", c: "sy" }, { s: "cd", c: "r" }], cut: 0 });
+  assert.deepEqual(ttSegmentsCut("ab cd e", Uint8Array.from([30, 71, 30, 0, 0, 71, 71]), 4), { segs: [{ s: "ab ", c: "" }, { s: "cd", c: "r" }, { s: " e", c: "" }], cut: 2 });
+  assert.deepEqual(ttSegmentsCut("ab c d", Uint8Array.from([254, 254, 254, 30, 71, 71]), 3), { segs: [{ s: "ab", c: "p" }, { s: " ", c: "sr" }, { s: "c d", c: "" }], cut: 2 });
   // \n trennt: zusammengefasst noch zu viele, nur Rot passt
   assert.deepEqual(ttSegmentsCut("ab\ncd", Uint8Array.from([30, 0, 255, 71, 0]), 4), { segs: [{ s: "a", c: "" }, { s: "b", c: "r" }, { s: "\nc", c: "" }, { s: "d", c: "r" }], cut: 2 });
   assert.deepEqual(ttSegmentsCut(yg, Uint8Array.from([0, 71, 0, 71, 0, 71]), 3), { segs: [{ s: yg, c: "" }], cut: 3 });
@@ -401,10 +413,11 @@ test("typing: Abschnitte für die Anzeige – Verkettung = Text, Leerzeichen, \\
   // 8000 Zeichen mit Wörtern, Rot dazwischen: Verkettung bleibt der Text, Rot bleibt rot, nie mehr als TT_SEG_MAX Läufe
   const r3 = rng(3);
   let text = ""; const codes = [];
-  while (text.length < 8000) { const w = pick(r3, ["Haus", "Baum", "Tür", "Fenster"]); text += w + " "; codes.push(...Array.from(w, () => (r3() < 0.02 ? 0 : r3() < 0.3 ? 40 : 71)), 255); }
-  const res = ttSegmentsCut(text, Uint8Array.from(codes));
+  while (text.length < 8000) { const w = pick(r3, ["Haus", "Baum", "Tür", "Fenster"]); text += w + " "; codes.push(...Array.from(w, () => (r3() < 0.02 ? 0 : r3() < 0.3 ? 40 : 71)), 71); }   // Leerzeichen gemessen
+  assert.equal(ttSegmentsCut(text, Uint8Array.from(codes)).cut, 0);   // mit der Vorgabe TT_SEG_MAX voll gefärbt (auch mit gemessenen Leerzeichen)
+  const res = ttSegmentsCut(text, Uint8Array.from(codes), 4000);      // knapper: Gelb und Grün zusammengefasst
   assert.equal(res.cut, 1);
-  assert.ok(res.segs.length <= TT_SEG_MAX);
+  assert.ok(res.segs.length <= 4000);
   assert.equal(res.segs.map((x) => x.s).join(""), text);
   assert.ok(res.segs.every((x) => x.c !== "y"));
   const reds = (segs) => segs.filter((x) => x.c === "r").map((x) => x.s.trim()).join("|");
@@ -416,21 +429,23 @@ test("typing: Abschnitte für die Anzeige – Verkettung = Text, Leerzeichen, \\
   assert.equal(ttCutNote([{ t: "X 60 % – hoch. " + TT_ZERO_NOTE, high: false }], 2).map((x) => x.t).join(""), "X 60 % – hoch. " + TT_ZERO_NOTE + " " + TT_CUT_NOTES[2]);
   assert.equal(ttCutNote(line, 3).at(-1).high, false);
   assert.deepEqual(TT_CUT_NOTES.slice(1), ["Wegen der Länge sind Gelb und Grün in der Färbung zusammengefasst (beides grün).",
-    "Wegen der Länge ist in der Färbung nur Rot markiert.", "Wegen der Länge ist diese Antwort nicht gefärbt."]);
+    "Wegen der Länge sind in der Färbung nur Rot und Eingefügtes markiert.", "Wegen der Länge ist diese Antwort nicht gefärbt."]);
   assert.equal(ttCutNote(null, 1), null);
 });
 
 test("typing: Rot-Anteil – je Graphem ohne Leerraum und ohne 255, gerundet, ab 50 % hoch", () => {
   const s = ttShare([["abc d", Uint8Array.from([0, 5, 30, 255, 71])]]);
-  assert.deepEqual(s, { n: 4, r: 2, y: 1, g: 1, zero: 1, none: 0, pct: 50 });
+  assert.deepEqual(s, { n: 4, r: 2, y: 1, g: 1, p: 0, zero: 1, none: 0, pct: 50, pPct: 0 });
   assert.equal(ttHigh(s.pct), true);
   assert.equal(ttHigh(49), false);
   assert.equal(ttHigh(null), false);
   assert.equal(ttShare([["abc", Uint8Array.from([0, 71, 71])]]).pct, 33);
   assert.equal(ttShare([["abc", Uint8Array.from([0, 3, 71])]]).pct, 67);
   // ohne Werte bzw. 255 → none; über mehrere Texte
-  assert.deepEqual(ttShare([["ab", null], ["c d", Uint8Array.from([0, 255, 255])], ["", null]]), { n: 1, r: 1, y: 0, g: 0, zero: 1, none: 3, pct: 100 });
-  assert.deepEqual(ttShare([["ab", null]]), { n: 0, r: 0, y: 0, g: 0, zero: 0, none: 2, pct: null });
+  assert.deepEqual(ttShare([["ab", null], ["c d", Uint8Array.from([0, 255, 255])], ["", null]]), { n: 1, r: 1, y: 0, g: 0, p: 0, zero: 1, none: 3, pct: 100, pPct: 0 });
+  assert.deepEqual(ttShare([["ab", null]]), { n: 0, r: 0, y: 0, g: 0, p: 0, zero: 0, none: 2, pct: null, pPct: null });
+  // eingefügt: zählt als rot (rote Schrift) und als eingefügt, nie als 0 ms; Leerzeichen zählen nicht
+  assert.deepEqual(ttShare([["ab cd", Uint8Array.from([254, 254, 254, 71, 71])]]), { n: 4, r: 2, y: 0, g: 2, p: 2, zero: 0, none: 0, pct: 50, pPct: 50 });
   assert.deepEqual(ttShare([]).pct, null);
   assert.deepEqual(ttShare(null).pct, null);
 });
@@ -463,7 +478,11 @@ test("typing: Tabellen – Spiegel von tableText, tableRows und der Zerlegung in
     if (text) {
       const head = text.indexOf("\n") < 0 ? text.length : text.indexOf("\n");
       assert.ok(Array.from(res.codes.subarray(0, head)).every((x) => x === TT_NONE));
-      for (let x = 0; x < text.length; x++) if (text[x] === "\n" || text[x] === "|" || text[x] === " ") assert.equal(res.codes[x], TT_NONE, "Struktur an " + x);
+      // Leerzeichen in Zellen tragen ihren Wert (seit dem 02.12.2026), die Trenner „ | “ nie
+      for (let x = 0; x < text.length; x++) {
+        if (text[x] === "\n" || text[x] === "|") assert.equal(res.codes[x], TT_NONE, "Struktur an " + x);
+        if (text[x] === "|") { assert.equal(res.codes[x - 1], TT_NONE); if (x + 1 < text.length) assert.equal(res.codes[x + 1], TT_NONE); }
+      }
     }
     // ohne Werte: alles 255
     assert.ok(Array.from(ttTableText(cols, grid, null).codes).every((x) => x === TT_NONE));
@@ -475,7 +494,7 @@ test("typing: Tabellen – Spiegel von tableText, tableRows und der Zerlegung in
     assert.equal(o.text, cellText(s));
     let src = 0;
     for (let x = 0; x < o.text.length; x++) {
-      if (o.text[x] === " ") { assert.equal(o.codes[x], TT_NONE); continue; }
+      if (o.text[x] === " ") { assert.equal(o.codes[x], codes[src]); continue; }   // Leerraum-Folge → ein Leerzeichen mit dem Wert ihrer ersten Einheit
       while (/\s/.test(s[src])) src++;
       assert.equal(o.codes[x], codes[src]); src++;
     }
@@ -635,21 +654,27 @@ test("typing: Lehrkraft – Anteile ohne Tabellenkopf, Rot-Anteil in Worten, Hin
   assert.deepEqual(ttShareParts(text, codes, false), [[text, codes]]);
   assert.deepEqual(ttShareParts(text, undefined, false), [[text, null]]);
   const sText = ttShare(ttShareParts(text, codes, false));
-  assert.deepEqual(sText, { n: 29, r: 12, y: 0, g: 17, zero: 12, none: 0, pct: 41 });
+  assert.deepEqual(sText, { n: 29, r: 12, y: 0, g: 17, p: 0, zero: 12, none: 0, pct: 41, pPct: 0 });
   assert.equal(ttPctText(sText), "41 % (von 29 Zeichen)");
   // Tabelle: nur die Zellen – Kopf und „|“ zählen weder als gemessen noch als „ohne Messung“
   const ex = ttTableText(["Begriff", "Erklärung"], [["Haus", "Gebäude"]], [[Uint8Array.from([71, 71, 71, 71]), Uint8Array.from([71, 0, 0, 0, 0, 0, 0])]]);
   assert.deepEqual(ttShareParts(ex.text, ex.codes, true).map(([v, c]) => [v, Array.from(c)]), [["Haus", [71, 71, 71, 71]], ["Gebäude", [71, 0, 0, 0, 0, 0, 0]]]);
   const sTab = ttShare(ttShareParts(ex.text, ex.codes, true));
-  assert.deepEqual(sTab, { n: 11, r: 6, y: 0, g: 5, zero: 6, none: 0, pct: 55 });
+  assert.deepEqual(sTab, { n: 11, r: 6, y: 0, g: 5, p: 0, zero: 6, none: 0, pct: 55, pPct: 0 });
   assert.equal(ttPctText(sTab), "55 % (von 11 Zeichen) – hoch");
-  assert.deepEqual(ttShare(ttShareParts(ex.text, null, true)), { n: 0, r: 0, y: 0, g: 0, zero: 0, none: 11, pct: null });   // ohne Werte
+  assert.deepEqual(ttShare(ttShareParts(ex.text, null, true)), { n: 0, r: 0, y: 0, g: 0, p: 0, zero: 0, none: 11, pct: null, pPct: null });   // ohne Werte
   assert.deepEqual(ttShareParts("", null, true), []);
   // in Worten: teilweise gemessen (Tausenderpunkt), ohne Messung, leer
   assert.equal(ttPctText({ n: 1500, r: 3, zero: 0, none: 320, pct: 0 }), "0 % (von 1.500 Zeichen; 320 ohne Messung)");
   assert.equal(ttPctText({ n: 0, r: 0, zero: 0, none: 4, pct: null }), "ohne Messung");
   assert.equal(ttPctText({ n: 0, r: 0, zero: 0, none: 0, pct: null }), "leer");
   assert.equal(ttPctText(null), "leer");
+  // eingefügt (seit dem 02.12.2026): eigener Anteil in der Klammer; eingefügte Zeichen sind rot, aber kein Anlass für den Hinweis „in einem Zug“
+  const pasted = ttShare([["Kopiert ist das hier", Uint8Array.from(Array.from("Kopiert ist das hier", (ch, x) => (x < 12 ? 254 : 71)))]]);
+  assert.deepEqual(pasted, { n: 17, r: 10, y: 0, g: 7, p: 10, zero: 0, none: 0, pct: 59, pPct: 59 });
+  assert.equal(ttPctText(pasted), "59 % (von 17 Zeichen; 59 % eingefügt) – hoch");
+  assert.equal(join(ttSummary("X: ", [{ label: "", share: pasted }])), "X: 59 % (von 17 Zeichen; 59 % eingefügt) – hoch");
+  assert.equal(ttPctText({ n: 20, r: 5, p: 2, pPct: 10, zero: 0, none: 3, pct: 25 }), "25 % (von 20 Zeichen; 10 % eingefügt; 3 ohne Messung)");
   // Zeilen wie in den Details (Aufgabe 2 aus 7l: hoch, alle roten Zeichen 0 ms → Hinweis; die hohen Teile sind markiert)
   const two = ttSummary("Tippzeiten – Rot-Anteil: ", [{ label: "erste Eingabe", share: sTab }, { label: "nach dem KI-Feedback", share: sTab }]);
   assert.equal(join(two), "Tippzeiten – Rot-Anteil: erste Eingabe 55 % (von 11 Zeichen) – hoch · nach dem KI-Feedback 55 % (von 11 Zeichen) – hoch. " + TT_ZERO_NOTE);
@@ -715,8 +740,9 @@ test("typing: Kurzfassungen nennen die Messung in genau einem neutralen Satz (TT
   // die Bausteine (TT_OBJ_HEAD, TT_SHORT, TT_ACCESS) aus index.html – sie hängen nur an TT_KEEP_IN_DRAFT
   const blocks = (keep) => new Function("TT_KEEP_IN_DRAFT", body("const TT_OBJ_HEAD = ", "const ttMeasured = ") + "\nreturn { TT_OBJ_HEAD, TT_SHORT, TT_ACCESS };")(keep);
   const B = blocks(TT_KEEP_IN_DRAFT), on = blocks(true), off = blocks(false);
-  const SHORT_DU = "Beim Schreiben misst diese Seite außerdem die Tippzeiten; widersprechen kannst du unter „Alle Informationen zum Datenschutz“.";
-  const SHORT_IHR = "Beim Schreiben misst diese Seite außerdem die Tippzeiten; widersprechen könnt ihr unter „Alle Informationen zum Datenschutz“.";
+  // seit dem 02.12.2026 nennt der eine Satz auch das Markieren eingefügten Textes (Entscheidung des Betreibers: „Satz erweitern“)
+  const SHORT_DU = "Beim Schreiben misst diese Seite außerdem die Tippzeiten und markiert eingefügten Text für deine Lehrkraft; widersprechen kannst du unter „Alle Informationen zum Datenschutz“.";
+  const SHORT_IHR = "Beim Schreiben misst diese Seite außerdem die Tippzeiten und markiert eingefügten Text für eure Lehrkraft; widersprechen könnt ihr unter „Alle Informationen zum Datenschutz“.";
   assert.equal(B.TT_SHORT(false), SHORT_DU);
   assert.equal(B.TT_SHORT(true), SHORT_IHR);
   assert.equal(B.TT_OBJ_HEAD, "Widerspruch gegen die Tippzeit-Messung");
@@ -749,7 +775,7 @@ test("typing: Kurzfassungen nennen die Messung in genau einem neutralen Satz (TT
     for (const ai of [true, false]) {
       const a1 = on.TT_ACCESS(g, true, ai), a0 = off.TT_ACCESS(g, false, ai);
       for (const x of [a1, a0]) {
-        assert.match(x, /^Für die Tippzeiten liest diese Seite beim Schreiben in (deinem|eurem) Browser die Zeitpunkte (deiner|eurer) Eingaben aus/);
+        assert.match(x, /^Für die Tippzeiten liest diese Seite beim Schreiben in (deinem|eurem) Browser die Zeitpunkte (deiner|eurer) Eingaben und ob (du|ihr) Text eingefügt (hast|habt) aus/);
         assert.ok(x.includes("bis zur Abgabe im Arbeitsspeicher"), x);
         assert.doesNotMatch(x, /nachgereicht|Rückmeldung/, x);
         assert.match(x, /\(nach einem Widerspruch nicht mehr\) – das ist ein Zugriff auf (dein|euer) Gerät im Sinne von § 25 TDDDG\.$/);
@@ -763,19 +789,19 @@ test("typing: Kurzfassungen nennen die Messung in genau einem neutralen Satz (TT
     assert.equal(on.TT_ACCESS(g), on.TT_ACCESS(g, true, true));   // Vorgabe: Blatt mit KI-Feedback
     assert.equal(B.TT_ACCESS(g), B.TT_ACCESS(g, TT_KEEP_IN_DRAFT, true));
   }
-  const ACCESS_DU = "Für die Tippzeiten liest diese Seite beim Schreiben in deinem Browser die Zeitpunkte deiner Eingaben aus und hält sie bis zur Abgabe im Arbeitsspeicher " +
+  const ACCESS_DU = "Für die Tippzeiten liest diese Seite beim Schreiben in deinem Browser die Zeitpunkte deiner Eingaben und ob du Text eingefügt hast aus und hält sie bis zur Abgabe im Arbeitsspeicher " +
     "(nach einem Widerspruch nicht mehr) – das ist ein Zugriff auf dein Gerät im Sinne von § 25 TDDDG.";
   assert.equal(off.TT_ACCESS(false), ACCESS_DU);
   assert.equal(off.TT_ACCESS(false, false, false), ACCESS_DU);   // Blatt ohne KI-Feedback: derselbe Satz
-  assert.equal(off.TT_ACCESS(true), "Für die Tippzeiten liest diese Seite beim Schreiben in eurem Browser die Zeitpunkte eurer Eingaben aus und hält sie bis zur Abgabe im Arbeitsspeicher " +
+  assert.equal(off.TT_ACCESS(true), "Für die Tippzeiten liest diese Seite beim Schreiben in eurem Browser die Zeitpunkte eurer Eingaben und ob ihr Text eingefügt habt aus und hält sie bis zur Abgabe im Arbeitsspeicher " +
     "(nach einem Widerspruch nicht mehr) – das ist ein Zugriff auf euer Gerät im Sinne von § 25 TDDDG.");
   // auch „Wie lange …?“ sagt nichts mehr vom Halten nach der Abgabe
   assert.doesNotMatch(body("function privacyNoticeDom(", "\n}\n"), /nachgereicht|TT_HELD/);
   // … und nach einem Widerspruch liest die Seite wirklich keine Zeitpunkte mehr (Capture-Listener „input“, ttSync)
   // (ttOff: nach einem Widerspruch – und bei Partner- und Gruppenarbeit nie, siehe liveclient.test.mjs)
   assert.ok(html.includes("const ttOff = () => S.ttOptOut || isGroup(S.person);"));
-  assert.ok(html.includes("if (!ttOff()) { ta._evType = e.inputType || \"\"; ta._evTs = performance.now(); }"));
-  assert.ok(html.includes("if (ttOff()) { el._evTs = el._evType = undefined; return; }"));
+  assert.ok(html.includes("if (!ttOff()) { ta._evType = t; ta._evTs = performance.now(); ta._evPaste = !e.isComposing && pastedInput(t, prev, ta.value); }"));
+  assert.ok(html.includes("if (ttOff()) { el._evTs = el._evType = el._evPaste = undefined; return; }"));
   // der ausführliche Hinweis: Zweck, Rechtsgrundlage mit Widerspruch, Daten samt § 25 TDDDG, Empfänger, Speicherdauer – und ein eigener
   // Abschnitt „Widerspruch gegen die Tippzeit-Messung“ mit dem Schalter vor „Deine Rechte“ (dort nur ein Verweis)
   const full = body("function privacyNoticeDom(", "\n}\n");
@@ -856,164 +882,40 @@ test("typing: Datenschutzhinweis – Wirkung und Geltungsbereich des Schalters f
     assert.match(s0, /nur zusammen mit (deiner|eurer) ganzen Abgabe löschen/);
     assert.doesNotMatch(e1 + s1, /LanguageTool/);
   }
-  assert.equal(on.TT_SWITCH_EFFECT(false, true), "Setzt du den Haken, misst diese Seite bei diesem Feibeitsblatt keine Tippzeiten mehr und verwirft die schon gemessenen – auch in deinem Zwischenstand. " +
+  assert.equal(on.TT_SWITCH_EFFECT(false, true), "Setzt du den Haken, misst diese Seite bei diesem Feibeitsblatt keine Tippzeiten mehr, markiert eingefügten Text nicht mehr und verwirft die schon gemessenen Tippzeiten – auch in deinem Zwischenstand. " +
     "Einen schon an deine Lehrkraft gesendeten Erstversuch ersetzt sie durch einen ohne Tippzeiten; die alte Fassung bleibt verschlüsselt noch bis zu 7 Tage (bei einem bezahlten Cloudflare-Tarif bis zu 30 Tage) in der Datensicherung der Datenbank. " +
     "Bei deiner Abgabe sieht deine Lehrkraft dann „ohne Messung (widersprochen)“ – das ist dein Recht und für deine Lehrkraft kein Anlass für einen Verdacht. Nimmst du den Haken wieder weg, misst die Seite erst ab dann wieder.");
 });
 
-test("typing: nach der Abgabe – keine Nutzlast und keine Tippzeiten mehr gehalten; die finale Rückmeldung speichert der Server, nichts wird nachgereicht", () => {
+test("typing: nach der Abgabe – keine Nutzlast und keine Tippzeiten mehr gehalten; keine finale KI-Rückmeldung, nichts wird nachgereicht", () => {
   const body = (start, end) => { const a = html.indexOf(start), b = html.indexOf(end, a); assert.ok(a > 0 && b > a, start); return html.slice(a, b); };
-  // die Frist für „Rückmeldung erneut anfordern“: so lange, wie der Server eine finale Anfrage annimmt
-  assert.match(html, /const FB2_WINDOW_MS = 15 \* 60e3;/);
+  // die Lösungen der Lehrkraft gibt es so lange, wie der Server eine Anfrage zur eigenen Abgabe annimmt
+  assert.match(html, /const SOL_WINDOW_MS = 15 \* 60e3;/);
   assert.equal(15 * 60e3, REPLACE_WINDOW_MS);
-  // das Nachreichen gibt es nicht mehr: kein feedback2 an /api/submit, keine gehaltene Nutzlast, kein Widerspruch-Nachführen für sie
-  for (const x of ["fb2Base", "sendFeedback2", "fb2Hold", "fb2Release", "fb2FollowOptOut", "fb2OptedOut", "fb2Reach", "TT_HELD", 'stage: "feedback2"', "FB2_HOLD_MS"])
+  // das Nachreichen und die finale KI-Rückmeldung gibt es nicht mehr: kein feedback2 an /api/submit, keine gehaltene Nutzlast, keine Wartezeit
+  for (const x of ["fb2Base", "sendFeedback2", "fb2Hold", "fb2Release", "fb2FollowOptOut", "fb2OptedOut", "fb2Reach", "TT_HELD", 'stage: "feedback2"', "FB2_HOLD_MS",
+    "requestFinalFeedback(", "doneGate(", "finalWaitOf(", "fb2Check(", 'id="done-fb"', 'id="fw-save"'])
     assert.ok(!html.includes(x), x);
   // S.lastSubmission (daraus entstehen die PDF-Dateien der Schüler:innen) trägt nie die Nutzlast, ihre Tippzeiten oder den Schlüssel
   const last = body("S.lastSubmission = {", "};");
   for (const x of ["payload,", "payload:", "typing", "pub"]) assert.ok(!last.includes(x), x);
-  for (const f of ["function makeSolutionsPdf(", "function escPdfPages("]) {
+  for (const f of ["function makeSolutionsPdf(", "function escPdfPages(", "function solLoadMedia("]) {
     const src = body(f, "\n}\n");
     for (const x of ["typing", ".payload"]) assert.ok(!src.includes(x), f + " " + x);
   }
-  // nach der Abgabe: die Tippzeiten der ersten Fassung weg, die Nutzlast wird nicht gemerkt; die Frist zählt ab dem Absenden (nie länger als beim Server)
+  // nach der Abgabe: die Tippzeiten der ersten Fassung weg, die Nutzlast wird nicht gemerkt; dann die Lösungen der Lehrkraft (ohne Tippzeiten)
   const submit = body("async function submitAll()", "\n}\n");
-  const kSent = submit.indexOf("await sendSealed(payload"), kAt = submit.indexOf("const sentAt = Date.now(), sentMono = performance.now();");
-  assert.ok(kAt > 0 && kSent > kAt);
+  const kSent = submit.indexOf("await sendSealed(payload");
+  assert.ok(kSent > 0);
   assert.ok(submit.indexOf("S.firstTyping = null;") > kSent);
-  assert.ok(last.includes("fb2Until: sentAt + FB2_WINDOW_MS, fb2Mono: sentMono + FB2_WINDOW_MS,"));
-  assert.ok(last.includes("waitSec: finalWaitOf(S.sheet.finalWaitSec),"));
-  // nach dem Senden wird die Nutzlast nur noch gelesen (Angaben, Antworten, Feedback, Vermerke für S.lastSubmission) – nie gemerkt
+  assert.ok(submit.indexOf("loadSolution(S.lastSubmission)") > kSent);
   const after = submit.slice(submit.indexOf("\n", kSent));
-  assert.deepEqual([...new Set(after.match(/\bpayload\b(\.\w+)?/g))].sort(), ["payload.answers", "payload.feedback", "payload.feedbackError", "payload.finalWanted", "payload.noAi", "payload.person"]);
-  // die finale Rückmeldung: einmal POST /api/feedback (final: true), danach nur der ruhige Hinweis, wenn der Server sie nicht gespeichert hat
-  const req = body("async function requestFinalFeedback()", "\n}\n");
-  assert.ok(req.includes("if (!sub || !sub.fb2Want) return;"));
-  assert.ok(req.includes("fb2TeacherShow(sub, r.stored);"));
-  assert.ok(!req.includes("/api/submit"));
+  assert.deepEqual([...new Set(after.match(/\bpayload\b(\.\w+)?/g))].sort(), ["payload.answers", "payload.feedback", "payload.feedbackError", "payload.noAi", "payload.person"]);
+  // POST /api/solution: nur Code, Kennung der Bearbeitung und Eingang – keine Antworten, keine Tippzeiten
+  const ls = body("function loadSolution(sub) {", "\n}\n");
+  assert.ok(ls.includes("body: { code: sub.code, attempt: sub.attempt, receivedAt: sub.serverAt }"));
   // der Widerspruch aus einem anderen Tab betrifft nach der Abgabe nichts mehr auf dieser Seite (ttFollowStored endet bei S.submitted)
   assert.ok(!body('window.addEventListener("storage", (e) => {', "\n});\n").includes("fb2"));
-});
-
-test("finale Rückmeldung: Hinweise unter der Rückmeldung (nicht für die Lehrkraft gespeichert) und unter „Rückmeldung erneut anfordern“ (Frist vorbei) – ruhig, ohne Tippzeiten", () => {
-  const body = (start, end) => { const a = html.indexOf(start), b = html.indexOf(end, a); assert.ok(a > 0 && b > a, start); return html.slice(a, b); };
-  const X = new Function(body("const FB2_WINDOW_MS = ", "// Frist für eine (neue) finale Anfrage vorbei?") + "\nreturn { FB2_MIN, FB2_TEACHER_FAILED, fb2RetryText };")();
-  assert.equal(X.FB2_MIN, REPLACE_WINDOW_MS / 60e3);
-  // „Die finale KI-Rückmeldung“ wie im Abgabe-Dialog; nie behaupten, was die Lehrkraft jetzt hat (Abgabe bzw. Blatt womöglich gelöscht)
-  assert.equal(X.FB2_TEACHER_FAILED, "Die finale KI-Rückmeldung ließ sich nicht an deine Lehrkraft übermitteln. Deine Abgabe ist davon nicht betroffen.");
-  assert.doesNotMatch(X.FB2_TEACHER_FAILED, /sie hat|hat deine Abgabe|bekommt deine Abgabe/);
-  // so kündigt es der Abgabe-Dialog an (fb2DialogLine): der Server speichert sie verschlüsselt zur Abgabe, dort liest sie nur die Lehrkraft
-  assert.match(html, /"der Server speichert sie verschlüsselt zu deiner Abgabe, dort kann sie nur deine Lehrkraft lesen\. " \+ recipientSentence\(\)/);
-  assert.ok(!html.includes("geht verschlüsselt auch an deine Lehrkraft") && !html.includes("auch an eure Lehrkraft geht"));
-  // nach Ablauf der Frist nimmt der Server keine finale Anfrage mehr an (final_expired) – der Text sagt es, der Knopf verschwindet
-  assert.equal(X.fb2RetryText(true), "Seit deiner Abgabe sind mehr als 15 Minuten vergangen – eine finale KI-Rückmeldung ist jetzt nicht mehr möglich.");
-  assert.equal(X.fb2RetryText(false), "");
-  // keine Tippzeit-Sätze an sichtbaren Stellen (wie NO_TT in den E2E-Tests) – auch nicht in den Dialog- und Datenschutzsätzen zur finalen Rückmeldung
-  const NO_TT = /Tippzeit|misst|Messung|gemessen|Zeitmess|Schreibprozess|widersprech|Widerspruch|Schalter|Haken/i;
-  for (const x of [X.FB2_TEACHER_FAILED, X.fb2RetryText(true)]) assert.doesNotMatch(x, NO_TT);
-  for (const x of [body("const fb2DialogLine = ", ";\n"), body("const FB2_SEND = ", ";\n"), body("  fb2Send: ", ",\n")]) assert.doesNotMatch(x, NO_TT);
-  // angezeigt nur, wenn der Server sie nicht gespeichert hat und dieselbe Abgabe noch dasteht – erst einblenden, dann füllen (liveFill)
-  const show = body("function fb2TeacherShow(", "\n}\n") + "\n}\n";
-  const run = (stored, same = true) => {
-    const sub = {}, calls = [], el = { id: "done-fb-teacher" };
-    const S = { lastSubmission: same ? sub : {} };
-    new Function("S", "$", "liveFill", "FB2_TEACHER_FAILED", show + "\nreturn fb2TeacherShow;")(S, (id) => (id === "done-fb-teacher" ? el : null),
-      (a, b, text, still) => calls.push({ a, b, text, still: still() }), X.FB2_TEACHER_FAILED)(sub, stored);
-    return calls;
-  };
-  assert.deepEqual(run(true), []);
-  for (const st of [false, undefined, null, "true", 1]) assert.deepEqual(run(st).map((c) => [c.text, c.still]), [[X.FB2_TEACHER_FAILED, true]]);
-  assert.deepEqual(run(false, false), []);   // inzwischen „Neues Feibeitsblatt öffnen“
-  assert.match(html, /<p class="donefb-note hidden" id="done-fb-teacher" role="status"><\/p>/);
-  assert.match(html, /<button type="button" class="btn ghost small hidden" id="done-fb-retry" aria-describedby="done-fb-retry-note">Rückmeldung erneut anfordern<\/button>\s*<p class="donefb-note hidden" id="done-fb-retry-note" role="status"><\/p>/);
-});
-
-test("finale Rückmeldung: fb2Check rechnet die Frist nach, solange „Rückmeldung erneut anfordern“ dasteht – auch wenn die Wanduhr springt (Ruhezustand) oder zurückgestellt wird", () => {
-  const body = (start, end) => { const a = html.indexOf(start), b = html.indexOf(end, a); assert.ok(a > 0 && b > a, start); return html.slice(a, b); };
-  const src = body("const FB2_WINDOW_MS = ", "// Unter der Rückmeldung, wenn der Server sie nicht");
-  // nachgebaut: Wanduhr (Date.now) und Zeitgeber-Uhr (performance.now) getrennt steuerbar, Zeitgeber werden nur aufgezeichnet
-  const el = (hidden) => {
-    const cls = new Set(hidden ? ["hidden"] : []);
-    return { textContent: "", classList: { contains: (c) => cls.has(c), add: (c) => cls.add(c), remove: (c) => cls.delete(c) } };
-  };
-  const run = ({ wallLeft, monoLeft, visible = true, sub: has = true, failText = "" }) => {
-    let wall = 1_800_000_000_000, mono = 5_000;
-    const timers = [], fills = [], status = [];
-    const sub = { fb2Until: wall + wallLeft, fb2Mono: mono + monoLeft, fb2FailText: failText };
-    const els = { "done-fb-retry": el(!visible), "done-fb-retry-note": el(true), "done-fb-status": el(false) };
-    const S = { lastSubmission: has ? sub : null };
-    const env = { S, $: (id) => els[id], Date: { now: () => wall }, performance: { now: () => mono },
-      setTimeout: (f, ms) => { timers.push(ms); return timers.length; }, clearTimeout: () => {},
-      liveFill: (box, t, text) => { fills.push(text); box.classList.remove("hidden"); t.textContent = text; },
-      fb2StatusWithChecklist: (s, e, text, cls) => status.push([text, cls]) };
-    const X = new Function(...Object.keys(env), src + "\nreturn { FB2_TICK_MS, fb2Check, fb2Expired };")(...Object.values(env));
-    X.fb2Check();
-    return { X, S, sub, els, timers, fills, status, jump: (dWall, dMono) => { wall += dWall; mono += dMono; } };
-  };
-  const retryHidden = (r) => r.els["done-fb-retry"].classList.contains("hidden");
-  // noch 10 Minuten: Knopf bleibt, nächste Prüfung nach FB2_TICK_MS (nicht erst nach 10 Minuten – ein Zeitgeber zählt die Schlafzeit nicht)
-  let r = run({ wallLeft: 10 * 60e3, monoLeft: 10 * 60e3, failText: "Die KI ist gerade sehr stark ausgelastet. Deine Abgabe ist davon nicht betroffen" });
-  assert.equal(r.X.FB2_TICK_MS, 15e3);
-  assert.deepEqual(r.timers, [15e3]);
-  assert.equal(retryHidden(r), false);
-  assert.deepEqual([r.fills, r.status, r.sub.fb2RetryLate], [[], [], undefined]);
-  // Ruhezustand: die Wanduhr springt 16 Minuten, die Zeitgeber-Uhr kaum → bei der nächsten Prüfung Knopf weg, Hinweis, kein weiterer Zeitgeber
-  r.jump(16 * 60e3, 15e3);
-  r.X.fb2Check();
-  assert.equal(retryHidden(r), true);
-  assert.equal(r.sub.fb2RetryLate, true);
-  assert.deepEqual(r.fills, ["Seit deiner Abgabe sind mehr als 15 Minuten vergangen – eine finale KI-Rückmeldung ist jetzt nicht mehr möglich."]);
-  assert.deepEqual(r.status, [["Die KI ist gerade sehr stark ausgelastet. Deine Abgabe ist davon nicht betroffen.", "bad"]]);   // ohne das Angebot eines neuen Versuchs
-  assert.deepEqual(r.timers, [15e3]);
-  // noch einmal geprüft (z. B. beim Zurückkehren): nichts doppelt
-  r.X.fb2Check();
-  assert.equal(r.fills.length, 1);
-  // kurz vor Ablauf: der letzte Zeitgeber trifft genau die Frist
-  r = run({ wallLeft: 4e3, monoLeft: 4e3 });
-  assert.deepEqual(r.timers, [4e3]);
-  // Wanduhr zurückgestellt (wallLeft groß), seit dem Absenden aber 15 Minuten vergangen (monoLeft ≤ 0) → trotzdem abgelaufen
-  r = run({ wallLeft: 60 * 60e3, monoLeft: 0 });
-  assert.equal(retryHidden(r), true);
-  assert.deepEqual(r.timers, []);
-  assert.equal(r.X.fb2Expired(r.sub), true);
-  // ohne sichtbaren Knopf läuft kein Zeitgeber (auch nicht ohne Abgabe auf der Seite)
-  r = run({ wallLeft: 10 * 60e3, monoLeft: 10 * 60e3, visible: false });
-  assert.deepEqual([r.timers, r.fills, r.sub.fb2RetryLate], [[], [], undefined]);
-  r = run({ wallLeft: 10 * 60e3, monoLeft: 10 * 60e3, sub: false });
-  assert.deepEqual(r.timers, []);
-  // aufgerufen beim Zurückkehren, vor dem Klick (Fokus, Mauszeiger auf dem Knopf), wenn der Knopf erscheint oder verschwindet
-  assert.ok(html.includes('document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") fb2Check(); });'));
-  assert.ok(html.includes('window.addEventListener("pageshow", () => fb2Check());') && html.includes('window.addEventListener("focus", () => fb2Check());'));
-  assert.ok(html.includes('for (const ev of ["focus", "pointerenter"]) $("done-fb-retry").addEventListener(ev, () => fb2Check());'));
-  assert.ok(body("function finalFeedbackFailed(", "\n}\n").includes("fb2Check();"));
-  assert.ok(body("function fb2Drop(", "\n}\n").includes("fb2Check();"));
-  assert.ok(body("function resetFinalFeedback()", "\n}\n").includes("clearTimeout(fb2Check.timer); fb2Check.timer = 0;"));
-});
-
-test("finale Rückmeldung: Wartezeit der Lehrkraft (30/60/90 s) steuert die Sperre des Downloads; die Lehrkraft-Ansicht entschlüsselt die vom Server gespeicherte Rückmeldung", () => {
-  const body = (start, end) => { const a = html.indexOf(start), b = html.indexOf(end, a); assert.ok(a > 0 && b > a, start); return html.slice(a, b); };
-  const W = new Function(body("const FINAL_WAIT_OPTIONS = ", "async function fetchSheet(") + "\nreturn { FINAL_WAIT_OPTIONS, FINAL_WAIT_DEFAULT, finalWaitOf };")();
-  assert.deepEqual(W.FINAL_WAIT_OPTIONS, [30, 60, 90]);
-  assert.equal(W.FINAL_WAIT_DEFAULT, 30);
-  for (const v of [30, 60, 90]) assert.equal(W.finalWaitOf(v), v);
-  for (const v of [undefined, null, 0, 45, 120, "60", 60.5, NaN, [60], {}]) assert.equal(W.finalWaitOf(v), 30);
-  assert.ok(body("async function fetchSheet(", "\n}\n").includes("finalWaitSec: finalWaitOf(sh.finalWaitSec !== undefined ? sh.finalWaitSec : r.finalWaitSec),"));
-  assert.ok(body("function doneGate(", "\n}\n").includes("sub.gateUntil = Date.now() + finalWaitOf(sub.waitSec) * 1000;"));
-  // KI-Einstellungen: drei Optionen mit Legende, Knopf und Statuszeile; gespeichert über PUT /api/teacher/final-wait
-  for (const v of [30, 60, 90]) assert.match(html, new RegExp(`<input type="radio" name="fw" id="fw-${v}" value="${v}">`));
-  assert.match(html, /<legend>Wartezeit auf die finale KI-Rückmeldung<\/legend>/);
-  assert.match(html, /<button type="button" class="btn" id="fw-save">Wartezeit speichern<\/button>/);
-  assert.match(html, /<p class="status" id="fw-status" role="status"><\/p>/);
-  assert.ok(html.includes('TA("/api/teacher/final-wait", { method: "PUT", body: { waitSec: sel } })'));
-  assert.ok(body("async function openAi()", "\n}\n").includes("fwFill(r.finalWaitSec);"));
-  // Lehrkraft: finalEnv mit demselben Schlüssel geöffnet, nur die erwartete Form, gekappt; ein Fehler kostet nur die Rückmeldung
-  const subs = body("async function loadSubs()", "\n}\n");
-  const k = subs.indexOf('if (s.finalEnv && (typeof s.finalEnv === "string" || typeof s.finalEnv === "object")) {');
-  assert.ok(k > subs.indexOf("p.feedback2 = p.feedback2 && typeof p.feedback2"));   // die vom Server gespeicherte gewinnt
-  const part = subs.slice(k, subs.indexOf("} catch (e) { /* bleibt", k));
-  assert.ok(part.includes("await Crypto.open(T.priv, s.finalEnv)"));
-  assert.ok(part.includes('f.kind === "feibeitsblatt-final" && f.v === 1 && Array.isArray(f.results)'));
-  assert.ok(part.includes("f.results.slice(0, 30).map((x) => (x && typeof x === \"object\" ? normFb(x) : null))"));
 });
 
 test("finale Rückmeldung (Lehrkraft): Prüfwert ah – der Browser rechnet ihn genau wie der Worker (bereinigt wie validateAnswers, SHA-256 über JSON); passt er nicht, zeigt die Ansicht die gespeicherte Rückmeldung nicht, nur FINAL_MISMATCH_NOTE", async () => {
@@ -1054,4 +956,83 @@ test("finale Rückmeldung (Lehrkraft): Prüfwert ah – der Browser rechnet ihn 
     "ganzen Abgabe löschen – wende dich für einen Widerspruch dann an deine Lehrkraft oder an den Betreiber.");
   // scheitert das Senden, räumt submitAll die Meldung wieder ab (ttClearLate entfernt Text und Klasse)
   assert.ok(html.includes('function ttClearLate() { document.querySelectorAll(".ttopt-st.late").forEach((st) => { st.textContent = ""; st.classList.remove("late"); }); }'));
+});
+
+test("typing: eingefügt (Wunsch der Lehrkraft vom 02.12.2026) – Wert 254 für alle eingefügten Einheiten, danach getippt gemessen, Verschieben im Feld behält die Zeiten", () => {
+  // eingefügter Text (auch Leerzeichen und Zeilenumbrüche darin) → 254; das nächste getippte Zeichen misst den Abstand zum Einfügen
+  const a = ttNew("", null);
+  typeText(a, "Ich ", 1000, 120);
+  ttApply(a, "Ich weiß es nicht\nwirklich", 2000, "insertFromPaste", undefined, true);
+  ttApply(a, "Ich weiß es nicht\nwirklich ", 5000, "insertText");   // Leerzeichen 3 s später: grün
+  ttApply(a, "Ich weiß es nicht\nwirklich x", 5010, "insertText");
+  const c = codesOf(a);
+  assert.deepEqual(c.slice(0, 4), [71, 71, 71, 71]);
+  assert.ok(c.slice(4, 4 + "weiß es nicht\nwirklich".length).every((x) => x === 254));
+  assert.deepEqual(c.slice(-2), [71, 10]);
+  // Anzeige: eingefügte Zeichen "p", eingefügte Leerzeichen "sr", das getippte Leerzeichen nach 3 s "sg", \n ohne Färbung
+  const segs = ttSegments(a.text, ttCodes(a));
+  assert.equal(segs.map((x) => x.s).join(""), a.text);
+  assert.deepEqual(segs.slice(0, 6), [{ s: "Ich", c: "g" }, { s: " ", c: "sg" }, { s: "weiß", c: "p" }, { s: " ", c: "sr" }, { s: "es", c: "p" }, { s: " ", c: "sr" }]);
+  assert.deepEqual(segs.slice(-5), [{ s: "nicht", c: "p" }, { s: "\n", c: "" }, { s: "wirklich", c: "p" }, { s: " ", c: "sg" }, { s: "x", c: "r" }]);
+  // Base64-Rundlauf mit 254
+  assert.deepEqual(Array.from(ttDecode(ttEncode(ttCodes(a)), a.text)), c);
+  // Rückgängig holt eingefügten Text als eingefügt zurück (nicht als getippt)
+  const u = ttNew("", null);
+  ttApply(u, "kopiert", 100, "insertFromPaste", undefined, true);
+  ttApply(u, "", 200, "deleteContentBackward");
+  ttApply(u, "kopiert", 300, "historyUndo");
+  assert.ok(codesOf(u).every((x) => x === 254));
+  // im Feld verschoben (deleteByDrag, dann insertFromDrop desselben Abschnitts): eigener Text behält seine Zeiten, auch wenn der
+  // Aufrufer das Ablegen als Einfügen meldet
+  const m = ttNew("", null);
+  typeText(m, "abc def", 0, 100);
+  const before = codesOf(m);
+  ttApply(m, "abc ", 1000, "deleteByDrag");                     // „def“ weggezogen …
+  ttApply(m, "defabc ", 1001, "insertFromDrop", 3, true);        // … und vorn abgelegt
+  assert.deepEqual(codesOf(m).slice(0, 3), before.slice(4));   // „def“ wie getippt
+  assert.ok(!codesOf(m).includes(254));
+  // von außen abgelegt (kein passender gemerkter Abschnitt) → eingefügt
+  const d = ttNew("", null);
+  typeText(d, "ab", 0, 100);
+  ttApply(d, "abXYZ", 500, "insertFromDrop", 5, true);
+  assert.deepEqual(codesOf(d), [71, 71, 254, 254, 254]);
+  // eingefroren (aus dem Zwischenstand, nur mit TT_KEEP_IN_DRAFT): 254 bleibt 254
+  assert.deepEqual(codesOf(ttNew("ab", Uint8Array.from([254, 254]))), [254, 254]);
+});
+
+test("typing: Tabellenzelle – eingefügtes Leerzeichen bleibt beim Zusammenfassen eingefügt, Anteile zählen Eingefügtes als rot", () => {
+  const cell = ttCellText("Ab   cd", Uint8Array.from([254, 254, 254, 255, 255, 254, 254]));
+  assert.equal(cell.text, "Ab cd");
+  assert.deepEqual(Array.from(cell.codes), [254, 254, 254, 254, 254]);
+  const typed = ttCellText(" a\t b ", Uint8Array.from([71, 71, 255, 30, 71, 71]));
+  assert.equal(typed.text, "a b");
+  assert.deepEqual(Array.from(typed.codes), [71, 255, 71]);   // die erste Einheit der Folge zählt (hier ein Tabulator: ohne Messung)
+});
+
+test("Einfügen ist erlaubt (Wunsch der Lehrkraft vom 02.12.2026) – keine Sperre mehr, erkannt wird Einfügen aus der Zwischenablage, Ablegen, Tastatur-Zwischenablage und große Sprünge", () => {
+  // keine Sperre mehr in den Antwortfeldern
+  for (const x of ["PASTE_MSG", "warnPaste", "BLOCK_TYPES", "nicht erlaubt – bitte selbst tippen"]) assert.ok(!html.includes(x), x);
+  const a = html.indexOf("const PASTE_TYPES"), b = html.indexOf('document.addEventListener("input"', a);
+  assert.ok(a > 0 && b > a);
+  const sec = html.slice(a, b);
+  assert.doesNotMatch(sec, /preventDefault/);
+  const P = new Function(sec + "\nreturn { pastedInput, typedTooBig, MAX_JUMP, MAX_COMPOSED };")();
+  assert.equal(P.pastedInput("insertFromPaste", "", "x"), true);
+  assert.equal(P.pastedInput("insertFromPasteAsQuotation", "", "x"), true);
+  assert.equal(P.pastedInput("insertFromDrop", "a", "ab"), true);
+  assert.equal(P.pastedInput("insertFromYank", "", "x"), true);
+  assert.equal(P.pastedInput("insertText", "Ich ", "Ich t"), false);                                   // ein Tastendruck
+  assert.equal(P.pastedInput("insertText", "Ich ", "Ich Wortvorschlag"), false);                       // ein Wortvorschlag
+  assert.equal(P.pastedInput("insertText", "", "Das ist ein ganzer Satz aus dem Clip"), true);         // Tastatur-Zwischenablage (Gboard)
+  assert.equal(P.pastedInput("insertText", "", "x".repeat(41)), true);
+  assert.equal(P.pastedInput("insertText", "", "a\nb"), true);
+  assert.equal(P.pastedInput("insertReplacementText", "teh", "the"), false);                          // Korrekturvorschlag
+  assert.equal(P.pastedInput("insertFromComposition", "", "Diktierter Satz mit mehreren Wörtern."), false);   // Diktat bis MAX_COMPOSED
+  assert.equal(P.pastedInput("insertFromComposition", "", "x".repeat(P.MAX_COMPOSED + 1)), true);
+  assert.equal(P.pastedInput("insertCompositionText", "", "x".repeat(5000)), false);                   // während der Komposition nie
+  assert.equal(P.pastedInput("historyUndo", "", "x".repeat(500)), false);                              // Rückgängig holt Zeiten zurück
+  assert.equal(P.pastedInput("", "", "x".repeat(P.MAX_JUMP + 1)), true);                               // unbekannte Eingabeart, großer Sprung
+  assert.equal(P.pastedInput("", "", "x".repeat(P.MAX_JUMP)), false);
+  // Erfassung: nur ohne Widerspruch und nicht in Gruppen (ttOff), das Einfügen geht an ttApply weiter
+  assert.ok(html.includes("ttApply(el._tt, el.value, now, type, caret, paste);"));
 });

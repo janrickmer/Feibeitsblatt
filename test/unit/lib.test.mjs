@@ -8,8 +8,8 @@ import {
   bucketOf, ipKey, rateMessage, RATE, sealSecret, openSecret, InputError, LIMITS,
   validateAnswerSpec, withMapChecks, publicAnswer, teacherAnswer, mapCheck,
   validatePrivacyInput, privacyOut, cleanLine, PURGE_SQL, DROP_SCHOOL_SQL, OLDER_THAN_SQL, RETENTION_OPTIONS,
-  validateEscapeSpec, escapeOut, ESCAPE_ID_RE, validateFinalMeta, REPLACE_WINDOW_MS, validateSubmitMeta,
-  sealForTeacher, FINAL_WAIT_OPTIONS, FINAL_WAIT_DEFAULT, validateFinalWait, finalWaitOut, NO_AI_ANSWER_TYPES,
+  validateEscapeSpec, escapeOut, ESCAPE_ID_RE, validateFeedbackMeta, validateSolutionMeta, REPLACE_WINDOW_MS, validateSubmitMeta,
+  validateSolutionPart, solutionOut, solutionFilled, isGrade, NO_AI_ANSWER_TYPES,
 } from "../../worker/lib.js";
 import { DatabaseSync } from "node:sqlite";
 import { PROVIDERS } from "../../worker/ai.js";
@@ -129,57 +129,27 @@ test("validateOnly: null = all tasks; otherwise unique 1-based task numbers, sor
   assert.deepEqual(validateAnswers([null, "x", null], 3), ["", "x", ""]);
   rejectsWith(() => validateAnswers(["Durch Wärme"], 3), "bad_answers");
 });
-test("validateFinalMeta: final fehlt/null/false = Feedback vor der Abgabe; final:true nur mit Kennung (16 Hex) und Eingang (Ganzzahl > 0), nie mit only", () => {
-  const no = { final: false, attempt: null, receivedAt: null };
-  for (const body of [{}, { final: null }, { final: false }, { final: false, only: [1], attempt: "x" }]) assert.deepEqual(validateFinalMeta(body), no, JSON.stringify(body));
-  assert.deepEqual(validateFinalMeta({ final: true, attempt: "0123456789ABCDEF", receivedAt: 1730000000000 }),
-    { final: true, attempt: "0123456789abcdef", receivedAt: 1730000000000 });   // Kennung klein wie beim Speichern der Abgabe
-  assert.deepEqual(validateFinalMeta({ final: true, attempt: "0123456789abcdef", receivedAt: 1, only: null }), { final: true, attempt: "0123456789abcdef", receivedAt: 1 });
-  const msg = (body) => { try { validateFinalMeta(body); } catch (e) { assert.ok(e instanceof InputError); assert.equal(e.code, "bad_request"); assert.equal(e.status, 400); return e.message; } assert.fail("keine Ablehnung: " + JSON.stringify(body)); };
-  for (const final of ["true", 1, 0, "", [], {}]) assert.equal(msg({ final, attempt: "0123456789abcdef", receivedAt: 1 }), "Unbekannte Art der KI-Rückmeldung.");
-  for (const extra of [{}, { attempt: "0123456789abcdef" }, { receivedAt: 1 }, { attempt: "0123456789abcde", receivedAt: 1 }, { attempt: "0123456789abcdeg", receivedAt: 1 },
-    { attempt: 1234567890123456, receivedAt: 1 }, { attempt: "0123456789abcdef", receivedAt: 0 }, { attempt: "0123456789abcdef", receivedAt: -5 },
-    { attempt: "0123456789abcdef", receivedAt: 1.5 }, { attempt: "0123456789abcdef", receivedAt: "1730000000000" }, { attempt: "0123456789abcdef", receivedAt: 2 ** 53 }])
-    assert.equal(msg({ final: true, ...extra }), "Die finale KI-Rückmeldung gibt es nur zur eigenen Abgabe.", JSON.stringify(extra));
-  for (const only of [[1], [], "1"]) assert.equal(msg({ final: true, attempt: "0123456789abcdef", receivedAt: 1, only }), "Die finale KI-Rückmeldung gilt immer für alle Aufgaben.");
-  assert.equal(REPLACE_WINDOW_MS, 15 * 60e3);   // so lange gibt es die finale Rückmeldung
+test("validateFeedbackMeta: v:2 = Abgleich mit der Checkliste (ohne v ältere Seiten), mode check/hint (Hinweise nur mit v:2 und ok je Punkt), tries je Aufgabe", () => {
+  assert.deepEqual(validateFeedbackMeta({}, 3), { v2: false, mode: "check", tries: null, hint: null });
+  assert.deepEqual(validateFeedbackMeta({ v: 2, tries: [1, 0, 3] }, 3), { v2: true, mode: "check", tries: [1, 0, 3], hint: null });
+  assert.deepEqual(validateFeedbackMeta({ v: 2, mode: "hint", hint: { ok: [true, false], extra: 1 } }, 3), { v2: true, mode: "hint", tries: null, hint: { ok: [true, false] } });
+  for (const body of [{ v: 1 }, { v: "2" }, { v: 2, mode: "final" }, { mode: "hint", hint: { ok: [true] } }, { v: 2, mode: "hint" }, { v: 2, mode: "hint", hint: { ok: [] } },
+    { v: 2, mode: "hint", hint: { ok: [1] } }, { v: 2, mode: "hint", hint: { ok: Array(41).fill(true) } }, { v: 2, tries: [1, 2] }, { v: 2, tries: [1, 2, -1] }, { v: 2, tries: [1, 2, 1.5] },
+    { v: 2, tries: "1" }]) rejectsWith(() => validateFeedbackMeta(body, 3), "bad_request");
+  assert.deepEqual([LIMITS.checkMax, LIMITS.gapCheckMax, LIMITS.hintSentences, LIMITS.hintChars], [5, 3, 5, 900]);
+});
+test("validateSolutionMeta: Lösungen nur zur eigenen Abgabe – Kennung (16 Hex, klein) und Eingang (Ganzzahl > 0)", () => {
+  assert.deepEqual(validateSolutionMeta({ attempt: "0123456789ABCDEF", receivedAt: 1730000000000 }), { attempt: "0123456789abcdef", receivedAt: 1730000000000 });
+  for (const extra of [{}, { attempt: "0123456789abcdef" }, { receivedAt: 1 }, { attempt: "0123456789abcde", receivedAt: 1 }, { attempt: 1234567890123456, receivedAt: 1 },
+    { attempt: "0123456789abcdef", receivedAt: 0 }, { attempt: "0123456789abcdef", receivedAt: 1.5 }, { attempt: "0123456789abcdef", receivedAt: "1" }])
+    assert.throws(() => validateSolutionMeta(extra), (e) => e instanceof InputError && e.code === "bad_request" && e.message === "Die Lösungen gibt es nur zur eigenen Abgabe.", JSON.stringify(extra));
+  assert.equal(REPLACE_WINDOW_MS, 15 * 60e3);   // so lange nach der Abgabe gibt es die Lösungen
 });
 test("validateSubmitMeta: „feedback2“ (ältere Seiten) wird weiter geprüft – nur mit Kennung und Eingang", () => {
   assert.deepEqual(validateSubmitMeta({}), { stage: "final", attempt: null, replace: false, receivedAt: null });
   assert.deepEqual(validateSubmitMeta({ stage: "feedback2", attempt: "0123456789ABCDEF", receivedAt: 5 }), { stage: "final", attempt: "0123456789abcdef", replace: true, receivedAt: 5 });
   for (const body of [{ stage: "feedback2" }, { stage: "feedback2", attempt: "0123456789abcdef" }, { stage: "feedback2", attempt: "0123456789abcdef", receivedAt: "5" }])
     rejectsWith(() => validateSubmitMeta(body), "bad_request");
-});
-test("sealForTeacher: Umschlag wie Crypto.seal im Browser (AES-GCM-256 + RSA-OAEP/SHA-256, Standard-Base64), nur mit dem Privatschlüssel lesbar; unbrauchbarer Schlüssel oder zu groß → wirft", async () => {
-  const pair = await crypto.subtle.generateKey({ name: "RSA-OAEP", modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["encrypt", "decrypt"]);
-  const pub = bytesToB64(new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey)));
-  const rec = { kind: "feibeitsblatt-final", v: 1, at: "2026-11-08T10:00:00.000Z", results: [{ covered: ["Größe – „gut“"], missing: ["Wärme"] }, null, { covered: [], missing: [], note: "Zu dieser Aufgabe gibt es kein KI-Feedback." }] };
-  const text = await sealForTeacher(pub, rec);
-  assert.equal(typeof text, "string");
-  const env = JSON.parse(text);
-  assert.deepEqual(Object.keys(env), ["v", "ek", "iv", "ct"]); assert.equal(env.v, 1);
-  assert.equal(validateEnvelope(env), text, "dieselbe Form wie eine Abgabe");
-  assert.equal(b64Bytes(env.ek), 384); assert.equal(b64Bytes(env.iv), 12);
-  assert.equal(text.includes("Wärme"), false);
-  // öffnen wie Crypto.open im Browser
-  const raw = await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pair.privateKey, b64ToBytes(env.ek));
-  assert.equal(raw.byteLength, 32);
-  const k = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["decrypt"]);
-  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64ToBytes(env.iv) }, k, b64ToBytes(env.ct));
-  assert.deepEqual(JSON.parse(new TextDecoder().decode(pt)), rec);
-  assert.notEqual(JSON.parse(await sealForTeacher(pub, rec)).iv, env.iv, "jedes Mal neu");
-  for (const bad of [undefined, null, "", "QUJD", 42]) await assert.rejects(sealForTeacher(bad, rec), InputError);
-  await assert.rejects(sealForTeacher(pub, { results: ["x".repeat(LIMITS.envelopeBytes)] }), (e) => e instanceof InputError && e.code === "too_large");
-});
-test("Wartezeit auf die finale KI-Rückmeldung: nur 30, 60 oder 90 Sekunden (Vorgabe 30); gespeicherte Werte erneut geprüft", () => {
-  assert.deepEqual(FINAL_WAIT_OPTIONS, [30, 60, 90]); assert.equal(FINAL_WAIT_DEFAULT, 30);
-  for (const w of [30, 60, 90]) assert.equal(validateFinalWait({ waitSec: w }), w);
-  for (const body of [{ waitSec: 45 }, { waitSec: "60" }, { waitSec: 60.5 }, { waitSec: 0 }, { waitSec: -30 }, { waitSec: null }, {}, null, [60], "60"]) {
-    assert.throws(() => validateFinalWait(body), (e) => e instanceof InputError && e.code === "bad_request" && e.status === 400 &&
-      e.message === "Bitte wählen Sie eine Wartezeit von 30, 60 oder 90 Sekunden.", JSON.stringify(body));
-  }
-  assert.equal(finalWaitOut({ v: 1, waitSec: 90 }), 90); assert.equal(finalWaitOut('{"v":1,"waitSec":60}'), 60);
-  for (const raw of [null, undefined, {}, { waitSec: 45 }, { waitSec: "90" }, "kein JSON", "[90]", 90]) assert.equal(finalWaitOut(raw), 30, JSON.stringify(raw));
 });
 test("validateAnswers: count, per-answer and total limits", () => {
   assert.deepEqual(validateAnswers(["a", null, "c\r\nd"], 3), ["a", "", "c\nd"]);
@@ -224,9 +194,9 @@ test("rate-limit buckets never contain the IP; messages in German", async () => 
   assert.notEqual(await bucketOf("door", "203.0.113.7", "pfeffer"), b);
   assert.notEqual(await bucketOf("auth", "203.0.113.7"), b.replace("door", "auth"));
   assert.deepEqual(Object.fromEntries(Object.entries(RATE).map(([k, v]) => [k, [v.max, v.windowMs / 60000]])),
-    { door: [10, 15], auth: [10, 15], auth_all: [200, 60], lookup_miss: [30, 10], feedback: [480, 60], feedback_chars: [1600000, 60],
-      // sheet_feedback und submit am 17.11.2026 verdoppelt (KI-Feedback je Aufgabe: je Schüler:in bis zu n + 1 KI-Anfragen und Aufrufe)
-      sheet_feedback: [1200, 1440], submit: [720, 60], submit_bytes: [60 * 1024 * 1024, 60], checklist: [60, 60],
+    // feedback, feedback_chars und sheet_feedback am 02.12.2026 angehoben (bis zu 5 Prüfungen und 5 Hinweise je Aufgabe); submit am 17.11.2026 verdoppelt
+    { door: [10, 15], auth: [10, 15], auth_all: [200, 60], lookup_miss: [30, 10], feedback: [2400, 60], feedback_chars: [4000000, 60],
+      sheet_feedback: [6000, 1440], submit: [720, 60], submit_bytes: [60 * 1024 * 1024, 60], checklist: [120, 60],
       draft: [300, 60], live_create: [120, 60], draft_bytes: [60 * 1024 * 1024, 60] });   // online gesicherte Zwischenstände (24.11.2026)
   assert.match(rateMessage("draft", 120), /Zwischenstände online gesichert.*2 Minuten.*bleibt auf diesem Gerät gespeichert/);
   assert.equal(rateMessage("live_create", 120), "Gerade wurden von diesem Netzwerk sehr viele Gruppenarbeiten gestartet. Bitte versucht es in etwa 2 Minuten erneut.");
@@ -234,7 +204,7 @@ test("rate-limit buckets never contain the IP; messages in German", async () => 
   assert.equal(rateMessage("door", 30), "Zu viele Fehlversuche. Ein neuer Versuch ist in etwa 1 Minute möglich.");
   assert.match(rateMessage("lookup_miss", 120), /richtigen Code geht es weiter/);
   assert.match(rateMessage("submit", 600), /10 Minuten/);
-  assert.equal(rateMessage("checklist", 90), "Gerade wurden sehr viele Checklisten bei der KI angefragt. Bitte versuchen Sie es in etwa 2 Minuten erneut – Sie können die Punkte auch selbst eintragen.");
+  assert.equal(rateMessage("checklist", 90), "Gerade wurden sehr viele Vorschläge (Checkliste, Lösungsteil) bei der KI angefragt. Bitte versuchen Sie es in etwa 2 Minuten erneut – Sie können alles auch selbst eintragen.");
 });
 test("ipKey: IPv4 unchanged, IPv6 reduced to its /64 prefix, mapped IPv4 unwrapped", () => {
   assert.equal(ipKey("203.0.113.7"), "203.0.113.7");
@@ -647,10 +617,40 @@ test("validateChecklist: Grenzen (8 Punkte nach dem Bereinigen, 160 Zeichen je P
   bad({ tasks: [{ n: 0 }] }); bad({ tasks: [{ n: 3 }] }); bad({ tasks: [{ n: "1" }] }); bad({ tasks: [{ n: 1.5 }] }); bad({ tasks: [null] });
   bad({ tasks: [{ n: 1, points: "Du nennst" }] }); bad({ tasks: [{ n: 1, points: [5] }] }); bad({ tasks: [{ n: 1 }, { n: 2 }, {}] });
 });
-test("checklistOut: gespeichertes JSON erneut geprüft → {v:1, ai, tasks} mit genau so vielen Aufgaben wie das Blatt, sonst null", () => {
+test("checklistOut: gespeichertes JSON erneut geprüft → {v:1, ai, grade?, tasks} mit genau so vielen Aufgaben wie das Blatt, sonst null", () => {
   assert.deepEqual(checklistOut(JSON.stringify({ v: 1, ai: true, tasks: [{ n: 2, points: ["A", "a"] }] }), 2),
     { v: 1, ai: true, tasks: [{ n: 1, points: [] }, { n: 2, points: ["A"] }] });
-  for (const t of [null, undefined, "", "kaputt{", "[]", JSON.stringify({ tasks: [{ n: 3 }] })]) assert.equal(checklistOut(t, 2), null, String(t));
+  assert.deepEqual(checklistOut(JSON.stringify({ v: 1, ai: false, grade: 9, tasks: [] }), 1), { v: 1, ai: false, grade: 9, tasks: [{ n: 1, points: [] }] });
+  for (const t of [null, undefined, "", "kaputt{", "[]", JSON.stringify({ tasks: [{ n: 3 }] }), JSON.stringify({ grade: 14 })]) assert.equal(checklistOut(t, 2), null, String(t));
+});
+test("validateChecklist: Jahrgangsstufe der Lerngruppe 1–13 (nur, wenn angegeben)", () => {
+  assert.deepEqual(validateChecklist({ grade: 1 }, 1), { ai: false, grade: 1, tasks: [{ n: 1, points: [] }] });
+  assert.deepEqual(validateChecklist({ grade: 13, ai: true }, 0), { ai: true, grade: 13, tasks: [] });
+  assert.equal("grade" in validateChecklist({ grade: null }, 1), false);
+  for (const grade of [0, 14, 5.5, "8", -1]) assert.throws(() => validateChecklist({ grade }, 1), (e) => e instanceof InputError && e.message === "Bitte wählen Sie eine Jahrgangsstufe zwischen 1 und 13.", String(grade));
+  assert.deepEqual([isGrade(1), isGrade(13), isGrade(0), isGrade("5")], [true, true, false, false]);
+});
+test("validateSolutionPart/solutionOut: Musterlösung je Aufgabe (mehrzeilig), Sachlage, höchstens 8 Fachbegriffe; bereinigt, Grenzen mit Meldung, gespeichertes JSON erneut geprüft", () => {
+  assert.deepEqual([LIMITS.solutionText, LIMITS.sachlage, LIMITS.terms, LIMITS.term, LIMITS.termText], [4000, 3000, 8, 80, 600]);
+  const r = validateSolutionPart({ ai: true, extra: 1, tasks: [{ n: 2, text: "  Erstens\r\n\n\n\nZweitens  \u202e " }], sachlage: " Die Lage. ",
+    terms: [{ t: " Treibhaus\neffekt ", d: "Eins.\nZwei." }, { t: "treibhaus effekt", d: "doppelt" }, { t: "", d: "" }] }, 3);
+  assert.deepEqual(r, { ai: true, tasks: [{ n: 1, text: "" }, { n: 2, text: "Erstens\n\nZweitens" }, { n: 3, text: "" }], sachlage: "Die Lage.",
+    terms: [{ t: "Treibhaus effekt", d: "Eins. Zwei." }] });
+  assert.deepEqual(validateSolutionPart({}, 1), { ai: false, tasks: [{ n: 1, text: "" }], sachlage: "", terms: [] });
+  const msg = (raw, n = 2) => { try { validateSolutionPart(raw, n); } catch (e) { assert.ok(e instanceof InputError); return e.message; } assert.fail("keine Ablehnung"); };
+  assert.equal(msg({ tasks: [{ n: 1, text: "x".repeat(4001) }] }), "Aufgabe 1: Die Musterlösung ist zu lang (höchstens 4000 Zeichen).");
+  assert.equal(msg({ sachlage: "x".repeat(3001) }), "Die Informationen zur Sachlage sind zu lang (höchstens 3000 Zeichen).");
+  assert.equal(msg({ terms: Array.from({ length: 9 }, (_, i) => ({ t: "B" + i, d: "E" })) }), "Höchstens 8 Fachbegriffe.");
+  assert.equal(msg({ terms: [{ t: "", d: "ohne Begriff" }] }), "Zu jeder Erklärung gehört ein Fachbegriff.");
+  assert.equal(msg({ terms: [{ t: "x".repeat(81), d: "" }] }), "Der Fachbegriff „" + "x".repeat(40) + "…“ ist zu lang (höchstens 80 Zeichen).");
+  assert.equal(msg({ terms: [{ t: "B", d: "x".repeat(601) }] }), "Die Erklärung zu „B“ ist zu lang (höchstens 600 Zeichen).");
+  for (const raw of [null, [], "x", { ai: "ja" }, { tasks: {} }, { tasks: [{ n: 3 }] }, { tasks: [{ n: 1 }, { n: 1 }] }, { tasks: [{ n: 1, text: 5 }] }, { sachlage: 5 }, { terms: {} }, { terms: [null] }, { terms: [{ t: 5 }] }])
+    assert.equal(msg(raw), "Der Lösungsteil hat ein ungültiges Format.", JSON.stringify(raw));
+  assert.deepEqual(solutionOut(JSON.stringify({ v: 1, ai: false, tasks: [{ n: 1, text: "M" }], sachlage: "S", terms: [{ t: "T", d: "D" }] }), 1),
+    { v: 1, ai: false, tasks: [{ n: 1, text: "M" }], sachlage: "S", terms: [{ t: "T", d: "D" }] });
+  for (const t of [null, "", "kaputt{", JSON.stringify({ tasks: [{ n: 2 }] })]) assert.equal(solutionOut(t, 1), null, String(t));
+  assert.equal(solutionFilled(solutionOut(JSON.stringify({ tasks: [] }), 1)), false);
+  assert.equal(solutionFilled(solutionOut(JSON.stringify({ terms: [{ t: "T" }] }), 1)), true);
 });
 
 test("validateEscapeSpec: Kennung klein und getrimmt (3–60 Zeichen a–z, 0–9, -), Name einzeilig 1–80 Zeichen; fehlt = normales Blatt", () => {

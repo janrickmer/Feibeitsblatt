@@ -1,7 +1,6 @@
 // index.js – Cloudflare Worker für Feibeitsblatt (ES-Modul): API unter /api/*, sonst statische Seite aus ./dist.
 // Der Server sieht nie Klartext-Abgaben oder das Lehrkraft-Passwort (Ende-zu-Ende, siehe SPEC §2). Free-Plan:
-// nur SHA-256/AES-GCM im Worker, dazu RSA-OAEP-Verschlüsseln mit dem öffentlichen Schlüssel der Lehrkraft (finale KI-Rückmeldung) –
-// kein PBKDF2, keine RSA-Erzeugung; D1-Abfragen gebündelt (batch).
+// nur SHA-256/AES-GCM im Worker – kein PBKDF2, keine RSA-Erzeugung; D1-Abfragen gebündelt (batch).
 import {
   normalizeCode, isValidCode, generateCode, sha256Hex, timingSafeEqualStr, decodeAuthKey, importPublicKey,
   validateKdf, validateEncPrivateKey, validateEnvelope, validateSheetInput, validateAnswers, validateOnly, validateAiInput,
@@ -9,13 +8,14 @@ import {
   validateImageUpload, imagesForTask, generateImageId, IMAGE_ID_RE, validateSubmitMeta, validateDeleteIds, validateFileUpload, filesForTask, cleanFileName, FILE_ID_RE, FILE_MIME,
   withMapChecks, teacherAnswer, publicAnswer, videosOut, taskBoxes,
   validatePrivacyInput, privacyOut, PURGE_SQL, DROP_SCHOOL_SQL, OLDER_THAN_SQL, RETENTION_OPTIONS, COUNT_OLDER_SQL, SAVE_PRIVACY_SQL, DELETE_OLDER_SQL,
-  validateChecklist, checklistOut, escapeOut, REPLACE_WINDOW_MS, validateFinalMeta, sealForTeacher, validateFinalWait, finalWaitOut,
-  validateDraftId, validateDraftEnvelope,
+  validateChecklist, checklistOut, escapeOut, REPLACE_WINDOW_MS, validateFeedbackMeta, validateSolutionMeta, validateSolutionPart, solutionOut,
+  solutionFilled, isGrade, validateDraftId, validateDraftEnvelope,
 } from "./lib.js";
 import {
   PROVIDERS, DEFAULT_PROVIDER, AIError, PUBLIC_MSG, callAI, testKey, pickFallbacks, providerLabel,
-  buildFeedbackMessages, normalizeFeedback, feedbackResults, feedbackAcceptor, FEEDBACK_SCHEMA_GEMINI, FEEDBACK_FINAL_SCHEMA_GEMINI,
-  TEST_MESSAGES, reserveSlot, skipQuery, skipStatements, gateKey, recipientLabel, wantsFeedback,
+  buildCheckMessages, normalizeCheck, checkAcceptor, CHECK_SCHEMA_GEMINI, buildHintMessages, normalizeHint, hintAcceptor, HINT_SCHEMA_GEMINI,
+  buildSolutionMessages, normalizeSolution, solutionAcceptor, SOLUTION_SCHEMA_GEMINI, checkKind, ckTask, gapPrecheck, gapSolutionWords, NO_SOLUTION_NOTE,
+  TEST_MESSAGES, reserveSlot, skipQuery, skipStatements, gateKey, recipientLabel,
   CF_NO_BINDING, CF_DAILY_NEURONS, utcDay, nextUtcMidnight, recipientTransfer,
   buildChecklistMessages, normalizeChecklist, checklistAcceptor, CHECKLIST_SCHEMA_GEMINI,
 } from "./ai.js";
@@ -54,8 +54,13 @@ const MSG = {
   aiMainFirst: "Bitte zuerst den ersten Anbieter speichern – die Reserve-KI springt nur für ihn ein.",
   noChecklist: "Zu diesem Feibeitsblatt gibt es noch keine Checkliste.",
   ckNoAi: "Es ist kein KI-Dienst eingerichtet, der gerade genutzt werden kann. Bitte prüfen Sie die KI-Einstellungen – die Punkte der Checkliste können Sie auch selbst eintragen.",
+  solNoAi: "Es ist kein KI-Dienst eingerichtet, der gerade genutzt werden kann. Bitte prüfen Sie die KI-Einstellungen – den Lösungsteil können Sie auch selbst schreiben.",
+  // KI-Feedback: die Checkliste wurde zwischen Prüfung und Hinweisen geändert
+  checklistChanged: "Deine Lehrkraft hat die Checkliste zu dieser Aufgabe geändert. Lass deine Antwort bitte noch einmal von der KI prüfen.",
+  // Lösungen nach der Abgabe (POST /api/solution)
+  solutionGone: "Zu deiner Abgabe gibt es keine Lösungen (mehr).",
+  solutionExpired: "Die Lösungen gibt es nur in den ersten " + Math.round(REPLACE_WINDOW_MS / 60000) + " Minuten nach der Abgabe.",
   ckQuota: "Das kostenlose Tageskontingent von Cloudflare Workers AI ist aufgebraucht (es gilt für das ganze Cloudflare-Konto). Ab 0:00 Uhr UTC (1:00 Uhr MEZ bzw. 2:00 Uhr MESZ) geht es wieder.",
-  // Finale KI-Rückmeldung nach der Abgabe (POST /api/feedback mit final:true) und die damit abgeschlossene Abgabe
   // Live-Gruppenarbeit (/api/live/*)
   liveGone: "Zu diesem Zugangswort und Zahlencode gibt es bei diesem Feibeitsblatt keine Gruppenarbeit (mehr). Prüft beides und den Code des Feibeitsblattes.",
   liveTaken: "Dieses Zugangswort mit diesem Zahlencode ist schon vergeben.",
@@ -65,9 +70,9 @@ const MSG = {
   // Online gesicherter Zwischenstand (PUT/POST/DELETE /api/draft)
   draftGone: "Zu diesem Zwischenstand-Code ist kein Zwischenstand gespeichert (mehr). Online gesicherte Zwischenstände werden " + LIMITS.draftDays + " Tage nach dem letzten Sichern gelöscht.",
   draftsFull: "Zu diesem Feibeitsblatt sind schon sehr viele Zwischenstände online gesichert. Deine PDF-Datei enthält deinen Zwischenstand trotzdem – bitte sag deiner Lehrkraft Bescheid.",
-  finalGone: "Zu dieser Abgabe gibt es keine finale KI-Rückmeldung.",
-  finalExpired: "Die finale KI-Rückmeldung gibt es nur in den ersten " + Math.round(REPLACE_WINDOW_MS / 60000) + " Minuten nach der Abgabe.",
-  finalDone: "Die finale KI-Rückmeldung zu dieser Abgabe gibt es schon.",
+  // Eine finale KI-Rückmeldung nach der Abgabe gibt es nicht mehr (ältere, noch geöffnete Seiten fragen sie an); eine Abgabe, zu der die
+  // Lösungen schon geholt wurden, ist abgeschlossen
+  finalGone: "Eine finale KI-Rückmeldung nach der Abgabe gibt es nicht mehr.",
   finalLocked: "Diese Abgabe ist schon abgeschlossen und lässt sich nicht mehr ändern.",
 };
 
@@ -120,9 +125,12 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ai_usage (day TEXT NOT NULL, provider TEXT NOT NULL, requests INTEGER NOT NULL DEFAULT 0, neurons REAL NOT NULL DEFAULT 0, PRIMARY KEY(day, provider))",
   // Automatische Löschung nach der Frist der Lehrkraft (PURGE_SQL in lib.js) sucht über den Eingangszeitpunkt
   "CREATE INDEX IF NOT EXISTS idx_submissions_received ON submissions(received_at)",
-  // Checkliste zum analogen Arbeitsblatt je Blatt: draft = Vorschlag der KI (noch nicht gespeichert, nie öffentlich), final = von der
-  // Lehrkraft gespeichert (über den QR-Code öffentlich) – beides JSON {v:1, ai, tasks:[{n, points}]}
+  // Checkliste je Blatt: draft = Vorschlag der KI (noch nicht bestätigt, nie öffentlich), final = von der Lehrkraft bestätigt (Grundlage des
+  // KI-Feedbacks, in der Lösungs-PDF, über den QR-Code öffentlich) – beides JSON {v:1, ai, grade?, tasks:[{n, points}]}
   "CREATE TABLE IF NOT EXISTS sheet_checklists (sheet_code TEXT PRIMARY KEY, draft TEXT, final TEXT, updated_at INTEGER NOT NULL)",
+  // Lösungsteil der Lösungs-PDF je Blatt (Musterlösungen, Informationen zur Sachlage, Fachbegriffe): draft = Vorschlag der KI, final = von der
+  // Lehrkraft bestätigt (Schüler:innen bekommen ihn erst nach ihrer Abgabe, POST /api/solution) – JSON {v:1, ai, tasks:[{n, text}], sachlage, terms}
+  "CREATE TABLE IF NOT EXISTS sheet_solutions (sheet_code TEXT PRIMARY KEY, draft TEXT, final TEXT, updated_at INTEGER NOT NULL)",
   // Online gesicherte Zwischenstände (nur auf Klick der Schüler:innen): id = sha256 der vom Browser aus dem Zwischenstand-Code
   // abgeleiteten Kennung (der Code selbst kommt nie an), data = {v:1, iv, ct} – mit einem Schlüssel aus dem Code verschlüsselt, für den
   // Server nicht lesbar. Kein Name, keine Kennung der Bearbeitung. `data` als letzte Spalte (Summen und Aufräumen lesen sie nicht).
@@ -144,9 +152,10 @@ async function ensureSchema(db) {
   await ensureColumns(db);
   schemaReady = true;
 }
-// Nachträgliche Spalten: Erstversuche (submissions.stage, .attempt), finale KI-Rückmeldung (submissions.final_at: wann sie zu dieser
-// Abgabe geliefert wurde; NULL = noch nicht – danach ist die Abgabe abgeschlossen; submissions.final_env: die Rückmeldung selbst,
-// verschlüsselt für die Lehrkraft wie eine Abgabe – NULL = keine), Escape-Room-Blätter (sheets.escape_id,
+// Nachträgliche Spalten: Erstversuche (submissions.stage, .attempt), abgeschlossene Abgaben (submissions.final_at: wann zu dieser Abgabe
+// die Lösungen geholt wurden – bis zum 02.12.2026: die finale KI-Rückmeldung geliefert; NULL = noch nicht – danach ersetzt keine neue Abgabe
+// derselben Bearbeitung sie mehr; submissions.final_env: die finale KI-Rückmeldung älterer Abgaben, verschlüsselt für die Lehrkraft – NULL =
+// keine; neue gibt es nicht mehr), Escape-Room-Blätter (sheets.escape_id,
 // .escape_name; NULL = normales Blatt) und der Verbrauch je KI (ai_usage.tokens, .req_limits). ALTER TABLE ist nicht idempotent,
 // deshalb vorher nachsehen (alle drei Tabellen in einem Batch). Kommt ein paralleler Isolate zuvor, schlägt das ALTER fehl – dann genügt es, dass die Spalten
 // jetzt da sind.
@@ -409,22 +418,30 @@ function parseTasks(text) {
   try { const t = JSON.parse(text); return Array.isArray(t) ? t : []; } catch { return []; }
 }
 
+// Text- und Tabellenaufgaben eines Blattes (s.tasks) ohne Punkt in der bestätigten Checkliste (c.final) – als SQL-Ausdruck
+const CK_OPEN_SQL = "(SELECT COUNT(*) FROM json_each(s.tasks) t WHERE COALESCE(json_extract(t.value,'$.answer.type'),'text') IN ('text','table') " +
+  "AND COALESCE(CASE WHEN json_valid(c.final) THEN json_array_length(c.final,'$.tasks[' || t.key || '].points') END,0)=0)";
 async function routeSheetsList(c) {
   await requireTeacher(c);
   // Beim Öffnen der Übersicht ganz aufräumen wie der tägliche Zeitplan (falls er fehlt oder scheiterte): Löschfrist, damit die Zahlen
   // stimmen, und abgelaufene Zähler/Sperren (gehashte IP-Adressen nur etwa einen Tag) – getrennt vom Lese-Batch und fehlertolerant:
   // scheitert das Löschen (z. B. Tageslimit geschriebener Zeilen), lädt die Übersicht trotzdem
   await c.db.batch(cleanupStatements(c.db, c.now)).catch(() => {});
+  // ckOpen: Text- und Tabellenaufgaben ohne bestätigten Punkt der Checkliste – zu ihnen gibt es kein KI-Feedback, bis die Lehrkraft die
+  // Checkliste bestätigt (die Übersicht weist darauf hin); solution: ein bestätigter Lösungsteil liegt vor. Beides rechnet D1 (json_each).
   const [list, st] = await c.db.batch([
     c.db.prepare(
       "SELECT s.code, s.title, s.created_at, s.escape_id, s.escape_name, json_array_length(s.tasks) AS task_count, " +
       "(SELECT COUNT(*) FROM submissions WHERE sheet_code=s.code AND stage='final') AS submission_count, " +
-      "(SELECT COUNT(*) FROM submissions WHERE sheet_code=s.code AND stage='first') AS first_count " +
-      "FROM sheets s ORDER BY s.created_at DESC, s.code LIMIT 1000"),
+      "(SELECT COUNT(*) FROM submissions WHERE sheet_code=s.code AND stage='first') AS first_count, " + CK_OPEN_SQL + " AS ck_open, " +
+      "(so.final IS NOT NULL) AS has_solution " +
+      "FROM sheets s LEFT JOIN sheet_checklists c ON c.sheet_code=s.code LEFT JOIN sheet_solutions so ON so.sheet_code=s.code " +
+      "ORDER BY s.created_at DESC, s.code LIMIT 1000"),
     c.db.prepare("SELECT " + STORAGE_SQL + " AS used"),
   ]);
   return json({ ok: true, sheets: (list.results || []).map((r) => ({ code: r.code, title: r.title, createdAt: r.created_at,
-    taskCount: r.task_count || 0, submissionCount: r.submission_count || 0, firstCount: r.first_count || 0, escape: escapeOut(r.escape_id, r.escape_name) })),
+    taskCount: r.task_count || 0, submissionCount: r.submission_count || 0, firstCount: r.first_count || 0, escape: escapeOut(r.escape_id, r.escape_name),
+    ckOpen: Number(r.ck_open) || 0, solution: !!Number(r.has_solution) })),
     storage: { used: Number((firstRow(st) || {}).used) || 0, limit: LIMITS.storageBytes } });
 }
 
@@ -450,7 +467,8 @@ async function routeSheetGet(c, codeRaw) {
   const code = codeParam(codeRaw);
   if (!isValidCode(code)) throw sheetGone();
   const [sh, cnt, im, fi] = await c.db.batch([
-    c.db.prepare("SELECT code, title, tasks, created_at, escape_id, escape_name FROM sheets WHERE code=?1").bind(code),
+    c.db.prepare("SELECT s.code, s.title, s.tasks, s.created_at, s.escape_id, s.escape_name, " + CK_OPEN_SQL + " AS ck_open, (so.final IS NOT NULL) AS has_solution " +
+      "FROM sheets s LEFT JOIN sheet_checklists c ON c.sheet_code=s.code LEFT JOIN sheet_solutions so ON so.sheet_code=s.code WHERE s.code=?1").bind(code),
     c.db.prepare("SELECT COUNT(*) AS n FROM submissions WHERE sheet_code=?1").bind(code),
     imagesStmt(c.db, code),
     filesStmt(c.db, code),
@@ -460,7 +478,8 @@ async function routeSheetGet(c, codeRaw) {
   const list = parseTasks(s.tasks);
   // Infokästen vor bzw. – bei der letzten Aufgabe – hinter der Aufgabe nur, wenn vorhanden (taskBoxes)
   const tasks = list.map((t, i) => ({ text: String(t.text || ""), textFmt: Array.isArray(t.textFmt) ? t.textFmt : [], solution: String(t.solution || ""), material: Array.isArray(t.material) ? t.material : [], videos: videosOut(t.videos), images: imagesForTask(im.results, i + 1), files: filesForTask(fi.results, i + 1), answer: teacherAnswer(t.answer), ...taskBoxes(t, i === list.length - 1) }));
-  return json({ ok: true, sheet: { code: s.code, title: s.title, createdAt: s.created_at, tasks, submissionCount: (firstRow(cnt) || {}).n || 0, escape: escapeOut(s.escape_id, s.escape_name) } });
+  return json({ ok: true, sheet: { code: s.code, title: s.title, createdAt: s.created_at, tasks, submissionCount: (firstRow(cnt) || {}).n || 0, escape: escapeOut(s.escape_id, s.escape_name),
+    ckOpen: Number(s.ck_open) || 0, solution: !!Number(s.has_solution) } });
 }
 
 async function routeSheetDelete(c, codeRaw) {
@@ -476,6 +495,7 @@ async function routeSheetDelete(c, codeRaw) {
     c.db.prepare("DELETE FROM sheets WHERE code=?1").bind(code),
     c.db.prepare("DELETE FROM sheet_files WHERE sheet_code=?1").bind(code),
     c.db.prepare("DELETE FROM sheet_checklists WHERE sheet_code=?1").bind(code),
+    c.db.prepare("DELETE FROM sheet_solutions WHERE sheet_code=?1").bind(code),
     c.db.prepare("DELETE FROM drafts WHERE sheet_code=?1").bind(code),   // online gesicherte Zwischenstände dieses Blattes
     c.db.prepare("DELETE FROM live_rooms WHERE sheet_code=?1").bind(code),
   ]);
@@ -741,22 +761,11 @@ function cfStatusView(c, q, u, ai) {
     consumption: { main: entryUsage(c, ai, rows), reserve: entryUsage(c, ai && ai.reserve, rows),
       cloudflare: entryUsage(c, { provider: "cloudflare", key: "cloudflare" }, rows) } };
 }
-// KI-Einstellungen und Wartezeit auf die finale KI-Rückmeldung (settings `final`) in einer Abfrage
-const aiFinalStmt = (db) => db.prepare("SELECT key, value FROM settings WHERE key IN ('ai','final')");
-const rowsByKey = (res) => Object.fromEntries(((res && res.results) || []).map((r) => [r.key, r]));
 async function routeAiGet(c) {
   await requireTeacher(c);
-  const [st, q, u] = await c.db.batch([aiFinalStmt(c.db), ...cfStatusStmts(c)]);
-  const rows = rowsByKey(st), ai = await aiConfig(c.env, rows.ai || null);
-  return json({ ok: true, ...aiPublicView(ai), ...cfStatusView(c, q, u, ai), finalWaitSec: finalWaitOut(parseSetting(rows.final)) });
-}
-// PUT /api/teacher/final-wait {waitSec: 30|60|90}: so lange wartet die Bestätigungsseite höchstens auf die finale KI-Rückmeldung, bevor
-// der Download frei wird (danach mit der Checkliste; im Hintergrund wartet die Seite weiter)
-async function routeFinalWaitPut(c) {
-  await requireTeacher(c);
-  const waitSec = validateFinalWait(await readJson(c.request));
-  await c.db.prepare("INSERT INTO settings(key,value) VALUES('final',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({ v: 1, waitSec })).run();
-  return json({ ok: true, finalWaitSec: waitSec });
+  const [st, q, u] = await c.db.batch([settingStmt(c.db, "ai"), ...cfStatusStmts(c)]);
+  const ai = await aiConfig(c.env, firstRow(st));
+  return json({ ok: true, ...aiPublicView(ai), ...cfStatusView(c, q, u, ai) });
 }
 
 // Einen Anbieter-Eintrag (erster Anbieter oder Reserve) aus der Eingabe prüfen, Modell-Rangliste holen und den
@@ -831,17 +840,16 @@ async function routeAiPut(c) {
   if (reserve && main.provider === reserve.provider && PROVIDERS[main.provider] && PROVIDERS[main.provider].accountDaily)
     throw new InputError(MSG.aiSameAccount);
   const value = JSON.stringify(reserve ? { ...main, reserve } : main);
-  const [, , , fw, ...rest] = await c.db.batch([
+  const [, , , ...rest] = await c.db.batch([
     c.db.prepare("INSERT INTO settings(key,value) VALUES('ai',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(value),
     // neuer Schlüssel/Modell: Sperren aufheben – außer „Tageskontingent aufgebraucht“ (gilt für das Konto, nicht die Einstellung)
     c.db.prepare("DELETE FROM ai_skip WHERE provider IN (SELECT value FROM json_each(?1)) AND model<>'*'").bind(JSON.stringify([...new Set(clear)])),
     // gemeldete Grenzen gehören zum bisherigen Schlüssel bzw. Konto: bis zur nächsten Antwort keine (die eigene Zählung bleibt)
     c.db.prepare("UPDATE ai_usage SET req_limits=NULL WHERE provider IN (SELECT value FROM json_each(?1)) AND req_limits IS NOT NULL").bind(JSON.stringify([...new Set(clear)])),
-    settingStmt(c.db, "final"),   // die Seite zeigt nach dem Speichern alles neu – auch die Wartezeit
     ...cfStatusStmts(c),
   ]);
   const saved = await aiConfig(c.env, { value });
-  Object.assign(out, aiPublicView(saved), cfStatusView(c, rest[0], rest[1], saved), { finalWaitSec: finalWaitOut(parseSetting(firstRow(fw))) });
+  Object.assign(out, aiPublicView(saved), cfStatusView(c, rest[0], rest[1], saved));
   return json(out);
 }
 
@@ -944,8 +952,9 @@ async function routePublicSheet(c, codeRaw) {
   const code = codeParam(codeRaw);
   if (!isValidCode(code)) { await countFailure(c, "lookup_miss"); throw sheetNotFound(); }
   const [sh, st, im, fi] = await c.db.batch([
-    c.db.prepare("SELECT code, title, tasks, escape_id, escape_name FROM sheets WHERE code=?1").bind(code),
-    c.db.prepare("SELECT key, value FROM settings WHERE key IN ('teacher','ai','privacy','final')"),   // eine Abfrage für alle vier
+    // mit der bestätigten Checkliste (nur, um zu wissen, zu welchen Aufgaben es KI-Feedback gibt – die Punkte selbst bleiben hier)
+    c.db.prepare("SELECT s.code, s.title, s.tasks, s.escape_id, s.escape_name, c.final AS ck FROM sheets s LEFT JOIN sheet_checklists c ON c.sheet_code=s.code WHERE s.code=?1").bind(code),
+    c.db.prepare("SELECT key, value FROM settings WHERE key IN ('teacher','ai','privacy')"),   // eine Abfrage für alle drei
     imagesStmt(c.db, code),
     filesStmt(c.db, code),
   ]);
@@ -964,11 +973,11 @@ async function routePublicSheet(c, codeRaw) {
   // Bild-Metadaten verlassen den Server; die Länder einer Weltkarten-Zuordnung nur als Prüfwerte (SHA-256 von Code|Karte|Land),
   // Kartenbilder nur, wenn sie zu dieser Aufgabe gespeichert sind; YouTube-Videos nur als geprüfte Kennung (videosOut, nie eine
   // URL – die Adressen baut der Browser auf festen Hosts), immer als Liste wie material
-  // aiFeedback: Hat mindestens eine Aufgabe einen Auftrag an die KI (keine Weltkarte, kein Foto)? Sonst zeigt die Seite keinen
-  // Feedback-Button (nur ein Ja/Nein – nie der Auftrag selbst). aiTasks: die 1-basierten Nummern genau dieser Aufgaben, aufsteigend
-  // (je Aufgabe ebenfalls nur Ja/Nein, wantsFeedback) – daran hängt die Seite den Knopf „KI-Feedback nur zu dieser Aufgabe“; eine
-  // ältere Seite ohne das Feld zeigt nur den Knopf für das ganze Blatt. Aus derselben Zeile, keine zusätzliche D1-Abfrage.
-  const parsed = parseTasks(s.tasks), aiTasks = parsed.flatMap((t, i) => (wantsFeedback(t) ? [i + 1] : [])), aiFeedback = aiTasks.length > 0;
+  // aiTasks: die 1-basierten Nummern der Aufgaben, zu denen es KI-Feedback gibt (checkKind: Text und Tabelle mit mindestens einem Punkt der
+  // bestätigten Checkliste, Lückentexte immer – nie Weltkarte oder Foto), aufsteigend; aiFeedback = mindestens eine. Nur Ja/Nein je Aufgabe –
+  // nie die Punkte, nie der Auftrag. Aus derselben Zeile (LEFT JOIN), keine zusätzliche D1-Abfrage.
+  const parsed = parseTasks(s.tasks), ck = checklistOut(s.ck, parsed.length);
+  const aiTasks = parsed.flatMap((t, i) => (checkKind(t, ckPoints(ck, i)) ? [i + 1] : [])), aiFeedback = aiTasks.length > 0;
   const tasks = await Promise.all(parsed.map(async (t, i) => {
     const images = imagesForTask(im.results, i + 1);
     return { text: String(t.text || ""), textFmt: Array.isArray(t.textFmt) ? t.textFmt : [], material: Array.isArray(t.material) ? t.material : [], videos: videosOut(t.videos), images, files: filesForTask(fi.results, i + 1),
@@ -978,9 +987,7 @@ async function routePublicSheet(c, codeRaw) {
   return json({ ok: true, sheet: { code: s.code, title: s.title, tasks, publicKey: teacher ? teacher.publicKey : null, aiFeedback, aiTasks, aiProvider, ...(aiRecipients.length ? { aiRecipients } : {}), ...(aiReserve ? { aiReserve } : {}),
     privacy: pv ? { retentionDays: pv.retentionDays } : null,
     // Finale eines Escape-Rooms: nur Kennung und Name des Raums (die Seite sperrt dann die Code-Eingabe), sonst null
-    escape: escapeOut(s.escape_id, s.escape_name),
-    // so lange (Sekunden) wartet die Bestätigungsseite höchstens auf die finale KI-Rückmeldung (Einstellung der Lehrkraft)
-    finalWaitSec: finalWaitOut(parseSetting(rows.final)) } });
+    escape: escapeOut(s.escape_id, s.escape_name) } });
 }
 
 const AI_SOURCE_TYPE = "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia";
@@ -1041,112 +1048,172 @@ async function askAI(c, entries, skipOf, messages, { temperature, geminiSchema, 
   return { out, err };
 }
 
-// Finale KI-Rückmeldung nach der Abgabe (final:true): nur zur eigenen, gerade angekommenen Abgabe – dieselbe Kennung und derselbe
-// Eingang (eine inzwischen neuere Abgabe derselben Bearbeitung oder ein Erstversuch zählt nicht), nur in den ersten 15 Minuten
-// (REPLACE_WINDOW_MS) und nur einmal (final_at). Geprüft, bevor gezählt wird oder etwas zu einer KI geht.
-const finalStmt = (db, code, attempt) =>
-  db.prepare("SELECT id, stage, received_at, final_at FROM submissions WHERE sheet_code=?1 AND attempt=?2 ORDER BY id DESC LIMIT 1").bind(code, attempt);
-function checkFinal(c, row, fin) {
-  if (!row || row.stage !== "final" || Number(row.received_at) !== fin.receivedAt) throw new HttpError(409, "final_gone", MSG.finalGone);
-  if (fin.receivedAt <= c.now - REPLACE_WINDOW_MS) throw new HttpError(409, "final_expired", MSG.finalExpired);
-  if (row.final_at != null) throw new HttpError(409, "final_done", MSG.finalDone);
+/* ---------- KI-Feedback: Abgleich mit der Checkliste und ausführlichere Hinweise (Wunsch der Lehrkraft vom 02.12.2026) ----------
+ * Die KI gleicht die Antworten der gewählten Aufgaben mit der bestätigten Checkliste ab (je Punkt erfüllt oder nicht) bzw. schreibt zu
+ * einer schon geprüften Antwort kurze Hinweise (höchstens fünf Sätze). Lückentext: Eindeutiges (eines der Wörter der Lehrkraft, leer, ein
+ * anderer Baustein) entscheidet der Server selbst; nur andere Wörter ohne Vorgaben beurteilt die KI. Die Prüfung, die die Seite als
+ * LIMITS.gapCheckMax-te meldet (tries), bringt die richtigen Wörter der noch falschen Lücken mit. Die Seite zählt die Prüfungen und
+ * Hinweise; der Server prüft das nicht (wie früher „einmal“). Nie Personendaten: nur Code, Antworten, Empfänger, Auswahl. */
+const ckPoints = (ck, i) => (ck && ck.tasks[i] ? ck.tasks[i].points : []);
+const NO_CHECKLIST_NOTE = "Zu dieser Aufgabe hat deine Lehrkraft (noch) keine Checkliste bestätigt – deshalb gibt es hier kein KI-Feedback.";
+// Plan je gewählter Aufgabe: list (Punkte der Checkliste), gap (Vorprüfung je Lücke, ask = Lücken für die KI) oder kind null
+function checkPlan(tasks, ck, answers, sel) {
+  return sel.map((nr) => {
+    const t = tasks[nr - 1], points = ckPoints(ck, nr - 1), kind = checkKind(t, points);
+    if (kind === "list") return { nr, kind, points };
+    if (kind === "gap") { const pre = gapPrecheck(t, answers[nr - 1]); return { nr, kind, pre, ask: pre.flatMap((v, k) => (v === null ? [k + 1] : [])) }; }
+    return { nr, kind: null };
+  });
 }
-// Nach einer brauchbaren finalen Antwort speichert der Server sie selbst – verschlüsselt für die Lehrkraft wie eine Abgabe (der Browser
-// ersetzt nie mehr eine Abgabe nachträglich: ein manipulierter Browser könnte sonst Antworten unterschieben, die die finale Rückmeldung
-// verraten hat, oder die Rückmeldung fälschen) – und schließt die Abgabe ab (final_at: eine neue Abgabe derselben Bearbeitung ersetzt sie
-// nicht mehr, eine zweite finale Rückmeldung gibt es nicht). Eine Anweisung, atomar, auf genau die Zeile, die checkFinal geprüft hat (id),
-// und nur, wenn sie noch keine hat (zwei gleichzeitige Anfragen: die erste gewinnt). Abgeschlossen wird die Zeile in jedem Fall – auch
-// wenn sie während der KI-Anfrage durch eine neue Abgabe derselben Bearbeitung (zweiter Tab) ersetzt wurde: Sonst ließe sie sich mit dem
-// Wissen aus dieser Rückmeldung verbessert neu abgeben. Die Rückmeldung selbst liegt nur bei der Abgabe, zu der sie gehört (derselbe
-// Eingang), sonst final_env NULL. Ist der Schlüssel der Lehrkraft unbrauchbar, ebenso. Der Datensatz trägt den Prüfwert ah = SHA-256 der
-// beurteilten Antworten (wie validateAnswers sie bereinigt hat): Die Ansicht der Lehrkraft zeigt die Rückmeldung nur, wenn er zu den
-// abgegebenen Antworten passt – ein manipulierter Browser kann so keine Rückmeldung zu anderen Antworten unterschieben.
-// → stored: true nur, wenn die Rückmeldung jetzt verschlüsselt bei der Abgabe liegt. Nie loggen (Kennung, Eingang, Inhalte).
-const finalStoreStmt = (db, id, fin, at, env) => db.prepare(
-  "UPDATE submissions SET final_at=?1, final_env=CASE WHEN received_at=?2 THEN ?3 END WHERE id=?4 AND stage='final' AND final_at IS NULL " +
-  "RETURNING final_env IS NOT NULL AS has_env").bind(at, fin.receivedAt, env, id);
-async function storeFinal(c, row, fin, teacher, results, answers) {
-  const at = Date.now();
-  let env = null;
-  try {
-    const ah = await sha256Hex(JSON.stringify(answers));
-    env = await sealForTeacher(teacher && teacher.publicKey, { kind: "feibeitsblatt-final", v: 1, at: new Date(at).toISOString(), ah, results });
-  } catch { env = null; }
-  try {
-    const r = await finalStoreStmt(c.db, row.id, fin, at, env).all();
-    const hit = r && Array.isArray(r.results) ? r.results[0] : null;
-    return !!env && !!hit && !!hit.has_env;
-  } catch { return false; }   // die Rückmeldung bekommen die Schüler:innen trotzdem (stored:false)
+// Ergebnis je Aufgabe (Format v2): {kind:"list", points, ok, ai} | {kind:"gap", ok, reveal?, ai} | {note}
+function checkResult(p, aiMap, reveal, tasks) {
+  const m = aiMap.get(p.nr) || new Map();
+  if (p.kind === "list") return { kind: "list", points: p.points, ok: p.points.map((_, k) => m.get(k + 1) === true), ai: true };
+  if (p.kind === "gap") {
+    const ok = p.pre.map((v, k) => (v === null ? m.get(k + 1) === true : v)), r = { kind: "gap", ok, ai: p.ask.length > 0 };
+    if (reveal) { const words = gapSolutionWords(tasks[p.nr - 1]); r.reveal = ok.map((x, k) => (x ? null : words[k] || null)); }
+    return r;
+  }
+  return { note: NO_CHECKLIST_NOTE };
+}
+// Altformat für ältere, noch geöffnete Seiten (Anfrage ohne v): {covered, missing} wie das frühere KI-Feedback
+function legacyResult(r) {
+  if (r.kind === "list") return { covered: r.points.filter((_, k) => r.ok[k]), missing: r.points.filter((_, k) => !r.ok[k]) };
+  if (r.kind === "gap") return { covered: r.ok.flatMap((x, k) => (x ? ["Lücke " + (k + 1) + " stimmt."] : [])), missing: r.ok.flatMap((x, k) => (x ? [] : ["Lücke " + (k + 1) + ": prüfe das Wort noch einmal."])) };
+  return { covered: [], missing: [], note: NO_SOLUTION_NOTE };
+}
+// KI-Fehler → Antwort für Schüler:innen (neutral, PUBLIC_MSG); vorübergehende Fehler erstatten die Zählung
+function aiFail(err, refund) {
+  if (AI_REFUND.has(err.code)) refund();
+  if (err.code === "NO_KEY" || err.code === "CONFIG" || err.code === "NO_MODEL") return new HttpError(503, "ai_not_configured", MSG.aiNotConfigured);
+  if (AI_WAIT[err.code]) return new HttpError(429, "ai_busy", PUBLIC_MSG[err.code] || PUBLIC_MSG._, { aiCode: err.code, retryAfter: retryAfterOfErr(err) });
+  // Konto-Tageskontingent (Workers AI): bis 0:00 UTC hilft keine Wiederholung – eigener Code, der Browser bietet die Abgabe ohne KI an
+  if (err.code === "DAILY_LIMIT" && err.accountWide) return new HttpError(503, "ai_quota", PUBLIC_MSG.DAILY_LIMIT, { aiCode: err.code });
+  return new HttpError(502, "ai_error", PUBLIC_MSG[err.code] || PUBLIC_MSG._, { aiCode: err.code });
+}
+/* Einträge für eine Anfrage von Schüler:innen: erster Anbieter, danach die Reserve – nur die, über die der Datenschutzhinweis informiert
+   hat (recipients = ids aus GET /api/sheet in seiner Reihenfolge). Steht der jetzige erste Anbieter dort nicht an erster Stelle (geändert,
+   mit der Reserve getauscht oder entfernt, sodass die Reserve nachrückt), bekommt der Browser 409 und zeigt den neuen Hinweis, bevor etwas
+   gesendet wird; eine neu ergänzte Reserve bleibt außen vor. Ohne Reserve steht bei aufgebrauchtem Konto-Tageskontingent schon vorher fest,
+   dass nichts zur KI geht (503 ai_quota, nichts gezählt). */
+async function studentEntries(c, body, aiRow) {
+  const ai = await aiConfig(c.env, aiRow);
+  let entries = activeEntries(ai);
+  if (!entries.length) throw new HttpError(503, "ai_not_configured", MSG.aiNotConfigured);
+  if (Array.isArray(body.recipients)) {
+    const allowed = new Set(body.recipients.filter((x) => typeof x === "string").slice(0, 10));
+    if (body.recipients[0] !== entryId(entries[0])) throw new HttpError(409, "ai_changed", MSG.aiChanged);
+    entries = entries.filter((e) => allowed.has(entryId(e)));
+  }
+  const skipOf = skipReader(c);
+  if (await quotaBlocked(entries, skipOf)) throw new HttpError(503, "ai_quota", PUBLIC_MSG.DAILY_LIMIT, { aiCode: "DAILY_LIMIT" });
+  return { entries, skipOf };
 }
 
 async function routeFeedback(c) {
   const body = await readJson(c.request);
   const code = normalizeCode(body.code);
   if (!isValidCode(code)) throw sheetNotFound();
-  const fin = validateFinalMeta(body);   // final:true → finale Rückmeldung nach der Abgabe (alle Aufgaben, eigener System-Prompt)
-  const [sh, st, sub, tch] = await c.db.batch([
-    c.db.prepare("SELECT tasks FROM sheets WHERE code=?1").bind(code),
+  // Eine finale KI-Rückmeldung nach der Abgabe gibt es nicht mehr – ältere, noch geöffnete Seiten fragen sie nach der Abgabe noch an:
+  // nichts geht an eine KI, nichts wird gezählt
+  if (body.final != null && body.final !== false) throw new HttpError(409, "final_gone", MSG.finalGone);
+  const [sh, st] = await c.db.batch([
+    c.db.prepare("SELECT s.tasks, c.final AS ck FROM sheets s LEFT JOIN sheet_checklists c ON c.sheet_code=s.code WHERE s.code=?1").bind(code),
     settingStmt(c.db, "ai"),
-    // nur bei der finalen Rückmeldung: die eigene Abgabe und der öffentliche Schlüssel der Lehrkraft (der Server verschlüsselt sie)
-    ...(fin.final ? [finalStmt(c.db, code, fin.attempt), settingStmt(c.db, "teacher")] : []),
   ]);
   const s = firstRow(sh);
   if (!s) throw sheetNotFound();
-  const tasks = parseTasks(s.tasks);
+  const tasks = parseTasks(s.tasks), ck = checklistOut(s.ck, tasks.length);
   const answers = validateAnswers(body.answers, tasks.length);
-  // only: nur diese Aufgaben gehen an die KI – „KI-Feedback nur zu dieser Aufgabe“ (eine Nummer) bzw. der Knopf unten nach einem
-  // solchen Feedback (die übrigen Aufgaben ohne Feedback); die Seite schickt die übrigen Antworten dann leer (Datenminimierung; feedback_chars
-  // zählt so nur die gesendeten Antworten). Ältere, gecachte Seiten: zweite Rückmeldung zu geänderten Aufgaben. Nie im Final-Modus
-  // (validateFinalMeta). Ob es dieselbe Aufgabe schon einmal gab, prüft der Server nicht (wie beim Feedback zum ganzen Blatt).
+  // only: diese Aufgaben (KI-Feedback zu einer Aufgabe bzw. zum ganzen Blatt – die Seite schickt die übrigen Antworten leer; ältere Seiten
+  // ohne only: alle)
   const only = validateOnly(body.only, tasks.length);
-  if (fin.final) checkFinal(c, firstRow(sub), fin);
-  // stored: im Final-Modus, ob die Rückmeldung jetzt verschlüsselt bei der Abgabe liegt (sonst sagt die Bestätigungsseite, dass sie die
-  // Lehrkraft nicht erreicht hat)
-  const marked = fin.final ? { final: true, stored: false } : {};
-  const { messages, nrs } = buildFeedbackMessages(tasks, answers, only, { final: fin.final });
-  if (!nrs.length) return json({ ok: true, results: feedbackResults(tasks, new Map(), only), aiGenerated: false, ...marked });   // kein Auftrag an die KI: keine KI nötig
-  const ai = await aiConfig(c.env, firstRow(st));
-  let entries = activeEntries(ai);   // erster Anbieter, danach die Reserve-KI (falls eingerichtet)
-  if (!entries.length) throw new HttpError(503, "ai_not_configured", MSG.aiNotConfigured);
-  // Transparenz: Der Browser schickt mit, über welche Empfänger die Schülerin bzw. der Schüler vor dem Klick informiert war
-  // (ids aus GET /api/sheet, in der Reihenfolge des Hinweises: erster Anbieter, dann die Reserve). Nur diese dürfen Daten bekommen,
-  // und die Reihenfolge zählt („nur wenn der erste … nicht antwortet“): Steht der jetzige erste Anbieter dort nicht an erster Stelle
-  // (geändert, mit der Reserve getauscht oder entfernt, sodass die Reserve nachrückt), bekommt der Browser 409 und zeigt den neuen
-  // Hinweis, bevor etwas gesendet wird. Eine neu ergänzte Reserve, über die nicht informiert wurde, bleibt einfach außen vor.
-  if (Array.isArray(body.recipients)) {
-    const allowed = new Set(body.recipients.filter((x) => typeof x === "string").slice(0, 10));
-    if (body.recipients[0] !== entryId(entries[0])) throw new HttpError(409, "ai_changed", MSG.aiChanged);
-    entries = entries.filter((e) => allowed.has(entryId(e)));
+  const meta = validateFeedbackMeta(body, tasks.length);
+  if (meta.mode === "hint") return routeHint(c, code, body, tasks, ck, answers, only, meta, firstRow(st));
+  const plan = checkPlan(tasks, ck, answers, only || tasks.map((_, i) => i + 1));
+  const items = plan.filter((p) => p.kind === "list" || (p.kind === "gap" && p.ask.length));
+  let aiMap = new Map();
+  if (items.length) {
+    const { entries, skipOf } = await studentEntries(c, body, firstRow(st));
+    // Erst zählen, wenn die Anfrage gültig ist und wirklich zur KI geht: je IP (Anzahl und Zeichen) und je Blatt und Tag
+    const chars = items.reduce((n, p) => n + answers[p.nr - 1].length, 0);
+    const refund = await countAll(c, [{ kind: "feedback" }, { kind: "feedback_chars", weight: Math.max(1, chars) }, { kind: "sheet_feedback", key: code }]);
+    const { messages, ids } = buildCheckMessages(tasks, answers, items);
+    const { out, err } = await askAI(c, entries, skipOf, messages,
+      { temperature: 0, geminiSchema: CHECK_SCHEMA_GEMINI, accept: checkAcceptor(ids), outTokens: Math.min(2048, 300 + 100 * items.length) });
+    if (!out) throw aiFail(err, refund);
+    aiMap = normalizeCheck(out.json, ids);
   }
-  // Ohne Reserve steht bei aufgebrauchtem Konto-Tageskontingent schon vorher fest, dass nichts zur KI geht – nicht zählen
-  const skipOf = skipReader(c);
-  if (await quotaBlocked(entries, skipOf)) throw new HttpError(503, "ai_quota", PUBLIC_MSG.DAILY_LIMIT, { aiCode: "DAILY_LIMIT" });
-  // Erst zählen, wenn die Anfrage gültig ist und wirklich zur KI geht: je IP (Anzahl und Zeichen) und je Blatt und Tag
-  const chars = answers.reduce((n, a) => n + a.length, 0);
-  const refund = await countAll(c, [{ kind: "feedback" }, { kind: "feedback_chars", weight: Math.max(1, chars) }, { kind: "sheet_feedback", key: code }]);
-  // Die finale Rückmeldung nennt auch, was gefehlt hat – etwas mehr Ausgabe je Aufgabe
-  const { out, err } = await askAI(c, entries, skipOf, messages, {
-    temperature: 0.1, geminiSchema: fin.final ? FEEDBACK_FINAL_SCHEMA_GEMINI : FEEDBACK_SCHEMA_GEMINI, accept: feedbackAcceptor(nrs, { final: fin.final }),
-    outTokens: Math.min(8192, 800 + (fin.final ? 400 : 300) * nrs.length) });
-  if (!out) {
-    if (AI_REFUND.has(err.code)) refund();
-    if (err.code === "NO_KEY" || err.code === "CONFIG" || err.code === "NO_MODEL") throw new HttpError(503, "ai_not_configured", MSG.aiNotConfigured);
-    if (AI_WAIT[err.code]) throw new HttpError(429, "ai_busy", PUBLIC_MSG[err.code] || PUBLIC_MSG._, { aiCode: err.code, retryAfter: retryAfterOfErr(err) });
-    // Konto-Tageskontingent (Workers AI): bis 0:00 UTC hilft keine Wiederholung – eigener Code, der Browser bietet die Abgabe ohne KI an
-    if (err.code === "DAILY_LIMIT" && err.accountWide) throw new HttpError(503, "ai_quota", PUBLIC_MSG.DAILY_LIMIT, { aiCode: err.code });
-    throw new HttpError(502, "ai_error", PUBLIC_MSG[err.code] || PUBLIC_MSG._, { aiCode: err.code });
-  }
-  const results = feedbackResults(tasks, normalizeFeedback(out.json, nrs, { final: fin.final }), only);
-  if (fin.final) marked.stored = await storeFinal(c, firstRow(sub), fin, parseSetting(firstRow(tch)), results, answers);
-  // Maschinenlesbar gekennzeichnet (Art. 50 Abs. 2 KI-VO): die Stichpunkte hat eine KI erzeugt (IPTC Digital Source Type)
-  return json({ ok: true, results, aiGenerated: true, digitalSourceType: AI_SOURCE_TYPE, ...marked });
+  const res = new Map(plan.map((p) => [p.nr, checkResult(p, aiMap, !!meta.tries && p.kind === "gap" && meta.tries[p.nr - 1] >= LIMITS.gapCheckMax, tasks)]));
+  const results = tasks.map((_, i) => res.get(i + 1) || null);
+  // Maschinenlesbar gekennzeichnet (Art. 50 Abs. 2 KI-VO): das Urteil je Punkt hat eine KI getroffen (je Ergebnis ai; ein Lückentext, den
+  // der Server allein entschieden hat, nicht)
+  const mark = items.length ? { aiGenerated: true, digitalSourceType: AI_SOURCE_TYPE } : { aiGenerated: false };
+  if (!meta.v2) return json({ ok: true, results: results.map((r) => (r ? legacyResult(r) : null)), ...mark });
+  return json({ ok: true, v: 2, results, ...mark });
+}
+// Ausführlichere Hinweise (mode "hint"): genau eine Aufgabe, ihre geprüfte Antwort und das Ergebnis der Prüfung je Punkt bzw. Lücke
+async function routeHint(c, code, body, tasks, ck, answers, only, meta, aiRow) {
+  if (!only || only.length !== 1) throw new InputError("Die ausführlicheren Hinweise gibt es nur zu einer Aufgabe.", "bad_request");
+  const nr = only[0], t = tasks[nr - 1], points = ckPoints(ck, nr - 1), kind = checkKind(t, points);
+  const n = kind === "list" ? points.length : kind === "gap" ? gapSolutionWords(t).length : 0;
+  // zwischen Prüfung und Hinweisen geändert (Checkliste neu bestätigt): erst noch einmal prüfen lassen
+  if (!kind || meta.hint.ok.length !== n) throw new HttpError(409, "checklist_changed", MSG.checklistChanged);
+  if (!answers[nr - 1].trim()) throw new InputError("Ohne Antwort gibt es keine Hinweise.", "bad_answers");
+  const reveal = kind === "gap" && !!meta.tries && meta.tries[nr - 1] >= LIMITS.gapCheckMax ? gapSolutionWords(t).map((w, k) => (meta.hint.ok[k] ? null : w)) : null;
+  const { entries, skipOf } = await studentEntries(c, body, aiRow);
+  const refund = await countAll(c, [{ kind: "feedback" }, { kind: "feedback_chars", weight: Math.max(1, answers[nr - 1].length) }, { kind: "sheet_feedback", key: code }]);
+  const messages = buildHintMessages(tasks, nr, answers[nr - 1], kind === "list" ? { kind, points, ok: meta.hint.ok } : { kind, ok: meta.hint.ok, reveal }, ck && ck.grade);
+  const { out, err } = await askAI(c, entries, skipOf, messages, { temperature: 0.3, geminiSchema: HINT_SCHEMA_GEMINI, accept: hintAcceptor(), outTokens: 700 });
+  if (!out) throw aiFail(err, refund);
+  return json({ ok: true, v: 2, hint: normalizeHint(out.json), aiGenerated: true, digitalSourceType: AI_SOURCE_TYPE });
 }
 
-// Abgabe (stage "final") oder Erstversuch (stage "first", nach jedem KI-Feedback – zu einzelnen Aufgaben oder zum ganzen Blatt; ein
+/* ---------- Lösungen nach der Abgabe (Wunsch der Lehrkraft vom 02.12.2026) ----------
+ * POST /api/solution {code, attempt, receivedAt}: nur zur eigenen, gerade angekommenen Abgabe (dieselbe Kennung und derselbe Eingang, stage
+ * final) und nur in den ersten REPLACE_WINDOW_MS danach → bestätigte Checkliste, bestätigter Lösungsteil (Musterlösungen, Informationen zur
+ * Sachlage, Fachbegriffe) und die Lösungen von Lückentexten und Weltkarten – für die Lösungs-PDF. Wer Lösungen bekommen hat, ersetzt die
+ * Abgabe nicht mehr verbessert: final_at schließt sie ab (eine neue Abgabe derselben Bearbeitung → 409 final_locked, wie früher nach der
+ * finalen KI-Rückmeldung). Ohne KI, nichts gezählt (die Abgabe zählte schon unter submit). Nie loggen (Kennung, Eingang).
+ */
+const finalStmt = (db, code, attempt) =>
+  db.prepare("SELECT id, stage, received_at, final_at FROM submissions WHERE sheet_code=?1 AND attempt=?2 ORDER BY id DESC LIMIT 1").bind(code, attempt);
+// richtige Zuordnung einer Weltkarten-Aufgabe: je Karte die Bezeichnung und die Namen der Länder (sonst null)
+function mapSolution(t) {
+  const a = t && t.answer;
+  if (!a || a.type !== "map" || !Array.isArray(a.items)) return null;
+  return a.items.filter((it) => it && typeof it === "object").map((it) => ({ label: String(it.label || ""),
+    countries: (Array.isArray(it.countries) ? it.countries : []).map((x) => String((x && x.name) || "")).filter(Boolean) }));
+}
+async function routeSolution(c) {
+  const body = await readJson(c.request);
+  const code = normalizeCode(body.code);
+  if (!isValidCode(code)) throw sheetNotFound();
+  const { attempt, receivedAt } = validateSolutionMeta(body);
+  const [sh, sub] = await c.db.batch([
+    c.db.prepare("SELECT s.tasks, c.final AS ck, so.final AS sol FROM sheets s LEFT JOIN sheet_checklists c ON c.sheet_code=s.code " +
+      "LEFT JOIN sheet_solutions so ON so.sheet_code=s.code WHERE s.code=?1").bind(code),
+    finalStmt(c.db, code, attempt),
+  ]);
+  const s = firstRow(sh);
+  if (!s) throw sheetNotFound();
+  const row = firstRow(sub);
+  if (!row || row.stage !== "final" || Number(row.received_at) !== receivedAt) throw new HttpError(409, "solution_gone", MSG.solutionGone);
+  if (receivedAt <= c.now - REPLACE_WINDOW_MS) throw new HttpError(409, "solution_expired", MSG.solutionExpired);
+  const tasks = parseTasks(s.tasks), ck = checklistOut(s.ck, tasks.length), so = solutionOut(s.sol, tasks.length);
+  const solution = so && solutionFilled(so) ? { ai: so.ai, tasks: so.tasks, sachlage: so.sachlage, terms: so.terms } : null;
+  const gaps = tasks.map((t) => (checkKind(t, []) === "gap" ? gapSolutionWords(t) : null)), maps = tasks.map(mapSolution);
+  // abschließen, sobald Lösungen ausgeliefert werden, die vorher nicht zu sehen waren (die Checkliste ist ohnehin öffentlich)
+  if (row.final_at == null && (solution || gaps.some(Boolean) || maps.some(Boolean)))
+    await c.db.prepare("UPDATE submissions SET final_at=?1 WHERE id=?2 AND final_at IS NULL").bind(c.now, row.id).run();
+  return json({ ok: true, checklist: ck ? { ai: ck.ai, tasks: ck.tasks } : null, solution, gaps, maps }, 200, { "Cache-Control": "no-store" });
+}
+
+// Abgabe (stage "final") oder Erstversuch (stage "first", sobald eine weitere Aufgabe zum ersten Mal von der KI geprüft ist; ein
 // weiterer Erstversuch derselben Bearbeitung ersetzt den vorigen, dieselbe Zeile). Mit derselben attempt-Kennung ersetzt die
-// Abgabe den Erstversuch derselben Bearbeitung; ein Erstversuch überschreibt nie eine Abgabe, und nach der finalen KI-Rückmeldung
-// (final_at) ersetzt auch eine neue Abgabe sie nicht mehr. Der Server sieht nur den Umschlag. stage „feedback2“ (ältere, noch gecachte
-// Seiten reichten damit die finale Rückmeldung nach) ersetzt nichts mehr – die Rückmeldung speichert der Server selbst (final_env).
+// Abgabe den Erstversuch derselben Bearbeitung; ein Erstversuch überschreibt nie eine Abgabe, und nachdem die Lösungen geholt wurden
+// (final_at, POST /api/solution; ältere Abgaben: nach der finalen KI-Rückmeldung) ersetzt auch eine neue Abgabe sie nicht mehr. Der Server
+// sieht nur den Umschlag. stage „feedback2“ (ältere, noch gecachte Seiten reichten damit die finale Rückmeldung nach) ersetzt nichts.
 async function routeSubmit(c) {
   const body = await readJson(c.request);
   const code = normalizeCode(body.code);
@@ -1171,15 +1238,15 @@ async function routeSubmit(c) {
   // Eingang) liegt die finale Rückmeldung schon beim Server (die ältere Seite sagt dann nichts weiter), sonst gone
   const old = attempt ? firstRow(ex) : null;
   if (replace) return json(old && old.stage === "final" && Number(old.received_at) === receivedAt && Number(old.has_final) ? { ok: true, kept: true } : { ok: true, gone: true });
-  // Zu dieser Abgabe gibt es schon die finale KI-Rückmeldung (sie nennt, was gefehlt hat): abgeschlossen – eine neue Abgabe derselben
-  // Bearbeitung ersetzt sie nicht mehr (nichts gezählt). Ein verspäteter Erstversuch bleibt wirkungslos (kept).
+  // Zu dieser Abgabe wurden schon die Lösungen geholt (bzw. bei älteren Abgaben die finale KI-Rückmeldung geliefert): abgeschlossen – eine
+  // neue Abgabe derselben Bearbeitung ersetzt sie nicht mehr (nichts gezählt). Ein verspäteter Erstversuch bleibt wirkungslos (kept).
   if (stage === "final" && old && old.stage === "final" && old.final_at != null) throw new HttpError(409, "final_locked", MSG.finalLocked);
   await countAll(c, [{ kind: "submit" }, { kind: "submit_bytes", weight: envelope.length }]);   // nur gültige Abgaben zählen
   const retentionDays = (privacyOut(parseSetting(firstRow(pv))) || {}).retentionDays || null;   // null = keine automatische Löschung
   const prev = old;
   if (prev) {
     if (prev.stage === "final" && stage === "first") return json({ ok: true, id: Number(prev.id), receivedAt: c.now, kept: true, retentionDays });   // Abgabe bleibt
-    // atomar nur, solange sie nicht abgeschlossen ist: kam die finale Rückmeldung gerade dazwischen, gehört sie zu diesem Umschlag
+    // atomar nur, solange sie nicht abgeschlossen ist: wurden die Lösungen gerade dazwischen geholt, bleibt der angekommene Umschlag
     const u = await c.db.prepare("UPDATE submissions SET envelope=?1, received_at=?2, stage=?3 WHERE id=?4 AND final_at IS NULL").bind(envelope, c.now, stage, prev.id).run();
     if (!u.meta || !u.meta.changes) throw new HttpError(409, "final_locked", MSG.finalLocked);
     return json({ ok: true, id: Number(prev.id), receivedAt: c.now, replaced: prev.stage, retentionDays });
@@ -1344,22 +1411,46 @@ async function routeLiveWs(c) {
 }
 
 /* ---------- Checkliste (zu jedem Feibeitsblatt, auch zum Finale eines Escape-Rooms) ----------
- * Die KI schlägt aus den Aufträgen an die KI einmal je Blatt Punkte vor (draft, nur für die Lehrkraft – die Seite fragt beim Anlegen
- * jedes Blattes danach); erst was die Lehrkraft speichert (final), ist öffentlich (z. B. über den QR-Code des analogen
- * Arbeitsblattes). Die KI bekommt nur Aufgaben, Material und Aufträge – keine Antworten, keine Daten von Schüler:innen (deshalb auch
- * kein Abgleich der Empfänger wie beim Feedback). */
+ * Die KI schlägt aus Aufgaben, Material und den Erwartungen der Lehrkraft einmal je Blatt Punkte vor (draft, nur für die Lehrkraft – die
+ * Seite fragt beim Anlegen jedes Blattes danach; aus Unterricks kommt die Checkliste gleich bestätigt mit); erst was die Lehrkraft bestätigt
+ * (final), gilt: Grundlage des KI-Feedbacks (ohne bestätigte Punkte kein KI-Feedback zu einer Text- oder Tabellenaufgabe), in der
+ * Lösungs-PDF und öffentlich (z. B. über den QR-Code des Notfall-Feibeitsblattes). Die KI bekommt nur Inhalte der Lehrkraft – keine
+ * Antworten, keine Daten von Schüler:innen (deshalb auch kein Abgleich der Empfänger wie beim Feedback). grade = Jahrgangsstufe der
+ * Lerngruppe (für die Sprache der KI). */
 const checklistStmt = (db, code) => db.prepare("SELECT draft, final, updated_at FROM sheet_checklists WHERE sheet_code=?1").bind(code);
 // Speichern nur, solange das Blatt existiert (sonst bliebe eine verwaiste Zeile, wenn es inzwischen gelöscht wurde)
-const saveDraftStmt = (db, code, draft, now) => db.prepare(
-  "INSERT INTO sheet_checklists(sheet_code,draft,final,updated_at) SELECT ?1,?2,NULL,?3 WHERE EXISTS(SELECT 1 FROM sheets WHERE code=?1) " +
+const saveDraftStmt = (db, code, draft, now, table = "sheet_checklists") => db.prepare(
+  "INSERT INTO " + table + "(sheet_code,draft,final,updated_at) SELECT ?1,?2,NULL,?3 WHERE EXISTS(SELECT 1 FROM sheets WHERE code=?1) " +
   "ON CONFLICT(sheet_code) DO UPDATE SET draft=excluded.draft, updated_at=excluded.updated_at").bind(code, JSON.stringify(draft), now);
-const saveFinalStmt = (db, code, final, now) => db.prepare(
-  "INSERT INTO sheet_checklists(sheet_code,draft,final,updated_at) SELECT ?1,NULL,?2,?3 WHERE EXISTS(SELECT 1 FROM sheets WHERE code=?1) " +
+const saveFinalStmt = (db, code, final, now, table = "sheet_checklists") => db.prepare(
+  "INSERT INTO " + table + "(sheet_code,draft,final,updated_at) SELECT ?1,NULL,?2,?3 WHERE EXISTS(SELECT 1 FROM sheets WHERE code=?1) " +
   "ON CONFLICT(sheet_code) DO UPDATE SET draft=NULL, final=excluded.final, updated_at=excluded.updated_at").bind(code, JSON.stringify(final), now);
-const emptyChecklist = (n, ai) => ({ v: 1, ai, tasks: Array.from({ length: n }, (_, i) => ({ n: i + 1, points: [] })) });
+const emptyChecklist = (n, ai, grade) => ({ v: 1, ai, ...(isGrade(grade) ? { grade } : {}), tasks: Array.from({ length: n }, (_, i) => ({ n: i + 1, points: [] })) });
+const aiFeedbackOf = (tasks, ck) => tasks.some((t, i) => !!checkKind(t, ckPoints(ck, i)));   // gibt es (mit dieser Checkliste) KI-Feedback?
+// KI-Fehler beim Vorschlag (Checkliste, Lösungsteil) → ausführliche Meldung für die Lehrkraft (wie beim Verbindungstest)
+function teacherAiFail(err, refund, noAiMsg) {
+  if (AI_REFUND.has(err.code)) refund();
+  if (err.code === "NO_KEY" || err.code === "CONFIG" || err.code === "NO_MODEL") return new HttpError(503, "ai_not_configured", err.message || noAiMsg, { aiCode: err.code });
+  if (AI_WAIT[err.code]) return new HttpError(429, "ai_busy", err.message, { aiCode: err.code, retryAfter: retryAfterOfErr(err) });
+  if (err.code === "DAILY_LIMIT" && err.accountWide) return new HttpError(503, "ai_quota", MSG.ckQuota, { aiCode: err.code });
+  return new HttpError(502, "ai_error", err.message, { aiCode: err.code });
+}
+async function teacherEntries(c, aiRow, noAiMsg) {
+  const entries = activeEntries(await aiConfig(c.env, aiRow));   // erster Anbieter, danach die Reserve-KI
+  if (!entries.length) throw new HttpError(503, "ai_not_configured", noAiMsg);
+  const skipOf = skipReader(c);
+  if (await quotaBlocked(entries, skipOf)) throw new HttpError(503, "ai_quota", MSG.ckQuota, { aiCode: "DAILY_LIMIT" });
+  return { entries, skipOf };
+}
+const gradeOfBody = (body) => {
+  if (body.grade == null) return null;
+  if (!isGrade(body.grade)) throw new InputError("Bitte wählen Sie eine Jahrgangsstufe zwischen " + LIMITS.gradeMin + " und " + LIMITS.gradeMax + ".");
+  return body.grade;
+};
 
-// GET …/sheets/:code/checklist → {checklist: {draft, final, updatedAt} | null, aiFeedback, aiReady}: aiFeedback = mindestens eine Aufgabe
-// mit Auftrag an die KI, aiReady = ein KI-Dienst ist nutzbar (dann sagt das gedruckte Blatt, dass es digital KI-Feedback gibt)
+// GET …/sheets/:code/checklist → {checklist: {draft, final, updatedAt} | null, aiFeedback, aiReady, ckTasks}: aiFeedback = mit der bestätigten
+// Checkliste gibt es KI-Feedback (dann sagt das gedruckte Blatt, dass es digital KI-Feedback gibt), aiReady = ein KI-Dienst ist nutzbar,
+// ckTasks = Nummern der Aufgaben, die Punkte haben können (Text, Tabelle, Foto)
 async function routeChecklistGet(c, codeRaw) {
   await requireTeacher(c);
   const code = codeParam(codeRaw);
@@ -1369,12 +1460,13 @@ async function routeChecklistGet(c, codeRaw) {
   if (!s) throw sheetGone();
   const tasks = parseTasks(s.tasks), row = firstRow(ck);
   const checklist = row ? { draft: checklistOut(row.draft, tasks.length), final: checklistOut(row.final, tasks.length), updatedAt: Number(row.updated_at) || null } : null;
-  return json({ ok: true, checklist, aiFeedback: tasks.some(wantsFeedback), aiReady: activeEntries(await aiConfig(c.env, firstRow(st))).length > 0 });
+  return json({ ok: true, checklist, aiFeedback: aiFeedbackOf(tasks, checklist && checklist.final), aiReady: activeEntries(await aiConfig(c.env, firstRow(st))).length > 0,
+    ckTasks: tasks.flatMap((t, i) => (ckTask(t) ? [i + 1] : [])) });
 }
 
-// POST …/sheets/:code/checklist {force?} – die KI schlägt einmal vor: Gibt es schon einen Entwurf oder eine gespeicherte Checkliste,
-// fragt der Server ohne force nicht erneut. Ohne Aufgabe mit Auftrag an die KI: leerer Entwurf ohne KI (noAi). Das Ergebnis wird
-// als Entwurf gespeichert; eine gespeicherte Checkliste (final) bleibt unverändert öffentlich, bis die Lehrkraft neu speichert.
+// POST …/sheets/:code/checklist {force?, grade?} – die KI schlägt einmal vor: Gibt es schon einen Entwurf oder eine bestätigte Checkliste,
+// fragt der Server ohne force nicht erneut. Ohne Text-, Tabellen- oder Foto-Aufgabe: leerer Entwurf ohne KI (noAi). Das Ergebnis wird als
+// Entwurf gespeichert; eine bestätigte Checkliste (final) bleibt unverändert, bis die Lehrkraft neu bestätigt.
 async function routeChecklistPost(c, codeRaw) {
   await requireTeacher(c);
   const code = codeParam(codeRaw);
@@ -1386,30 +1478,24 @@ async function routeChecklistPost(c, codeRaw) {
   if (!s) throw sheetGone();
   const tasks = parseTasks(s.tasks), row = firstRow(ck) || {};
   const draft = checklistOut(row.draft, tasks.length), final = checklistOut(row.final, tasks.length);
-  if (!body.force && (draft || final)) return json({ ok: true, draft, final, generated: false, ...(tasks.some(wantsFeedback) ? {} : { noAi: true }) });
+  const grade = gradeOfBody(body) ?? (final && final.grade) ?? (draft && draft.grade) ?? null;
+  const noAi = !tasks.some(ckTask);
+  if (!body.force && (draft || final)) return json({ ok: true, draft, final, generated: false, ...(noAi ? { noAi: true } : {}) });
   const save = async (d) => { const r = await saveDraftStmt(c.db, code, d, c.now).run(); if (!r.meta || !r.meta.changes) throw sheetGone(); return d; };
-  const { messages, nrs } = buildChecklistMessages(tasks);
-  if (!nrs.length) return json({ ok: true, draft: await save(emptyChecklist(tasks.length, false)), final, generated: false, noAi: true });
-  const entries = activeEntries(await aiConfig(c.env, firstRow(st)));   // erster Anbieter, danach die Reserve-KI
-  if (!entries.length) throw new HttpError(503, "ai_not_configured", MSG.ckNoAi);
-  const skipOf = skipReader(c);
-  if (await quotaBlocked(entries, skipOf)) throw new HttpError(503, "ai_quota", MSG.ckQuota, { aiCode: "DAILY_LIMIT" });
+  const { messages, nrs } = buildChecklistMessages(tasks, grade);
+  if (!nrs.length) return json({ ok: true, draft: await save(emptyChecklist(tasks.length, false, grade)), final, generated: false, noAi: true });
+  const { entries, skipOf } = await teacherEntries(c, firstRow(st), MSG.ckNoAi);
   const refund = await countAll(c, [{ kind: "checklist" }]);   // erst zählen, wenn die Anfrage wirklich zur KI geht
   const { out, err } = await askAI(c, entries, skipOf, messages,
     { temperature: 0.2, geminiSchema: CHECKLIST_SCHEMA_GEMINI, accept: checklistAcceptor(nrs), outTokens: Math.min(4096, 400 + 250 * nrs.length) });
-  if (!out) {   // wie beim Feedback, aber mit der ausführlichen Meldung für die Lehrkraft (wie beim Verbindungstest)
-    if (AI_REFUND.has(err.code)) refund();
-    if (err.code === "NO_KEY" || err.code === "CONFIG" || err.code === "NO_MODEL") throw new HttpError(503, "ai_not_configured", err.message || MSG.ckNoAi, { aiCode: err.code });
-    if (AI_WAIT[err.code]) throw new HttpError(429, "ai_busy", err.message, { aiCode: err.code, retryAfter: retryAfterOfErr(err) });
-    if (err.code === "DAILY_LIMIT" && err.accountWide) throw new HttpError(503, "ai_quota", MSG.ckQuota, { aiCode: err.code });
-    throw new HttpError(502, "ai_error", err.message, { aiCode: err.code });
-  }
-  const map = normalizeChecklist(out.json, nrs), d = emptyChecklist(tasks.length, true);
+  if (!out) throw teacherAiFail(err, refund, MSG.ckNoAi);
+  const map = normalizeChecklist(out.json, nrs), d = emptyChecklist(tasks.length, true, grade);
   for (const t of d.tasks) t.points = map.get(t.n) || [];
   return json({ ok: true, draft: await save(d), final, generated: true });
 }
 
-// PUT …/sheets/:code/checklist {ai, tasks} – speichert die geprüfte Checkliste (final, ab jetzt öffentlich) und verwirft den Entwurf
+// PUT …/sheets/:code/checklist {ai, grade?, tasks} – speichert die geprüfte Checkliste (final, ab jetzt Grundlage des KI-Feedbacks und
+// öffentlich) und verwirft den Entwurf
 async function routeChecklistPut(c, codeRaw) {
   await requireTeacher(c);
   const code = codeParam(codeRaw);
@@ -1417,13 +1503,13 @@ async function routeChecklistPut(c, codeRaw) {
   const body = await readJson(c.request);
   const sh = await c.db.prepare("SELECT json_array_length(tasks) AS n FROM sheets WHERE code=?1").bind(code).first();
   if (!sh) throw sheetGone();
-  const { ai, tasks } = validateChecklist(body, Number(sh.n) || 0), final = { v: 1, ai, tasks };
+  const v = validateChecklist(body, Number(sh.n) || 0), final = { v: 1, ...v };
   const r = await saveFinalStmt(c.db, code, final, c.now).run();
   if (!r.meta || !r.meta.changes) throw sheetGone();
   return json({ ok: true, final, updatedAt: c.now });
 }
 
-// GET /api/sheet/:code/checklist – öffentlich (Ziel des QR-Codes): nur die gespeicherte Checkliste mit Titel und reinem Aufgabentext,
+// GET /api/sheet/:code/checklist – öffentlich (Ziel des QR-Codes): nur die bestätigte Checkliste mit Titel und reinem Aufgabentext,
 // nie der Entwurf und nie die Aufträge an die KI. Unbekannte Codes zählen wie beim Blatt; ein Blatt ohne Checkliste nicht.
 async function routePublicChecklist(c, codeRaw) {
   const code = codeParam(codeRaw);
@@ -1439,6 +1525,67 @@ async function routePublicChecklist(c, codeRaw) {
   return json({ ok: true, code: s.code, title: s.title, ai: fin.ai, tasks: tasks.map((t, i) => ({ n: i + 1, text: String(t.text || ""), points: fin.tasks[i].points })) });
 }
 
+/* ---------- Lösungsteil der Lösungs-PDF (Wunsch der Lehrkraft vom 02.12.2026) ----------
+ * Musterlösung je Aufgabe, „Informationen zur Sachlage“ und Fachbegriffe: die KI schlägt einmal je Blatt vor (nach dem Bestätigen der
+ * Checkliste – die Musterlösungen erfüllen ihre Punkte; aus Unterricks kommt der Lösungsteil gleich bestätigt mit), die Lehrkraft prüft,
+ * ändert und bestätigt. Schüler:innen bekommen den bestätigten Lösungsteil erst nach ihrer Abgabe (POST /api/solution). */
+const solutionStmt = (db, code) => db.prepare("SELECT draft, final, updated_at FROM sheet_solutions WHERE sheet_code=?1").bind(code);
+// GET …/sheets/:code/solution → {solution: {draft, final, updatedAt} | null, aiReady, checklist: {final, grade}}
+async function routeSolutionGet(c, codeRaw) {
+  await requireTeacher(c);
+  const code = codeParam(codeRaw);
+  if (!isValidCode(code)) throw sheetGone();
+  const [sh, so, ck, st] = await c.db.batch([c.db.prepare("SELECT tasks FROM sheets WHERE code=?1").bind(code), solutionStmt(c.db, code), checklistStmt(c.db, code), settingStmt(c.db, "ai")]);
+  const s = firstRow(sh);
+  if (!s) throw sheetGone();
+  const n = parseTasks(s.tasks).length, row = firstRow(so), cr = firstRow(ck) || {};
+  const ckFinal = checklistOut(cr.final, n), ckDraft = checklistOut(cr.draft, n);
+  return json({ ok: true, solution: row ? { draft: solutionOut(row.draft, n), final: solutionOut(row.final, n), updatedAt: Number(row.updated_at) || null } : null,
+    aiReady: activeEntries(await aiConfig(c.env, firstRow(st))).length > 0,
+    checklist: { final: !!ckFinal, grade: (ckFinal && ckFinal.grade) || (ckDraft && ckDraft.grade) || null } });
+}
+// POST …/sheets/:code/solution {force?, grade?} – Vorschlag der KI (mit der bestätigten, sonst der vorgeschlagenen Checkliste) als Entwurf;
+// ohne force nicht erneut, wenn es schon einen Entwurf oder einen bestätigten Lösungsteil gibt
+async function routeSolutionPost(c, codeRaw) {
+  await requireTeacher(c);
+  const code = codeParam(codeRaw);
+  if (!isValidCode(code)) throw sheetGone();
+  const body = (await readJson(c.request, true)) || {};
+  if (body.force != null && typeof body.force !== "boolean") throw new InputError("Ungültige Anfrage.");
+  const [sh, so, ck, st] = await c.db.batch([c.db.prepare("SELECT tasks FROM sheets WHERE code=?1").bind(code), solutionStmt(c.db, code), checklistStmt(c.db, code), settingStmt(c.db, "ai")]);
+  const s = firstRow(sh);
+  if (!s) throw sheetGone();
+  const tasks = parseTasks(s.tasks), n = tasks.length, row = firstRow(so) || {}, cr = firstRow(ck) || {};
+  const draft = solutionOut(row.draft, n), final = solutionOut(row.final, n);
+  if (!body.force && (draft || final)) return json({ ok: true, draft, final, generated: false });
+  const ckUse = checklistOut(cr.final, n) || checklistOut(cr.draft, n);
+  const grade = gradeOfBody(body) ?? (ckUse && ckUse.grade) ?? null;
+  const { entries, skipOf } = await teacherEntries(c, firstRow(st), MSG.solNoAi);
+  const refund = await countAll(c, [{ kind: "checklist" }]);
+  const { messages, nrs } = buildSolutionMessages(tasks, ckUse, grade);
+  const { out, err } = await askAI(c, entries, skipOf, messages,
+    { temperature: 0.3, geminiSchema: SOLUTION_SCHEMA_GEMINI, accept: solutionAcceptor(nrs), outTokens: Math.min(8192, 1400 + 450 * nrs.length) });
+  if (!out) throw teacherAiFail(err, refund, MSG.solNoAi);
+  const sol = normalizeSolution(out.json, nrs);
+  const d = { v: 1, ai: true, tasks: tasks.map((_, i) => ({ n: i + 1, text: sol.tasks.get(i + 1) || "" })), sachlage: sol.sachlage, terms: sol.terms };
+  const r = await saveDraftStmt(c.db, code, d, c.now, "sheet_solutions").run();
+  if (!r.meta || !r.meta.changes) throw sheetGone();
+  return json({ ok: true, draft: d, final, generated: true });
+}
+// PUT …/sheets/:code/solution {ai, tasks, sachlage, terms} – speichert den geprüften Lösungsteil (final) und verwirft den Entwurf
+async function routeSolutionPut(c, codeRaw) {
+  await requireTeacher(c);
+  const code = codeParam(codeRaw);
+  if (!isValidCode(code)) throw sheetGone();
+  const body = await readJson(c.request);
+  const sh = await c.db.prepare("SELECT json_array_length(tasks) AS n FROM sheets WHERE code=?1").bind(code).first();
+  if (!sh) throw sheetGone();
+  const final = { v: 1, ...validateSolutionPart(body, Number(sh.n) || 0) };
+  const r = await saveFinalStmt(c.db, code, final, c.now, "sheet_solutions").run();
+  if (!r.meta || !r.meta.changes) throw sheetGone();
+  return json({ ok: true, final, updatedAt: c.now });
+}
+
 /* ---------- Routing ---------- */
 const ROUTES = [
   ["/api/health", { GET: async () => json({ ok: true, service: "feibeitsblatt" }) }, { noDb: true }],
@@ -1448,6 +1595,7 @@ const ROUTES = [
   [/^\/api\/sheet\/([^/]+)\/files\/([^/]+)$/, { GET: routePublicFile }],
   [/^\/api\/sheet\/([^/]+)\/checklist$/, { GET: routePublicChecklist }],
   ["/api/feedback", { POST: routeFeedback }],
+  ["/api/solution", { POST: routeSolution }],
   ["/api/submit", { POST: routeSubmit }],
   ["/api/draft", { PUT: routeDraftPut, DELETE: routeDraftDelete }],
   ["/api/draft/load", { POST: routeDraftLoad }],
@@ -1464,9 +1612,9 @@ const ROUTES = [
   [/^\/api\/teacher\/sheets\/([^/]+)\/images$/, { POST: routeImageUpload }],
   [/^\/api\/teacher\/sheets\/([^/]+)\/files$/, { POST: routeFileUpload }],
   [/^\/api\/teacher\/sheets\/([^/]+)\/checklist$/, { GET: routeChecklistGet, POST: routeChecklistPost, PUT: routeChecklistPut }],
+  [/^\/api\/teacher\/sheets\/([^/]+)\/solution$/, { GET: routeSolutionGet, POST: routeSolutionPost, PUT: routeSolutionPut }],
   ["/api/teacher/ai", { GET: routeAiGet, PUT: routeAiPut }],
   ["/api/teacher/ai/test", { POST: routeAiTest }],
-  ["/api/teacher/final-wait", { PUT: routeFinalWaitPut }],
   ["/api/teacher/privacy", { GET: routePrivacyGet, PUT: routePrivacyPut }],
 ];
 function match(path) {

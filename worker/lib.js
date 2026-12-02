@@ -120,8 +120,16 @@ export const LIMITS = {
   photoEnvelopeBytes: 1000 * 1024,
   // Automatische Löschfrist für Abgaben und Erstversuche in Tagen (settings `privacy`)
   retentionMin: 7, retentionMax: 365, retentionDefault: 30,
-  // Checkliste zum analogen Arbeitsblatt (über den QR-Code öffentlich): Punkte je Aufgabe, Zeichen je Punkt
-  checkPoints: 8, checkPoint: 160,
+  // Checkliste (von der Lehrkraft bestätigt; Grundlage des KI-Feedbacks, steht in der Lösungs-PDF, über den QR-Code öffentlich): Punkte
+  // je Aufgabe, Zeichen je Punkt; Jahrgangsstufe der Lerngruppe (für die Sprache der KI, gespeichert bei der Checkliste)
+  checkPoints: 8, checkPoint: 160, gradeMin: 1, gradeMax: 13,
+  // KI-Feedback (Wunsch der Lehrkraft vom 02.12.2026): Die KI gleicht die Antwort mit der bestätigten Checkliste ab – je Aufgabe höchstens
+  // checkMax Prüfungen, beim Lückentext gapCheckMax (danach werden die richtigen Wörter vorgesagt) und nach jeder Prüfung einmal
+  // „Ausführlichere Hinweise“ (höchstens hintSentences Sätze bzw. hintChars Zeichen). Gezählt wird nur im Browser (wie früher „einmal“).
+  checkMax: 5, gapCheckMax: 3, hintSentences: 5, hintChars: 900,
+  // Lösungsteil der Lösungs-PDF (von der Lehrkraft bestätigt, erst nach der Abgabe sichtbar): Musterlösung je Aufgabe, „Informationen
+  // zur Sachlage“, Fachbegriffe (Begriff, Erklärung von höchstens vier Sätzen)
+  solutionText: 4000, sachlage: 3000, terms: 8, term: 80, termText: 600,
   // Feibeitsblatt als Finale eines Escape-Rooms: Name des Raums (die Kennung prüft ESCAPE_ID_RE)
   escapeName: 80,
 };
@@ -194,7 +202,7 @@ export function validateDraftEnvelope(env, max = LIMITS.envelopeBytes) {
 /* Erstversuch oder Abgabe: stage "first" = erste Fassung samt KI-Feedback (noch nicht abgegeben), "final" = Abgabe.
    attempt = vom Browser erzeugte Kennung je Bearbeitung; die Abgabe ersetzt damit den Erstversuch derselben Bearbeitung. */
 export const ATTEMPT_RE = /^[0-9a-f]{16}$/;
-export const REPLACE_WINDOW_MS = 15 * 60e3;   // finale KI-Rückmeldung anfordern: nur so lange nach dem Eingang der Abgabe
+export const REPLACE_WINDOW_MS = 15 * 60e3;   // Lösungen nach der Abgabe holen: nur so lange nach dem Eingang der Abgabe
 export function validateSubmitMeta(body) {
   let stage = body.stage == null ? "final" : body.stage;
   // „feedback2“: früher reichte der Browser damit die finale KI-Rückmeldung nach (er ersetzte die eigene Abgabe). Seit dem 08.11.2026
@@ -216,50 +224,37 @@ export function validateSubmitMeta(body) {
   return { stage, attempt, replace, receivedAt };
 }
 
-/* Finale KI-Rückmeldung für die Lehrkraft verschlüsseln – genau wie der Browser eine Abgabe (Crypto.seal in index.html): zufälliger
-   AES-GCM-256-Schlüssel, 12 Byte IV, AES-GCM über UTF-8-JSON, der Schlüssel mit RSA-OAEP/SHA-256 unter dem öffentlichen Schlüssel der
-   Lehrkraft (SPKI, Standard-Base64) eingepackt → Umschlag {v:1, ek, iv, ct} als JSON-Text (validateEnvelope: nur bekannte Felder,
-   höchstens LIMITS.envelopeBytes). Nur Verschlüsseln mit dem öffentlichen Schlüssel und AES – keine Schlüsselerzeugung für RSA, kein
-   PBKDF2 (10 ms CPU). Wirft bei einem unbrauchbaren Schlüssel oder einem zu großen Umschlag. */
-export async function sealForTeacher(publicKeyB64, payload) {
-  const pub = await importPublicKey(publicKeyB64);
-  const raw = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt"]);
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, TE.encode(JSON.stringify(payload)));
-  const ek = await crypto.subtle.encrypt({ name: "RSA-OAEP" }, pub, raw);
-  return validateEnvelope({ v: 1, ek: bytesToB64(new Uint8Array(ek)), iv: bytesToB64(iv), ct: bytesToB64(new Uint8Array(ct)) });
+/* KI-Feedback (POST /api/feedback, Wunsch der Lehrkraft vom 02.12.2026): v:2 = Seite mit dem Abgleich gegen die Checkliste – ohne v eine
+   ältere, noch geöffnete Seite (sie bekommt das Ergebnis im alten Format {covered, missing}). mode "check" (Vorgabe) gleicht die Antworten
+   der gewählten Aufgaben mit der Checkliste ab, "hint" schreibt zu einer schon geprüften Antwort die ausführlicheren Hinweise (nur mit v:2,
+   genau eine Aufgabe in only; hint.ok = Ergebnis der Prüfung je Punkt bzw. Lücke). tries: je Aufgabe die wievielte Prüfung das ist
+   (0 = nicht gefragt) – nur der Browser zählt; beim Lückentext bringt die LIMITS.gapCheckMax-te Prüfung die richtigen Wörter der noch
+   falschen Lücken mit. Die finale KI-Rückmeldung nach der Abgabe gibt es nicht mehr (routeFeedback: 409 final_gone). */
+export function validateFeedbackMeta(body, taskCount) {
+  const bad = () => new InputError("Unbekannte Art der Anfrage. Bitte lade die Seite neu.", "bad_request");
+  if (body.v != null && body.v !== 2) throw bad();
+  const v2 = body.v === 2, mode = body.mode == null ? "check" : body.mode;
+  if ((mode !== "check" && mode !== "hint") || (mode === "hint" && !v2)) throw bad();
+  let tries = null;
+  if (body.tries != null) {
+    if (!Array.isArray(body.tries) || body.tries.length !== taskCount || !body.tries.every((k) => Number.isInteger(k) && k >= 0 && k <= 99)) throw bad();
+    tries = body.tries.slice();
+  }
+  let hint = null;
+  if (mode === "hint") {
+    const h = body.hint;
+    if (!isObj(h) || !Array.isArray(h.ok) || !h.ok.length || h.ok.length > Math.max(LIMITS.gapCount, LIMITS.checkPoints) || !h.ok.every((x) => typeof x === "boolean")) throw bad();
+    hint = { ok: h.ok.slice() };
+  }
+  return { v2, mode, tries, hint };
 }
-
-/* Wartezeit auf die finale KI-Rückmeldung (settings `final` = {v:1, waitSec}): So lange ist der Download auf der Bestätigungsseite
-   höchstens gesperrt, danach gibt es die Lösungs-PDF mit der Checkliste (im Hintergrund wartet die Seite weiter). Die Lehrkraft wählt
-   30, 60 oder 90 Sekunden (Vorgabe 30). */
-export const FINAL_WAIT_OPTIONS = [30, 60, 90];
-export const FINAL_WAIT_DEFAULT = 30;
-export function validateFinalWait(body) {
-  const w = isObj(body) ? body.waitSec : undefined;
-  if (!FINAL_WAIT_OPTIONS.includes(w)) throw new InputError("Bitte wählen Sie eine Wartezeit von 30, 60 oder 90 Sekunden.", "bad_request");
-  return w;
-}
-// Gespeicherte Wartezeit erneut prüfen (Objekt oder JSON-Text; fehlt oder ungültig → Vorgabe)
-export function finalWaitOut(raw) {
-  let v = raw;
-  if (typeof v === "string") { try { v = JSON.parse(v); } catch { v = null; } }
-  const w = isObj(v) ? v.waitSec : undefined;
-  return FINAL_WAIT_OPTIONS.includes(w) ? w : FINAL_WAIT_DEFAULT;
-}
-
-/* Finale KI-Rückmeldung nach der Abgabe (POST /api/feedback mit final:true): nur zur eigenen Abgabe – Kennung der Bearbeitung und
-   der Eingangszeitpunkt, den der Server bei der Abgabe gemeldet hat (routeFeedback prüft beides gegen D1) – und immer für alle
-   Aufgaben mit Auftrag an die KI (kein `only`). final fehlt, null oder false → das Feedback vor der Abgabe wie bisher. */
-export function validateFinalMeta(body) {
-  const fin = body.final;
-  if (fin == null || fin === false) return { final: false, attempt: null, receivedAt: null };
-  if (fin !== true) throw new InputError("Unbekannte Art der KI-Rückmeldung.", "bad_request");
-  if (body.only != null) throw new InputError("Die finale KI-Rückmeldung gilt immer für alle Aufgaben.", "bad_request");
+/* Lösungen nach der Abgabe (POST /api/solution): nur zur eigenen Abgabe – Kennung der Bearbeitung und der Eingangszeitpunkt, den der
+   Server bei der Abgabe gemeldet hat (routeSolution prüft beides gegen D1, höchstens REPLACE_WINDOW_MS danach). */
+export function validateSolutionMeta(body) {
   const attempt = typeof body.attempt === "string" ? body.attempt.toLowerCase() : "", receivedAt = body.receivedAt;
   if (!ATTEMPT_RE.test(attempt) || !Number.isSafeInteger(receivedAt) || receivedAt <= 0)
-    throw new InputError("Die finale KI-Rückmeldung gibt es nur zur eigenen Abgabe.", "bad_request");
-  return { final: true, attempt, receivedAt };
+    throw new InputError("Die Lösungen gibt es nur zur eigenen Abgabe.", "bad_request");
+  return { attempt, receivedAt };
 }
 
 /* Einzelne Einträge löschen (Lösch- oder Einschränkungswunsch einer Person): {ids: [1–50 positive Ganzzahlen]} → ids ohne
@@ -957,15 +952,18 @@ export const SAVE_PRIVACY_SQL = "INSERT INTO settings(key,value) SELECT 'privacy
   "ON CONFLICT(key) DO UPDATE SET value=excluded.value";
 export const DELETE_OLDER_SQL = "DELETE FROM submissions WHERE received_at<?1 AND (SELECT value FROM settings WHERE key='privacy')=?2";
 
-/* ---------- Checkliste zum analogen Arbeitsblatt (Tabelle sheet_checklists, Spalten draft/final) ----------
- * {ai, tasks:[{n (1…taskCount, je einmal), points:[Text]}]} → {ai, tasks} mit genau taskCount Einträgen, sortiert nach n; fehlende
- * Aufgaben bekommen eine leere Liste. Je Punkt einzeilig (cleanLine: NFC, Steuer- und Formatzeichen weg, Leerraum zusammengefasst),
- * leere Punkte und Doppelte derselben Aufgabe (ohne Groß-/Kleinschreibung) entfallen – erst danach gelten die Grenzen
- * (LIMITS.checkPoints Punkte zu je LIMITS.checkPoint Zeichen). ai = die Punkte gehen auf einen Vorschlag der KI zurück. Die
- * gespeicherte Checkliste ist über den QR-Code für alle mit dem Link sichtbar. */
+/* ---------- Checkliste (Tabelle sheet_checklists, Spalten draft/final) ----------
+ * {ai, grade?, tasks:[{n (1…taskCount, je einmal), points:[Text]}]} → {ai, grade?, tasks} mit genau taskCount Einträgen, sortiert nach n;
+ * fehlende Aufgaben bekommen eine leere Liste. Je Punkt einzeilig (cleanLine: NFC, Steuer- und Formatzeichen weg, Leerraum
+ * zusammengefasst), leere Punkte und Doppelte derselben Aufgabe (ohne Groß-/Kleinschreibung) entfallen – erst danach gelten die Grenzen
+ * (LIMITS.checkPoints Punkte zu je LIMITS.checkPoint Zeichen). ai = die Punkte gehen auf einen Vorschlag einer KI zurück; grade =
+ * Jahrgangsstufe der Lerngruppe (1–13; nur, wenn angegeben – für die Sprache der KI bei Hinweisen und Lösungsteil). Die bestätigte
+ * Checkliste ist die Grundlage des KI-Feedbacks, steht in der Lösungs-PDF und ist über den QR-Code für alle mit dem Link sichtbar. */
+export const isGrade = (g) => Number.isInteger(g) && g >= LIMITS.gradeMin && g <= LIMITS.gradeMax;
 export function validateChecklist(raw, taskCount) {
   const bad = () => new InputError("Die Checkliste hat ein ungültiges Format.");
   if (!isObj(raw) || (raw.ai != null && typeof raw.ai !== "boolean")) throw bad();
+  if (raw.grade != null && !isGrade(raw.grade)) throw new InputError("Bitte wählen Sie eine Jahrgangsstufe zwischen " + LIMITS.gradeMin + " und " + LIMITS.gradeMax + ".");
   const list = raw.tasks == null ? [] : raw.tasks;
   if (!Array.isArray(list) || list.length > taskCount) throw bad();
   const byN = new Map();
@@ -990,13 +988,64 @@ export function validateChecklist(raw, taskCount) {
     if (out.length > LIMITS.checkPoints) throw tooMany();
     byN.set(t.n, out);
   }
-  return { ai: raw.ai === true, tasks: Array.from({ length: taskCount }, (_, i) => ({ n: i + 1, points: byN.get(i + 1) || [] })) };
+  return { ai: raw.ai === true, ...(isGrade(raw.grade) ? { grade: raw.grade } : {}), tasks: Array.from({ length: taskCount }, (_, i) => ({ n: i + 1, points: byN.get(i + 1) || [] })) };
 }
-// Gespeicherte Checkliste (JSON-Text aus draft bzw. final) erneut prüfen → {v:1, ai, tasks} oder null (fehlt oder unlesbar)
+// Gespeicherte Checkliste (JSON-Text aus draft bzw. final) erneut prüfen → {v:1, ai, grade?, tasks} oder null (fehlt oder unlesbar)
 export function checklistOut(text, taskCount) {
   if (typeof text !== "string" || !text) return null;
-  try { const c = validateChecklist(JSON.parse(text), taskCount); return { v: 1, ai: c.ai, tasks: c.tasks }; } catch { return null; }
+  try { const c = validateChecklist(JSON.parse(text), taskCount); return { v: 1, ai: c.ai, ...(c.grade ? { grade: c.grade } : {}), tasks: c.tasks }; } catch { return null; }
 }
+
+/* ---------- Lösungsteil der Lösungs-PDF (Tabelle sheet_solutions, Spalten draft/final; Wunsch der Lehrkraft vom 02.12.2026) ----------
+ * {ai, tasks:[{n, text}], sachlage, terms:[{t, d}]}: je Aufgabe eine Musterlösung (mehrzeilig, ≤ LIMITS.solutionText), die „Informationen
+ * zur Sachlage“ (≤ LIMITS.sachlage) und höchstens LIMITS.terms Fachbegriffe (t einzeilig ≤ LIMITS.term, Erklärung d einzeilig
+ * ≤ LIMITS.termText). Leere Fachbegriffe und Doppelte (ohne Groß-/Kleinschreibung) entfallen. ai = geht auf einen Vorschlag einer KI
+ * zurück. Den bestätigten Lösungsteil bekommen Schüler:innen erst nach ihrer Abgabe (POST /api/solution). */
+const cleanBlock = (v) => cleanText(String(v == null ? "" : v)).normalize("NFC").replace(/[\p{Cf}]/gu, "").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+export function validateSolutionPart(raw, taskCount) {
+  const bad = () => new InputError("Der Lösungsteil hat ein ungültiges Format.");
+  if (!isObj(raw) || (raw.ai != null && typeof raw.ai !== "boolean")) throw bad();
+  const list = raw.tasks == null ? [] : raw.tasks;
+  if (!Array.isArray(list) || list.length > taskCount) throw bad();
+  const byN = new Map();
+  for (const t of list) {
+    if (!isObj(t) || !Number.isInteger(t.n) || t.n < 1 || t.n > taskCount || byN.has(t.n) || (t.text != null && typeof t.text !== "string")) throw bad();
+    const tooLong = () => new InputError("Aufgabe " + t.n + ": Die Musterlösung ist zu lang (höchstens " + LIMITS.solutionText + " Zeichen).");
+    if (t.text && t.text.length > 2 * LIMITS.solutionText) throw tooLong();   // vor dem Bereinigen (10 ms CPU)
+    const s = cleanBlock(t.text);
+    if (s.length > LIMITS.solutionText) throw tooLong();
+    byN.set(t.n, s);
+  }
+  if (raw.sachlage != null && typeof raw.sachlage !== "string") throw bad();
+  const sTooLong = () => new InputError("Die Informationen zur Sachlage sind zu lang (höchstens " + LIMITS.sachlage + " Zeichen).");
+  if (raw.sachlage && raw.sachlage.length > 2 * LIMITS.sachlage) throw sTooLong();
+  const sachlage = cleanBlock(raw.sachlage);
+  if (sachlage.length > LIMITS.sachlage) throw sTooLong();
+  const tl = raw.terms == null ? [] : raw.terms;
+  if (!Array.isArray(tl) || tl.length > 4 * LIMITS.terms) throw bad();
+  const seen = new Set(), terms = [];
+  for (const x of tl) {
+    if (!isObj(x) || (x.t != null && typeof x.t !== "string") || (x.d != null && typeof x.d !== "string")) throw bad();
+    if ((x.t || "").length > 4 * LIMITS.term || (x.d || "").length > 4 * LIMITS.termText) throw new InputError("Ein Fachbegriff oder seine Erklärung ist zu lang.");
+    const t = cleanLine(x.t), d = cleanLine(x.d);
+    if (!t && !d) continue;
+    if (!t) throw new InputError("Zu jeder Erklärung gehört ein Fachbegriff.");
+    if (t.length > LIMITS.term) throw new InputError("Der Fachbegriff „" + t.slice(0, 40) + "…“ ist zu lang (höchstens " + LIMITS.term + " Zeichen).");
+    if (d.length > LIMITS.termText) throw new InputError("Die Erklärung zu „" + t + "“ ist zu lang (höchstens " + LIMITS.termText + " Zeichen).");
+    const k = t.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k); terms.push({ t, d });
+  }
+  if (terms.length > LIMITS.terms) throw new InputError("Höchstens " + LIMITS.terms + " Fachbegriffe.");
+  return { ai: raw.ai === true, tasks: Array.from({ length: taskCount }, (_, i) => ({ n: i + 1, text: byN.get(i + 1) || "" })), sachlage, terms };
+}
+// Gespeicherter Lösungsteil (JSON-Text) erneut prüfen → {v:1, ai, tasks, sachlage, terms} oder null
+export function solutionOut(text, taskCount) {
+  if (typeof text !== "string" || !text) return null;
+  try { return { v: 1, ...validateSolutionPart(JSON.parse(text), taskCount) }; } catch { return null; }
+}
+// Hat ein Lösungsteil Inhalt (eine Musterlösung, Sachlage oder einen Fachbegriff)?
+export const solutionFilled = (s) => !!s && (s.tasks.some((t) => t.text) || !!s.sachlage || s.terms.length > 0);
 
 // Basis-URL eines eigenen OpenAI-kompatiblen Dienstes: https Pflicht, http nur für 127.0.0.1/localhost (Tests)
 export function normalizeBaseUrl(input) {
@@ -1041,24 +1090,23 @@ export const RATE = {
   auth: { max: 10, windowMs: 900e3 },             // falsche Passwörter je IP
   auth_all: { max: 200, windowMs: 3600e3 },        // falsche Passwörter insgesamt (gegen verteiltes Raten)
   lookup_miss: { max: 30, windowMs: 600e3 },       // unbekannte Codes je IP
-  // je Schüler:in bis zu n + 1 KI-Anfragen bei n Aufgaben mit Auftrag an die KI: Feedback zum Überarbeiten (je Aufgabe einzeln oder für
-  // die übrigen Aufgaben zusammen, seit dem 17.11.2026) und die finale KI-Rückmeldung nach der Abgabe – meist weniger, weil nicht jede
-  // Aufgabe einzeln angefragt wird.
-  // feedback verdoppelt am 08.11.2026 (Entscheidung des Betreibers): Die finale KI-Rückmeldung kommt nach fast jeder Abgabe, und im Schulnetz
-  // teilen sich meist alle Klassen eine IP – die Grenze bremst Schleifen und einzelne Quellen, schützt aber kein Kontingent vollständig;
-  // am 17.11.2026 (Feedback je Aufgabe) unverändert gelassen (Entscheidung des Betreibers), ebenso feedback_chars – Anfragen zu einzelnen
-  // Aufgaben schicken die übrigen Antworten leer und zählen so nur, was gesendet wird
-  feedback: { max: 480, windowMs: 3600e3 },        // KI-Anfragen je IP
-  feedback_chars: { max: 1600000, windowMs: 3600e3 },  // … gewichtet nach Zeichen der Antworten
-  // sheet_feedback verdoppelt am 17.11.2026 (Entscheidung des Betreibers, Feedback je Aufgabe): 600 → 1200 je Blatt und Tag
-  sheet_feedback: { max: 1200, windowMs: 86400e3 },    // KI-Anfragen je Blatt und Tag (begrenzt Missbrauch je Blatt; das kontoweite
+  // KI-Anfragen je Schüler:in (Wunsch der Lehrkraft vom 02.12.2026): je Aufgabe mit Checkliste bis zu 5 Prüfungen (Lückentext 3) und nach
+  // jeder Prüfung einmal „Ausführlichere Hinweise“ – bei n Aufgaben also bis zu 10 · n Anfragen (meist deutlich weniger: Prüfungen zum
+  // ganzen Blatt sind eine Anfrage, unveränderte Antworten gehen nicht noch einmal los). Deshalb am 02.12.2026 angehoben: feedback
+  // 480 → 2400 je Stunde und IP (im Schulnetz teilen sich alle Klassen eine IP – die Grenze bremst Schleifen und einzelne Quellen,
+  // schützt aber kein Kontingent vollständig), feedback_chars 1,6 Mio. → 4 Mio. (eine Prüfung schickt meist nur eine Antwort; gezählt
+  // wird nur Gesendetes), sheet_feedback 1200 → 6000 je Blatt und Tag (alle Klassen mit demselben Code teilen es). Eine finale
+  // KI-Rückmeldung nach der Abgabe gibt es nicht mehr.
+  feedback: { max: 2400, windowMs: 3600e3 },       // KI-Anfragen je IP
+  feedback_chars: { max: 4000000, windowMs: 3600e3 },  // … gewichtet nach Zeichen der Antworten
+  sheet_feedback: { max: 6000, windowMs: 86400e3 },    // KI-Anfragen je Blatt und Tag (begrenzt Missbrauch je Blatt; das kontoweite
                                                        // Tageskontingent von Workers AI ist kleiner und bleibt aufbrauchbar – dafür gibt es die Reserve)
-  // submit verdoppelt am 17.11.2026 (Entscheidung des Betreibers): je Schüler:in bis zu n + 1 Aufrufe – nach jedem KI-Feedback (je Aufgabe
-  // oder für die übrigen) ersetzt die Seite den Erstversuch (dieselbe Zeile), dazu die Abgabe; ohne KI-Feedback nur die Abgabe (ein Widerspruch
+  // submit verdoppelt am 17.11.2026 (Entscheidung des Betreibers): je Schüler:in bis zu n + 1 Aufrufe – sobald eine Aufgabe zum ersten Mal
+  // geprüft ist, ersetzt die Seite den Erstversuch (dieselbe Zeile), dazu die Abgabe; ohne KI-Feedback nur die Abgabe (ein Widerspruch
   // gegen die Tippzeit-Messung ersetzt einen gesendeten Erstversuch noch einmal)
   submit: { max: 720, windowMs: 3600e3 },          // Abgaben und Erstversuche je IP („feedback2“ älterer Seiten und final_locked zählen nicht)
   submit_bytes: { max: 60 * 1024 * 1024, windowMs: 3600e3 },   // … gewichtet nach Umschlag-Bytes
-  checklist: { max: 60, windowMs: 3600e3 },        // KI-Vorschläge für die Checkliste je IP (Lehrkraft; jedes neue Blatt fragt einmal)
+  checklist: { max: 120, windowMs: 3600e3 },       // KI-Vorschläge für Checkliste und Lösungsteil je IP (Lehrkraft; jedes neue Blatt fragt je einmal)
   // Online gesicherte Zwischenstände je IP (nur auf Klick der Schüler:innen; eine Klasse sichert am Stundenende etwa 30-mal)
   live_create: { max: 120, windowMs: 3600e3 },     // Live-Gruppenarbeit: neu angelegte Gruppen je IP (eine Klasse: etwa 15)
   draft: { max: 300, windowMs: 3600e3 },
@@ -1076,7 +1124,7 @@ export function rateMessage(kind, retryAfter) {
     case "submit": case "submit_bytes": return "Gerade wurden von diesem Netzwerk sehr viele Abgaben gesendet. Bitte versuche es in etwa " + t + " erneut – deine Antworten bleiben auf diesem Gerät gespeichert.";
     case "live_create": return "Gerade wurden von diesem Netzwerk sehr viele Gruppenarbeiten gestartet. Bitte versucht es in etwa " + t + " erneut.";
     case "draft": case "draft_bytes": return "Gerade wurden von diesem Netzwerk sehr viele Zwischenstände online gesichert. Bitte versuche es in etwa " + t + " erneut – dein Zwischenstand bleibt auf diesem Gerät gespeichert.";
-    case "checklist": return "Gerade wurden sehr viele Checklisten bei der KI angefragt. Bitte versuchen Sie es in etwa " + t + " erneut – Sie können die Punkte auch selbst eintragen.";
+    case "checklist": return "Gerade wurden sehr viele Vorschläge (Checkliste, Lösungsteil) bei der KI angefragt. Bitte versuchen Sie es in etwa " + t + " erneut – Sie können alles auch selbst eintragen.";
     default: return "Zu viele Anfragen. Bitte versuche es in etwa " + t + " erneut.";
   }
 }

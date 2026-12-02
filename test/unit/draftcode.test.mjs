@@ -275,7 +275,7 @@ const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/, ATTEMPT_RE = /^[0-9a-f
 function normCode(s) { return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
 class ApiError extends Error { constructor(code, serverMsg, status) { super(code); this.code = code; this.status = status || 0; } }
 const api = async (m, p, opts) => { try { return await server.api(m, p, opts); } catch (e) { throw e instanceof ApiError ? e : new ApiError(e.code || "network", "", e.status); } };
-${blk("BDAY")}${blk("GROUP")}${blk("ESCAPE")}${blk("DRAFTCODE")}${blk("TYPING")}${blk("PHOTO")}${blk("FBTASK")}
+${blk("BDAY")}${blk("GROUP")}${blk("ESCAPE")}${blk("DRAFTCODE")}${blk("TYPING")}${blk("PHOTO")}${blk("FBTASK")}${blk("CHECK")}
 ${fnSrc("function normFb(r) {")}${fnSrc("function cleanDraft(o) {")}
 const busy = () => {}, setStatus = (el, text, kind) => { el.textContent = text; log.push("status:" + kind + ":" + text); }, fmtDT = (t) => "T" + t;
 const showResume = () => log.push("showResume");
@@ -432,8 +432,10 @@ function fmtCode(c) { c = String(c || ""); return c.length === 6 ? c.slice(0, 3)
 const isGroup = (p) => !!(p && Array.isArray(p.gruppe));
 const personLabel = (p) => (isGroup(p) ? p.gruppe.join(", ") + " · Klasse " + p.klasse : p.vorname + " · " + p.nachname + " · Klasse " + p.klasse);
 const PUBLIC_URL = "https://feibeitsblatt.janrickmer.de/", FB_NOT_DONE = "Anfrage nicht abgeschlossen";
-${block}${blk("FBTASK")}${blk("PHOTO")}${blk("GAP")}
+${block}${blk("FBTASK")}${blk("CHECK")}${blk("PHOTO")}${blk("GAP")}
 ${body("function normFb(r) {", "\n}\n")}
+}
+${body("function pdfCheckLines(pg, f, checkedText, grey) {", "\n}\n")}
 }
 ${body("function pdfPager() {", "\n}\n")}
 }
@@ -510,16 +512,21 @@ test("draftcode: Zwischenstand-PDF – online gesichert: ganz oben rot und fett 
   assert.ok(wo.filter((o) => o !== foot).every((o) => o.y > foot.y + 30 && o.y < 841.89 - 40), "Text über der Fußzeile und unter dem oberen Rand");
   assert.ok(wo.map((o) => plain(o.text)).join(" ").includes(D.dcPdfSecret(true)));
   pdfXrefOk(worst);
-  // ab Seite 2: je Aufgabe die Antwort, bei Feedback die erste Fassung, das KI-Feedback und der Satz „kein weiteres“; danach die Sicherungszeilen
+  // ab Seite 2: je Aufgabe die Antwort; bei einem älteren KI-Feedback die erste Fassung, das Feedback und der Hinweis, dass es aus einer älteren
+  // Fassung stammt; beim Abgleich mit der Checkliste (Block CHECK) die letzte Prüfung (erfüllt / fehlt noch), die Hinweise und die Zahl der
+  // Prüfungen; danach die Sicherungszeilen
   const lines = ["FBZS1:0:2:QUJD:01234567#", "FBZS1:1:2:REVG:89abcdef#"];
-  const full = PDF.makeDraftPdf(rec({ answers: ["Meine Antwort zu eins", "", "Dritte"], first: ["Erste Fassung eins", null, null], feedback: [{ covered: ["Gut begonnen"], missing: ["Nenne ein Beispiel"] }, null, null] }), true, "", true, null,
-    { tasks: ["Erkläre A.", "Erkläre B.", "Erkläre C."], kinds: ["text", "text", "text"], lines });
+  const v2 = { v: 2, kind: "list", points: ["Du nennst die Ursache.", "Du nennst ein Beispiel."], checks: [{ at: "2026-12-02T10:00:00.000Z", ok: [true, false], hint: { text: "Ergänze noch ein Beispiel.", at: "2026-12-02T10:01:00.000Z" } }] };
+  const full = PDF.makeDraftPdf(rec({ answers: ["Meine Antwort zu eins", "", "Dritte"], first: ["Erste Fassung eins", null, "Dritte"], feedback: [{ covered: ["Gut begonnen"], missing: ["Nenne ein Beispiel"] }, null, v2],
+    checked: [null, null, "Dritte"] }), true, "", true, null, { tasks: ["Erkläre A.", "Erkläre B.", "Erkläre C."], kinds: ["text", "text", "text"], lines });
   pdfXrefOk(full);
   const ft = pdfText(full), txt = pdfOps(ft).map((o) => plain(o.text)).join(" ");
   assert.match(ft, /\/Count 3 >>/);
-  for (const x of [PDF.DRAFT_PDF_ANSWERS, "Aufgabe 1", "Erkläre A.", "Meine Antwort zu eins", "Erste Fassung eins", "Das gelingt dir schon: Gut begonnen", "Tipp: Nenne ein Beispiel", "Aufgabe 2", "(noch leer)", "Dritte", PDF.DRAFT_PDF_DATA_HEAD, ...lines, "Seite 1 von 3", "Seite 3 von 3"])
+  for (const x of [PDF.DRAFT_PDF_ANSWERS, "Aufgabe 1", "Erkläre A.", "Meine Antwort zu eins", "Erste Fassung eins", "Das gelingt dir schon: Gut begonnen", "Tipp: Nenne ein Beispiel", "Aufgabe 2", "(noch leer)", "Dritte",
+    "Checkliste deiner Lehrkraft – Prüfung 1 von 5 (von einer KI geprüft):", "• erfüllt: Du nennst die Ursache.", "• fehlt noch: Du nennst ein Beispiel.", "Ausführlichere Hinweise (von einer KI erzeugt):", "Ergänze noch ein Beispiel.",
+    "KI-Prüfungen zu dieser Aufgabe: 1 von 5 – es bleiben noch 4.", PDF.DRAFT_PDF_DATA_HEAD, ...lines, "Seite 1 von 3", "Seite 3 von 3"])
     assert.ok(txt.includes(x), x);
-  assert.equal(txt.split("Zu dieser Aufgabe hast du das KI-Feedback zum Überarbeiten schon bekommen.").length - 1, 1);   // nur bei Aufgabe 1
+  assert.equal(txt.split("Dieses KI-Feedback stammt aus einer älteren Fassung von Feibeitsblatt.").length - 1, 1);   // nur bei Aufgabe 1 (Altformat)
   assert.deepEqual(pdfDraft(full).answers, ["Meine Antwort zu eins", "", "Dritte"]);
 });
 

@@ -143,7 +143,7 @@ test("Eine Person je Aufgabe: Sperre, Vorschau, Versionen; verschiedene Aufgaben
   assert.deepEqual(await b.send({ t: "nix" }), [{ t: "deny", why: "unknown" }]);
 });
 
-test("KI-Feedback nur einmal je Aufgabe für die ganze Gruppe: Zusage, Aufgabe so lange gesperrt, Ergebnis nur einmal setzbar", async (t) => {
+test("KI zu einer Aufgabe immer nur von einem Gerät: Zusage, Aufgabe so lange gesperrt, weitere Prüfungen nur auf dem neuesten Stand", async (t) => {
   mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
   t.after(() => mock.timers.reset());
   const { room, ctx } = await newRoom();
@@ -163,13 +163,21 @@ test("KI-Feedback nur einmal je Aufgabe für die ganze Gruppe: Zusage, Aufgabe s
   const init = c.take()[0];
   assert.equal(init.cl.f0[0], idA); assert.equal(init.lk.a0[0], idA); assert.equal(init.lk.a1[0], idB); assert.ok(init.cl.f0[1] <= LIVE.claimMs);
   await c.close(); a.take(); b.take();
-  // Ergebnis: gespeichert, Zusage und Sperre frei; ein zweites Feedback zur selben Aufgabe gibt es nie mehr
+  // Ergebnis: gespeichert, Zusage und Sperre frei
   const free = [{ t: "claim", ks: ["f0"], by: null }, { t: "lock", k: "a0", by: null }];   // die Freigabe geht an alle, auch an A selbst
-  assert.deepEqual(await a.send({ t: "set", k: "f0", v: val("Feedback 1") }), [{ t: "ack", k: "f0", ver: 1 }, ...free]);
+  assert.deepEqual(await a.send({ t: "set", k: "f0", v: val("Feedback 1"), base: 0 }), [{ t: "ack", k: "f0", ver: 1 }, ...free]);
   assert.deepEqual(b.take(), [{ t: "set", k: "f0", v: val("Feedback 1"), ver: 1, by: idA }, ...free]);
-  assert.deepEqual(await b.send({ t: "claim", ks: ["f0"] }), [{ t: "deny", claim: true, ks: ["f0"], k: "f0", why: "set", cur: { v: val("Feedback 1"), ver: 1 } }]);
-  assert.deepEqual(await b.send({ t: "set", k: "f0", v: val("zweites") }), [{ t: "deny", k: "f0", why: "set", cur: { v: val("Feedback 1"), ver: 1 } }]);
+  // weitere Prüfungen (bis zu fünf je Aufgabe, gezählt im Browser): die Zusage gibt es wieder; abgelegt wird nur auf dem neuesten Stand –
+  // sonst „stale“ samt Stand des Raums (der Browser führt beides zusammen); ohne base (eine ältere Seite) nie über ein vorhandenes Feedback
+  assert.deepEqual(await b.send({ t: "claim", ks: ["f0"] }), [{ t: "claim", ks: ["f0"], by: idB, ms: LIVE.claimMs }]);
+  assert.deepEqual(a.take(), [{ t: "claim", ks: ["f0"], by: idB, ms: LIVE.claimMs }]);
+  assert.deepEqual(await b.send({ t: "set", k: "f0", v: val("zweites") }), [{ t: "deny", k: "f0", why: "stale", cur: { v: val("Feedback 1"), ver: 1 } }]);
+  assert.deepEqual(await b.send({ t: "set", k: "f0", v: val("zweites"), base: 0 }), [{ t: "deny", k: "f0", why: "stale", cur: { v: val("Feedback 1"), ver: 1 } }]);
   assert.deepEqual(ctx.data.get("k:f0"), { v: val("Feedback 1"), ver: 1 });
+  assert.deepEqual(await a.send({ t: "set", k: "f0", v: val("A dazwischen"), base: 1 }), [{ t: "deny", k: "f0", why: "claimed", by: idB }]);
+  assert.deepEqual(await b.send({ t: "set", k: "f0", v: val("Feedback 1+2"), base: 1 }), [{ t: "ack", k: "f0", ver: 2 }, ...free]);
+  assert.deepEqual(a.take(), [{ t: "set", k: "f0", v: val("Feedback 1+2"), ver: 2, by: idB }, ...free]);
+  assert.deepEqual(ctx.data.get("k:f0"), { v: val("Feedback 1+2"), ver: 2 });
   assert.deepEqual(await b.send({ t: "set", k: "a0", v: val("überarbeitet") }), [{ t: "ack", k: "a0", ver: 1 }]);
   // Anfrage gescheitert: freigeben; läuft sie ohne Nachricht ab (6 min), ist die Aufgabe ebenfalls wieder frei
   await b.send({ t: "unlock", k: "a1" }); await b.send({ t: "unlock", k: "a0" }); a.take(); b.take();

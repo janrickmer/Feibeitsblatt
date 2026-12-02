@@ -2,13 +2,14 @@
 
 Schreibeditor mit Aufgabencodes (Design und Tippzeit-Messung wie im Feiditor – die Färbung sieht nur die Lehrkraft; die Kurzfassung
 des Datenschutzhinweises nennt die Messung in einem Satz, Widerspruch per Schalter im eigenen Abschnitt des ausführlichen Hinweises): Lehrkraft legt Aufgaben +
-Aufträge an die KI an (worauf sie beim Feedback achten soll; intern `solution`; Aufgabenstellung und Material formatierbar; vor und hinter Aufgaben
-Infokästen mit Titel, formatiertem Text und zarter Hintergrundfarbe, siehe Infokästen; bis zu 3 YouTube-Videos je Aufgabe unter dem Material, geladen erst nach Klick; Antwort als Textfeld, Tabelle, Weltkarten-Zuordnung, Foto bzw. Zeichnung (direkt auf einer weißen Fläche) oder Lückentext) → Code → Einzel- oder Partner-/Gruppenarbeit (Gruppen live an einem oder mehreren Geräten mit Zugangswort und Zahlencode, siehe Live-Gruppenarbeit) → Schüler:innen schreiben (Einfügen gesperrt), LanguageTool-Prüfung, KI-Feedback (freiwillig, je Aufgabe
-höchstens einmal – einzeln per „KI-Feedback nur zu dieser Aufgabe“ oder für die übrigen zusammen, siehe KI-Feedback je Aufgabe),
-überarbeiten, verschlüsselt abgeben (danach finale KI-Rückmeldung zur abgegebenen Fassung – abwählbar, der Server legt sie verschlüsselt
-für die Lehrkraft zur Abgabe, Download höchstens 30/60/90 s gesperrt (Einstellung der Lehrkraft), sonst steht die Checkliste in der
-Lösungs-PDF) → Lehrkräfte-Übersicht (Türcode 1104 + Passwort); nach „Code generieren“
-schlägt die KI eine Checkliste vor, die die Lehrkraft bestätigt; Blätter lassen sich als PDF-Datei
+Aufträge an die KI an (worauf es bei der Aufgabe ankommt; intern `solution`; Aufgabenstellung und Material formatierbar; vor und hinter Aufgaben
+Infokästen mit Titel, formatiertem Text und zarter Hintergrundfarbe, siehe Infokästen; bis zu 3 YouTube-Videos je Aufgabe unter dem Material, geladen erst nach Klick; Antwort als Textfeld, Tabelle, Weltkarten-Zuordnung, Foto bzw. Zeichnung (direkt auf einer weißen Fläche) oder Lückentext) → Code → Einzel- oder Partner-/Gruppenarbeit (Gruppen live an einem oder mehreren Geräten mit Zugangswort und Zahlencode, siehe Live-Gruppenarbeit) → Schüler:innen schreiben (Einfügen erlaubt – die Lehrkraft sieht eingefügten Text markiert, siehe Tippzeit-Messung), LanguageTool-Prüfung, KI-Feedback (freiwillig: die KI gleicht die
+Antwort mit der bestätigten Checkliste der Lehrkraft ab – erfüllte Punkte grün mit Haken, fehlende rot mit Sanduhr –, je Aufgabe bis zu 5-mal, beim Lückentext
+3-mal mit Vorsagen; einzeln per „KI-Feedback nur zu dieser Aufgabe“ oder zusammen; nach jeder Prüfung auf Wunsch „Ausführlichere Hinweise“; siehe KI-Feedback als
+Abgleich mit der Checkliste), überarbeiten, verschlüsselt abgeben (danach geht nichts mehr an die KI; die Lösungs-PDF enthält Antworten, Checkliste,
+Musterlösungen, Informationen zur Sachlage, Fachbegriffe und im Anhang das Material, siehe Lösungen nach der Abgabe) → Lehrkräfte-Übersicht (Türcode
+1104 + Passwort); nach „Code generieren“ (mit Jahrgangsstufe der Lerngruppe) schlägt die KI eine Checkliste und danach den Lösungsteil vor, die die
+Lehrkraft bestätigt (ohne bestätigte Checkliste kein KI-Feedback zu Text- und Tabellenaufgaben); Blätter lassen sich als PDF-Datei
 sichern und mit neuem Code wieder laden (z. B. für Parallelklassen) oder als analoges Arbeitsblatt mit QR-Code zu dieser
 Checkliste drucken; ein Blatt kann auch das Finale eines Escape-Rooms sein (Ankunft per Link oder Überblick-PDF, siehe
 Escape-Room-Anbindung); eine Zwischenstand-PDF kann auch Unterricks direkt übergeben (siehe Zwischenstand-PDF aus Unterricks); auf Klick
@@ -33,7 +34,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Worker-Code und Konfiguration nie in `dist/`.
   - `worker/index.js`: Routing, D1, Rate-Limits, Lehrkraft-Auth. `worker/lib.js`: Validierung, Codes, Buckets,
     `sealSecret`/`openSecret`. `worker/ai.js`: Anbieter (cloudflare = Vorauswahl/Empfehlung, groq, openrouter, gemini, cerebras, custom),
-    `callAI`, `testKey`, Feedback-Prompts (vor der Abgabe und final), Checklisten-Prompt, `reserveSlot` – portiert aus janrickmer/check-des-feind-t-es.
+    `callAI`, `testKey`, Prompts für Prüfung, Hinweise, Checkliste und Lösungsteil (`checkKind`, `buildCheckMessages` …), `reserveSlot` – portiert aus janrickmer/check-des-feind-t-es.
   - Frontend ruft `API + "/api/…"` mit `API = window.FEIBEITSBLATT_API` (kleines Skript ganz oben): `""` = gleiche
     Herkunft auf `*.workers.dev`/localhost und überall, wo die Worker-Kopie läuft (`scripts/build.mjs` setzt in `dist/index.html`
     hinter `<meta charset>` das Kennzeichen `<meta name="feibeitsblatt-host" content="worker">` – auch für eine eigene Domain am
@@ -46,9 +47,10 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
 - **API:** JSON, `{ok:true, …}` bzw. `{ok:false, error:"deutsche Meldung", code}`; CORS `*`, keine Cookies, Auth nur
   per `Authorization: Bearer <authKey>`. Öffentlich: `GET /api/sheet/:code` (**nie `solution`**, d. h. die Aufträge an die KI),
   `POST /api/feedback`, `POST /api/submit`. Lehrkraft: `/api/teacher/door`, `/setup`, `/login`, `/password`,
-  `/sheets`, `/sheets/:code`, `/sheets/:code/submissions`, `/sheets/:code/checklist`, `/ai`, `/ai/test`, `/final-wait`, `/privacy` (Pfade
-  unter `/api/teacher`); öffentlich außerdem `GET /api/sheet/:code/checklist` (siehe Analoges Arbeitsblatt) und `GET /api/privacy`
-  (siehe Datenschutz-Angaben).
+  `/sheets`, `/sheets/:code`, `/sheets/:code/submissions`, `/sheets/:code/checklist`, `/sheets/:code/solution`, `/ai`, `/ai/test`, `/privacy` (Pfade
+  unter `/api/teacher`; `GET /sheets` und `/sheets/:code` liefern je Blatt `ckOpen` und `solution`, siehe Lösungen nach der Abgabe); öffentlich außerdem
+  `GET /api/sheet/:code/checklist` (siehe Analoges Arbeitsblatt), `GET /api/privacy` (siehe Datenschutz-Angaben) und `POST /api/solution` (siehe Lösungen
+  nach der Abgabe).
   `DELETE …/sheets/:code/submissions` ohne Body löscht alle Einträge des Blattes, mit JSON `{ids:[…]}` (1–`LIMITS.deleteIds`
   50 positive Ganzzahlen, `validateDeleteIds`; ein Body ohne gültige ids → 400, nie „alle“) nur diese Einträge dieses Blattes
   (eine gebundene Anweisung `… WHERE sheet_code=?1 AND id IN (…)`) → `{deleted}`.
@@ -61,57 +63,27 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   YouTube-Videos; `POST /api/teacher/sheets` nimmt je Aufgabe optional `videos` und antwortet zusätzlich mit `videoCount`) und **nur wenn
   vorhanden** `before`/`after` (Infokästen, siehe dort; `taskBoxes`, `after` nur bei der letzten Aufgabe – die Schlüsselliste je Aufgabe im
   Smoke-Test bleibt ohne Infokästen gleich; `POST /api/teacher/sheets` nimmt sie je Aufgabe und antwortet mit `boxCount`). `GET /api/sheet/:code` liefert außerdem `aiFeedback` (Ja/Nein: mindestens eine
-  Aufgabe mit Auftrag an die KI, `wantsFeedback` aus ai.js; nie der Auftrag; fehlt bei älteren Workern = `true`), `aiTasks` (immer, auf
-  Blattebene: aufsteigende 1-basierte Nummern genau der Aufgaben mit `wantsFeedback` – Text/Tabelle mit Auftrag, nie Weltkarte oder Foto –,
+  Aufgabe mit KI-Feedback, `checkKind` aus ai.js – Text/Tabelle mit bestätigter Checkliste, Lückentext; nie Checkliste oder Auftrag; fehlt bei älteren Workern = `true`), `aiTasks` (immer, auf
+  Blattebene: aufsteigende 1-basierte Nummern genau dieser Aufgaben – nie Weltkarte oder Foto –,
   `[]` ohne; `aiFeedback` = `aiTasks.length > 0`; nur Ja/Nein je Aufgabe, nie der Auftrag; aus derselben Zeile, keine zusätzliche Abfrage;
   nicht in `GET /api/teacher/sheets/:code` und nicht in den Objekten je Aufgabe – die Schlüsselliste je Aufgabe im Smoke-Test bleibt; siehe
   KI-Feedback je Aufgabe) und
-  `privacy: {retentionDays} | null` (siehe Datenschutz-Angaben; im bestehenden `IN`-Batch, keine Abfrage mehr) und `finalWaitSec`
-  (in `sheet`; Wartezeit auf die finale KI-Rückmeldung 30 | 60 | 90, `finalWaitOut`; ebenfalls aus dem `IN`-Batch – `key IN
-  ('teacher','ai','privacy','final')`, weiter 4 Abfragen, siehe Finale KI-Rückmeldung, „Wartezeit“).
+  `privacy: {retentionDays} | null` (siehe Datenschutz-Angaben; im bestehenden `IN`-Batch, keine Abfrage mehr).
   `GET /api/sheet/:code`, `GET /api/teacher/sheets` (je Blatt) und `GET /api/teacher/sheets/:code` liefern `escape: {id, name} |
   null` (Finale eines Escape-Rooms; öffentlich nie mehr als Kennung und Name), `POST /api/teacher/sheets` nimmt optional `escape`
   (siehe Escape-Room-Anbindung).
-  `POST /api/feedback` nimmt `{code, answers, recipients?, only?, final?, attempt?, receivedAt?}`. **Final-Modus** (finale
-  KI-Rückmeldung nach der Abgabe): `final: true` + `attempt` (16 Hex) + `receivedAt` (aus der Antwort von `/api/submit`)
-  (`validateFinalMeta` in lib.js: `final` fehlt/`null`/`false` = Feedback vor der Abgabe; ein anderer Wert, `only` dazu oder
-  fehlende bzw. ungültige Kennung/Eingang → 400 `bad_request`); im ersten Batch zwei Abfragen mehr (`finalStmt`: neueste Zeile mit
-  dieser `attempt`; `settingStmt(db, "teacher")`: der öffentliche Schlüssel der Lehrkraft), `checkFinal` nach `validateAnswers`, aber
-  **vor** dem Zählen und vor jeder KI: keine Zeile, kein `stage`
-  final oder anderer `received_at` → 409 `final_gone`, `receivedAt` ≤ jetzt − `REPLACE_WINDOW_MS` (15 min) → 409 `final_expired`,
-  `final_at` schon gesetzt → 409 `final_done` (`MSG.finalGone`/`finalExpired`/`finalDone`); dann alle Aufgaben mit Auftrag
-  (eigener System-Prompt, siehe KI), Antwort zusätzlich `final: true` und `stored: true|false`. **Der Server legt die Rückmeldung selbst
-  ab** (Entscheidung des Betreibers vom 08.11.2026, siehe Finale KI-Rückmeldung): nach einer brauchbaren Antwort baut `storeFinal`
-  den Datensatz `{kind:"feibeitsblatt-final", v:1, at: ISO-Zeitpunkt (derselbe Millisekundenwert wie final_at), ah, results}` (`results` =
-  genau das Array der Antwort, `feedbackResults` → `{covered, missing, note?}` je Aufgabe; `ah` = `sha256Hex(JSON.stringify(answers))` der
-  beurteilten, von `validateAnswers` bereinigten Antworten), verschlüsselt ihn per `sealForTeacher` (lib.js, siehe Krypto) und schreibt
-  **eine abgewartete Anweisung** `finalStoreStmt` (nicht im `waitUntil`-Batch) auf genau die Zeile, die `checkFinal` geprüft hat (`finalStmt`
-  liest `id`): `UPDATE submissions SET final_at=?, final_env=CASE WHEN received_at=? THEN ? END WHERE id=? AND stage='final' AND final_at IS
-  NULL RETURNING final_env IS NOT NULL AS has_env` → `stored` = Umschlag da und `has_env`. **Abgeschlossen wird die Zeile in jedem Fall**, auch
-  wenn sie während der KI-Anfrage durch eine neue Abgabe derselben Bearbeitung (zweiter Tab) ersetzt wurde – sonst ließe sie sich mit dem
-  Wissen aus dieser Rückmeldung verbessert neu abgeben (Prüfbefund vom 08.11.2026); die Rückmeldung selbst liegt nur bei der Abgabe, zu der
-  sie gehört (derselbe Eingang), sonst `final_env` NULL. Zwei gleichzeitige Anfragen derselben Abgabe: die erste gewinnt, die zweite bekommt
-  ihre Antwort mit `stored:false`.
-  Ist der Schlüssel der Lehrkraft unbrauchbar, wird die Abgabe trotzdem abgeschlossen (`final_at` gesetzt, `final_env` NULL,
-  `stored:false` – sonst ließe sie sich nach dem „Das hat gefehlt“ verbessert neu abgeben); scheitert die Anweisung in D1, bleibt beides
-  NULL (`stored:false`). Ein Fehler beim Verschlüsseln oder Speichern lässt die Antwort nie scheitern. Geht die Antwort danach verloren,
-  bleibt es bei `final_done`. `finalDoneStmt` und der `done`-Haken von `askAI` sind entfallen. Ohne Aufgabe mit Auftrag: `results` ohne KI,
-  `stored:false`, `final_at` bleibt NULL.
+  `POST /api/feedback` nimmt `{code, answers, recipients?, only?, v?, tries?, mode?, hint?}` – Prüfung gegen die Checkliste bzw. Hinweise, siehe
+  KI-Feedback als Abgleich mit der Checkliste; `final` (finale KI-Rückmeldung älterer Seiten) → 409 `final_gone`.
   `only: [n…]` (1-basierte Aufgabennummern, `validateOnly`: Ganzzahlen 1…Aufgabenzahl,
-  ohne Doppelte, nicht leer, sonst 400 `bad_answers` – nie stillschweigend „alle“; fehlt/`null` = alle; nie zusammen mit `final`) schickt
-  **die jetzige Seite wieder** (seit dem 17.11.2026, siehe KI-Feedback je Aufgabe): `[n]` beim Button „KI-Feedback nur zu dieser Aufgabe“,
-  die noch offenen Aufgaben mit Auftrag beim Button unten, sobald es zu einzelnen Aufgaben Feedback gibt – dann jeweils mit allen übrigen
-  Antworten als `""` (Datenminimierung; `answers` behält eine Stelle je Aufgabe, `validateAnswers` nimmt `""`/`null`; `feedback_chars` zählt so
-  nur Gesendetes); ältere, gecachte Seiten nutzen es für die zweite Rückmeldung zu geänderten Aufgaben. Dann gehen nur diese Aufgaben (mit
-  Auftrag) an die KI, `results` hat für die übrigen `null`; eine gewählte Text-/Tabellenaufgabe ohne Auftrag bekommt `NO_SOLUTION_NOTE`; hat
-  keine gewählte einen Auftrag, antwortet der Server ohne KI (`aiGenerated: false`) und zählt nichts. Ob eine Aufgabe schon einmal Feedback
-  bekam, prüft der Server nicht (wie beim ganzen Blatt – „einmal“ gilt nur im Browser). Es antwortet
-  zusätzlich `aiGenerated` (`true` + `digitalSourceType` IPTC `trainedAlgorithmicMedia`,
-  wenn die KI gefragt wurde, sonst `false`); `POST /api/submit` liefert `retentionDays` (Frist jetzt, `null` = keine).
+  ohne Doppelte, nicht leer, sonst 400 `bad_answers` – nie stillschweigend „alle“; fehlt/`null` = alle) schickt die Seite immer: die geprüften
+  Aufgaben, alle übrigen Antworten als `""` (Datenminimierung; `answers` behält eine Stelle je Aufgabe, `validateAnswers` nimmt `""`/`null`;
+  `feedback_chars` zählt so nur Gesendetes). Ob eine Aufgabe schon geprüft wurde und wie oft, prüft der Server nicht (nur im Browser gezählt). Es
+  antwortet zusätzlich `aiGenerated` (`true` + `digitalSourceType` IPTC `trainedAlgorithmicMedia`, wenn die KI gefragt wurde, sonst `false`);
+  `POST /api/submit` liefert `retentionDays` (Frist jetzt, `null` = keine).
   Türcode `env.TEACHER_DOOR_CODE || "1104"`; das Frontend schickt rein numerische Eingaben (4–12 Ziffern) an
   `/door`, Blatt-Codes enthalten immer Buchstaben. `GET …/submissions?after=<id>` liefert seitenweise (≤ 50 bzw.
   ≤ 8 MB je Seite – gezählt Umschlag + `finalEnv` –, `next` = letzte id oder `null`) je Eintrag `{id, receivedAt, stage, envelope,
-  finalEnv}` (`finalEnv` = die vom Server abgelegte finale KI-Rückmeldung als JSON-Text des Umschlags, sonst `null`); das Frontend
+  finalEnv}` (`finalEnv` = die früher vom Server abgelegte finale KI-Rückmeldung älterer Abgaben als JSON-Text des Umschlags, sonst `null`); das Frontend
   schleift über `next`. Seit den Fotos (Umschläge bis ~1 MB) holt die Abfrage aus D1 nur die Zeilen, die die Seite braucht: von den
   nächsten 51 Zeilen (Unterabfrage mit `length(envelope)+COALESCE(length(final_env),0)`, Fensterfunktionen `ROW_NUMBER()` und `SUM(…) OVER
   (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)` = `before`) die ersten beiden und jede mit `before ≤ pageBytes` – sonst kämen
@@ -124,10 +96,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   oder `null`), `usage: {day, requests, neurons, limit}` (Workers AI heute, UTC – Form für gecachte Seiten) und `consumption:
   {main, reserve, cloudflare}` (je Eintrag `entryUsage`, `null` ohne Eintrag: `{provider, day, requests, tokens, resetAt (nächstes
   0:00 UTC), limits: "neurons"|"requests"|null}`, Workers AI dazu `neurons`/`neuronLimit`, Groq `rate: [{model, limit, left, resetAt,
-  at}]` – siehe Verbrauch je KI) und `finalWaitSec` (30 | 60 | 90; GET liest `ai` und `final` in einer Abfrage `aiFinalStmt`, PUT eine
-  Anweisung mehr im Batch – GET bleibt bei 4 Abfragen); `/ai/test` bei Workers AI `usage` (prompt/completion/reasoning_tokens, nie Inhalt).
-  `PUT /api/teacher/final-wait` `{waitSec}` (nur angemeldet; `validateFinalWait`: nur die Zahl 30, 60 oder 90, sonst 400 `bad_request`
-  „Bitte wählen Sie eine Wartezeit von 30, 60 oder 90 Sekunden.“) → speichert settings `final` = `{v:1, waitSec}` → `{ok, finalWaitSec}`.
+  at}]` – siehe Verbrauch je KI); `/ai/test` bei Workers AI `usage` (prompt/completion/reasoning_tokens, nie Inhalt).
   **Online-Zwischenstand (Server):** `PUT /api/draft {id (64 Hex), code, envelope {v:1, iv, ct}}` → `{ok, savedAt, expiresAt, days: 30}`
   (gespeichert unter `sha256("draft|" + id)`; erneutes Sichern ersetzt; über 400 KB nur bei Blättern mit Foto-Aufgabe, nie über 1000 KB;
   409 `too_many_drafts` bei `LIMITS.draftsPerSheet` 600 bzw. `draftSheetBytes` 40 MB je Blatt), `POST /api/draft/load {id}` → `{ok, code,
@@ -141,8 +110,8 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   **Zwischenstand-Code** (siehe Online-Zwischenstand): 8 Zeichen aus demselben Alphabet (≥ 1 Buchstabe, ≥ 1 Ziffer), Anzeige `7KQM-4XWP`,
   dieselbe Normalisierung; ihn erzeugt der **Browser** (`dcNew(rand)`), der Server bekommt ihn nie. Das Feld `#code-input` nimmt beide:
   `startGo` → nur Ziffern = Türcode, 8 Zeichen = Zwischenstand-Code (`loadDraftByCode`), 6 Zeichen = Blatt-Code, sonst `DC_LEN_ERR`.
-- **D1-Schema:** `settings(key, value)` (`teacher` = `{authHash, kdf, publicKey, encPrivateKey}`, `ai`, `privacy`, `final` = `{v:1,
-  waitSec}`), `sheets`, `drafts(id PK, sheet_code, saved_at, bytes, data)` + Indizes `(sheet_code, bytes)` und `(saved_at)` (online
+- **D1-Schema:** `settings(key, value)` (`teacher` = `{authHash, kdf, publicKey, encPrivateKey}`, `ai`, `privacy`; eine Zeile `final`
+  älterer Installationen wird nicht mehr gelesen), `sheets`, `drafts(id PK, sheet_code, saved_at, bytes, data)` + Indizes `(sheet_code, bytes)` und `(saved_at)` (online
   gesicherte Zwischenstände; gelöscht nach `LIMITS.draftDays` 30 Tagen in `cleanupStatements` und mit dem Blatt), `live_rooms(rid PK,
   sheet_code, created_at)` + Index `(sheet_code)` (Verzeichnis der Live-Gruppenarbeiten – kein Inhalt, keine Namen; der Stand liegt im
   Durable Object),
@@ -151,12 +120,13 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   w, h, bytes, data TEXT = Base64, created_at)` + Index (`sheet_code, task, pos`), `rate_limits`, `ai_gate`,
   `ai_skip`, `ai_usage(day 'YYYY-MM-DD' UTC, provider = Schlüssel des Eintrags (`e.key`: erster Anbieter bzw. `provider#r`,
   Workers AI immer `cloudflare`), requests, neurons, tokens, req_limits TEXT (JSON je Modell, nur Groq), PK(day, provider))`,
-  `sheet_checklists(sheet_code PK, draft, final, updated_at)`. Angelegt per
+  `sheet_checklists(sheet_code PK, draft, final, updated_at)` (`final` mit `grade`), `sheet_solutions(sheet_code PK, draft, final, updated_at)`
+  (Lösungsteil, siehe Lösungen nach der Abgabe). Angelegt per
   `CREATE TABLE IF NOT EXISTS` beim ersten Request je Isolate (ein `batch`), keine Migrationen → Schemaänderungen
-  nur additiv und idempotent im `SCHEMA`-Array; nachträgliche Spalten wie `stage`/`attempt`, `submissions.final_at` (Zeitpunkt der
-  finalen KI-Rückmeldung zu dieser Abgabe, NULL = noch keine – danach ist die Abgabe abgeschlossen, siehe Erstversuch ↔ Abgabe),
-  `submissions.final_env` (die finale KI-Rückmeldung selbst, vom Server für die Lehrkraft verschlüsselt – Umschlag `{v:1, ek, iv, ct}` als
-  JSON-Text wie `envelope`; NULL = keine) und
+  nur additiv und idempotent im `SCHEMA`-Array; nachträgliche Spalten wie `stage`/`attempt`, `submissions.final_at` (Zeitpunkt, zu dem die
+  Lösungen nach der Abgabe – früher die finale KI-Rückmeldung – geholt wurden, NULL = noch nicht; danach ist die Abgabe abgeschlossen, siehe
+  Erstversuch ↔ Abgabe), `submissions.final_env` (nur noch ältere Abgaben: die finale KI-Rückmeldung, vom Server für die Lehrkraft verschlüsselt –
+  Umschlag `{v:1, ek, iv, ct}` als JSON-Text wie `envelope`; NULL = keine) und
   `sheets.escape_id`/`escape_name`
   (Escape-Room-Blatt, NULL = normales Blatt) und `ai_usage.tokens`/`req_limits` per `ensureColumns` (`LATER_COLUMNS`, 8 Spalten; die drei
   `PRAGMA table_info` (submissions, sheets, ai_usage) in einem Batch →
@@ -165,8 +135,8 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   (`validateSubmitMeta`; `first` braucht `attempt`). Der Browser erzeugt je Bearbeitung eine Kennung (`S.attempt`,
   `hexOf(8 Zufallsbytes)`, im Zwischenstand gespeichert) und schickt nach erhaltenem KI-Feedback die erste Fassung +
   Feedback als Erstversuch (`sendFirstAttempt`, payload `stage:"first"`, `answers[].final = null`, `submittedAt:null`;
-  scheitert das Senden, wird es beim nächsten Öffnen nachgeholt – `S.firstSent`). **Nach jedem KI-Feedback** (zu einer Aufgabe oder zum
-  Rest, siehe KI-Feedback je Aufgabe) ersetzt er den vorigen mit derselben `attempt` (dieselbe Zeile, `received_at` und damit die Löschfrist
+  scheitert das Senden, wird es beim nächsten Öffnen nachgeholt – `S.firstSent`). **Nach der ersten Prüfung jeder weiteren Aufgabe** (einzeln
+  oder zusammen, siehe KI-Feedback als Abgleich mit der Checkliste; weitere Prüfungen derselben Aufgabe ändern ihn nicht) ersetzt er den vorigen mit derselben `attempt` (dieselbe Zeile, `received_at` und damit die Löschfrist
   neu, jeder Aufruf zählt unter `submit`; ersetzte Fassungen bleiben bis zu 7 Tage in der Datensicherung von D1). Er enthält **nur die Aufgaben,
   die schon Feedback haben** (erste Fassung + Feedback); die übrigen `answers[i].first = null`, `feedback[i] = null`, Tippzeiten `first: null`; bei
   Feedback zu einzelnen Aufgaben (oder verschiedenen Zeitpunkten) zusätzlich `feedbackAts` (ISO je Aufgabe, `fbtAtsOut`), `feedbackAt` = der
@@ -180,12 +150,11 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `validateSubmitMeta` → `replace`; schicken nur noch ältere, gecachte Seiten – früher reichten sie damit die finale KI-Rückmeldung nach)
   **ersetzt nie etwas, legt nie etwas an und zählt nie** (der Rumpf wird weiter geprüft, ein unbekanntes Blatt → 404): `{ok:true, kept:true}`,
   wenn zu genau dieser Abgabe (dieselbe Kennung, `stage` final, `received_at` = `receivedAt`) schon `final_env` liegt – eine ältere Seite
-  wertet das als „angekommen“ –, sonst `{ok:true, gone:true}` (siehe Finale KI-Rückmeldung). Hat die Abgabe schon eine finale
-  KI-Rückmeldung bekommen (`final_at` gesetzt), ist sie abgeschlossen: eine neue Abgabe
-  (`stage` final) mit derselben `attempt` → 409 `final_locked` (`MSG.finalLocked`, vor dem Zählen) – sonst ließe sich nach dem „Das hat
-  gefehlt“ verbessert neu abgeben und erneut fragen; ein verspäteter Erstversuch bleibt wirkungslos (`kept`). Das Ersetzen einer Zeile
-  derselben Bearbeitung (`UPDATE … WHERE id=? AND final_at IS NULL`) ist atomar: kam die finale Rückmeldung dazwischen, ändert sich nichts,
-  Antwort 409 `final_locked` – so liegt `final_env` nie neben einem anderen Umschlag. Die Grenze je Blatt (40 MB) zählt `envelope` + `final_env`.
+  wertet das als „angekommen“ –, sonst `{ok:true, gone:true}`. Hat die Abgabe ihre Lösungen schon bekommen (`POST /api/solution`, `final_at` gesetzt; ältere:
+  finale KI-Rückmeldung), ist sie abgeschlossen: eine neue Abgabe (`stage` final) mit derselben `attempt` → 409 `final_locked` (`MSG.finalLocked`,
+  vor dem Zählen) – sonst ließe sich mit der Musterlösung verbessert neu abgeben; ein verspäteter Erstversuch bleibt wirkungslos (`kept`). Das
+  Ersetzen einer Zeile derselben Bearbeitung (`UPDATE … WHERE id=? AND final_at IS NULL`) ist atomar: wurden die Lösungen dazwischen geholt,
+  ändert sich nichts, Antwort 409 `final_locked`. Die Grenze je Blatt (40 MB) zählt `envelope` + `final_env`.
   **Umschläge mit Fotos** (Antwortart Foto, siehe Antwortarten): `validateEnvelope(body.envelope, LIMITS.photoEnvelopeBytes)` (1000 KB; ein zu
   langes `ct` scheitert vor dem Base64-Muster); ist der Umschlag größer als `LIMITS.envelopeBytes` (400 KB, `big`), sieht die erste Anweisung des
   Batches nach, ob das Blatt eine Foto-Aufgabe hat (`CASE WHEN ?2 AND json_valid(tasks) THEN EXISTS(SELECT 1 FROM json_each(sheets.tasks) WHERE
@@ -254,224 +223,117 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `receivedAt` + `retentionDays` aus der Antwort von `/api/submit`, „oder kurz danach“), bei Partner- und Gruppenarbeit
   (`isGroup(S.lastSubmission.person)`, Wunsch der Lehrkraft) `p#done-group.donegroup` rot (`--red`) und fett „Schicke die Lösungen nach dem
   Herunterladen auch an die anderen Mitglieder deiner Gruppe!“ (du-Form, ohne Kürzel; in der Live-Gruppenarbeit stattdessen `liveDoneGroup(word, num)` – die anderen holen sich die Lösungen selbst über die Abgabe-Ansicht; sonst verborgen; `#done-pdf` steht direkt dahinter und hat dann
-  `aria-describedby="done-group done-pdf-note"`; E2E 2b/3), dann **ganz oben über der finalen KI-Rückmeldung**
+  `aria-describedby="done-group done-pdf-note"`; E2E 2b/3), dann
   Button `#done-pdf` (`.btn.block.dl` – Wunsch der Lehrkraft vom 08.11.2026: deutlich als Knopf erkennbar: Download-Symbol `svg.dl-ico`
   (aria-hidden), Schatten wie eine Taste, beim Drücken „eingedrückt“, mit `aria-disabled="true"` blass; Text in `span#done-pdf-label`)
   „Lade dir deine Lösungen herunter und speichere sie in deinen Unterlagen zu unserem Unterricht“ (`DONE_PDF`; bei
   Escape-Blättern `DONE_PDF_ESC` „Lade dir deine Lösungen und deinen Escape-Room-Überblick herunter …“), darunter `p#done-wait.donewait` (nur
-  während des Wartens auf die finale KI-Rückmeldung, siehe dort) und klein und blass `#done-pdf-note` (`.donenote`, `aria-describedby`) „Es ist
+  während die Lösungen geladen werden, siehe Lösungen nach der Abgabe) und klein und blass `#done-pdf-note` (`.donenote`, `aria-describedby`) „Es ist
   möglich, dass du mit diesen Aufgaben für die Klausur / Klassenarbeit relevante Inhalte erlernt hast.“, danach `#done-status` (Meldungen zum
-  Download). `S.lastSubmission` (Code, Titel, Aufgabentexte, person, answers first/final, feedback, receivedAt, `finalWanted`, `checklist` …) bleibt
-  nur im Arbeitsspeicher bis „Neues Feibeitsblatt öffnen“ (`resetStudent`);
-  `makeSolutionsPdf` baut mehrseitig mit denselben Bausteinen (`pdfWrap`/`pdfStr`/`latin1`/`pdfUtf16`): je Aufgabe
-  Aufgabenstellung, abgegebene Fassung + fett „Finale KI-Rückmeldung:“ (`sub.feedback2.results` mit `final: true`, ohne Zählung) mit fett „Das
-  gelingt dir schon:“ und „Das hat gefehlt:“ (`FB2_MISS_LABEL`) und eingerückten Punkten „• …“ – **alles schwarz** (Wunsch der Lehrkraft vom
-  08.11.2026; die Bestätigungsseite bleibt grün/rot); ältere Rückmeldungen ohne `final` (Lehrkraft-Ansicht) als „KI-Rückmeldung zur abgegebenen
-  Fassung:“ mit „• Gelingt schon: …“/„• Tipp: …“, ebenfalls schwarz; nur ein Hinweis ohne Stichpunkte, z. B. `NO_SOLUTION_NOTE`, grau ohne
-  Überschrift – **nie die erste Fassung oder das Feedback zu ihr** (Entscheidung der Lehrkraft vom 04.11.2026). Unter jeder Antwort ohne KI-Stichpunkte (fehlt
-  `feedback2` – abgewählt, nicht rechtzeitig, gescheitert, nicht an die Lehrkraft übermittelt – oder Aufgabe ohne Auftrag an die KI), zu der es
-  Punkte gibt, steht die **Checkliste der Lehrkraft** statt eines Hinweises wie `NO_SOLUTION_NOTE`
-  (`sub.checklist = {ai, points: [[…]…]}`, siehe Analoges Arbeitsblatt + Checkliste): fett „Checkliste – prüfe selbst, ob deine Antwort das
-  enthält:“ und je Punkt ein gezeichnetes leeres Kästchen (`checkLines`, `re S` – WinAnsi kennt kein ☐); unter dem Kopf grau der Grund
-  (`fbNote`: „Die finale KI-Rückmeldung wurde beim Abgeben abgewählt.“ / „Eine finale KI-Rückmeldung wurde nicht an die Lehrkraft übermittelt.“
-  (`fb2Missing`, nur aus der Lehrkraft-Ansicht) / „Die finale KI-Rückmeldung lag beim Herunterladen nicht vor.“) und, mit Punkten, „Statt einer
-  KI-Rückmeldung steht unter deinen Antworten die Checkliste deiner Lehrkraft – prüfe damit selbst, ob deine Antwort alles Wichtige enthält.“
-  (mit `feedback2` „Bei Aufgaben ohne KI-Rückmeldung steht unter deiner Antwort die Checkliste deiner Lehrkraft – …“, Blatt ohne KI
-  (`noAi: "none"`) „Unter deinen Antworten steht die Checkliste deiner Lehrkraft – …“; nach einem Download ohne `feedback2` merkt
-  `sub.pdfNoFinal`, dass `requestFinalFeedback` bei Erfolg in `#done-status` zum erneuten Herunterladen auffordert) (bei
-  `ai: true` dazu „Die Checkliste hat deine Lehrkraft aus einem Vorschlag einer KI erstellt und geprüft.“); ohne Checkliste nur der Grund. Abgabe
-  ohne erstes Feedback (Blatt mit KI): grau „Ohne KI-Feedback zum Überarbeiten abgegeben.“ bzw. „… – das KI-Feedback war nicht möglich (Grund).“
-  Ausnahme: die Abschluss-PDF einer gescheiterten Escape-Abgabe (`sub.failed`, noch nichts abgegeben) zeigt wie bisher erste Fassung + grau
-  „KI-Feedback zur ersten Fassung:“, ohne Checkliste und ohne Satz zur finalen Rückmeldung;
-  Fußzeile „Seite n von N“; nur mit KI-Stichpunkten (`hasAi`, vorab aus `items` berechnet) die KI-Kennzeichnung: sichtbar
-  `AI_PDF_NOTE` unter dem Kopf, `/Subject` + `/Keywords` im Info-Dict, XMP-Stream (`xmpPacket`, UTF-8, `/Length` in Bytes,
-  letztes Objekt `6 + 2·Seiten + Fotos`, `/Metadata` im Katalog) mit `Iptc4xmpExt:DigitalSourceType` `compositeSynthetic` – eine PDF nur mit Checkliste hat
-  davon nichts, nur den sichtbaren Satz zum KI-Vorschlag (siehe KI-Kennzeichnung); Dateiname `Feibeitsblatt-Loesungen-<Code>-<Datum>.pdf`, ohne
-  Geburtstag. Die Quelltexte von `makeSolutionsPdf` und `escPdfPages` enthalten nie `typing` oder `.payload` (Unit-Test).
-  **Foto-Aufgaben** (`sub.kinds[i] === "photo"`, `sub.answers[i].photo`): unter „Meine Lösung (abgegebene Fassung):“ das Foto selbst, eingebettet
+  Download). `S.lastSubmission` (Code, Titel, Aufgabentexte, person, answers first/final, feedback, receivedAt, `sol`, `media`, `boxes` …) bleibt
+  nur im Arbeitsspeicher bis „Neues Feibeitsblatt öffnen“ (`resetStudent`). Die Lösungs-PDF beschreibt „Lösungen nach der Abgabe“ – **nie die erste
+  Fassung oder das Feedback zu ihr** (Entscheidung der Lehrkraft vom 04.11.2026); Fußzeile „Seite n von N“; Dateiname
+  `Feibeitsblatt-Loesungen-<Code>-<Datum>.pdf`, ohne Geburtstag. Die Quelltexte von `makeSolutionsPdf` und `escPdfPages` enthalten nie `typing` oder
+  `.payload` (Unit-Test). KI-Kennzeichnung nur bei KI-Text in der Datei (gescheiterte Escape-Abgabe mit den Prüfungen, ältere Abgaben mit finaler
+  KI-Rückmeldung): sichtbar `AI_PDF_NOTE`, `/Subject` + `/Keywords` im Info-Dict, XMP-Stream (`xmpPacket`, UTF-8, `/Length` in Bytes, letztes
+  Objekt, `/Metadata` im Katalog) mit `Iptc4xmpExt:DigitalSourceType` `compositeSynthetic`; Checkliste und Lösungsteil aus einem KI-Vorschlag
+  bekommen nur den sichtbaren Satz `solAiNote` (siehe KI-Kennzeichnung).
+  **Foto-Aufgaben** (`sub.kinds[i] === "photo"`, `sub.answers[i].photo`): in der grauen Fläche der Antwort das Foto selbst, eingebettet
   ohne neues Kodieren (`photoBytes` → `jpegInfo`; nur wenn `pdfPhotoOk`: SOF0/1/2, 1 oder 3 Farbkanäle, ≤ 4096 px) über `pg.addImage`/`pg.image`
-  (höchstens Satzspiegel × 330 pt, 96 dpi, dünner Rahmen; je Seite die Namen in `ops.ims`) und `pdfAssemble(…, {images})`: je Foto ein Objekt
-  `/Type /XObject /Subtype /Image … /ColorSpace /DeviceRGB|/DeviceGray /BitsPerComponent 8 /Filter /DCTDecode` mit der Nummer `6 + 2·Seiten + k`
-  (vor dem XMP, das letztes Objekt bleibt), Seiten mit `/XObject << /Im1 n 0 R >>`; ein unlesbarer Kopf → grau „[Foto – kann in dieser Datei nicht angezeigt
-  werden]“, ohne Foto „(kein Foto)“ (bzw. der Text einer älteren Seite, die ein Textfeld zeigte). Kein KI-Hinweis zur Foto-Aufgabe (wie bei der
-  Weltkarte), die Checkliste der Lehrkraft aber schon (anders als bei der Weltkarte – sinnvoll z. B. für ein Plakat).
-- **Finale KI-Rückmeldung zur abgegebenen Fassung (Wunsch der Lehrkraft vom 08.11.2026; ersetzt die frühere „zweite Rückmeldung“ nur zu
-  geänderten Aufgaben):** `submitAll` gibt **zuerst** ab (die Abgabe hängt nie von der KI ab). **Angebot im Abgabe-Dialog** – auch **ohne erstes
-  KI-Feedback**: `fb2Offer(finals, na)` (eingefroren beim Öffnen wie der Text des Dialogs) nur bei `S.sheet.aiFeedback`, mit Empfänger
-  (`recipientParts().any`), nicht bei `FB_QUOTA`/`FB_NO_AI` (ohne erstes Feedback aus `noAiState`, mit KI-Feedback zu einzelnen Aufgaben aus
-  `fb2Known()` – eine weitere Anfrage ergab den Grund, siehe KI-Feedback je Aufgabe) und nicht, wenn alle Antworten zusammen zu lang sind
-  (`fb2TooLong(finals)`, wie `validateAnswers`). Dann zeigt `submitDialog(withFb, finals, na, offer)` über `askConfirm({…, check: {label, checked}})` unter dem Text das
-  **vorausgewählte, abwählbare** Kästchen `#dlg-check` (`label#dlg-check-row.checkrow.dlg-check`, `#dlg-check-label` = `FB2_CHECK_LABEL` „Nach der
-  Abgabe eine finale KI-Rückmeldung erhalten“; erstes Element der Tab-Falle; ohne `check` verborgen, Zustand bis zum nächsten Aufruf in
-  `$("dlg-check").checked`) und im Text `fb2DialogLine()` „Danach bekommst du eine finale KI-Rückmeldung: Sie nennt zu jeder Aufgabe, die die KI
-  beurteilt, was dir gelungen ist und was gefehlt hat; der Server speichert sie verschlüsselt zu deiner Abgabe, dort kann sie nur deine
-  Lehrkraft lesen. <`recipientSentence()`> Möchtest du das nicht, wähle die finale KI-Rückmeldung unten ab.“ (ohne Angebot mit erstem Feedback `FB2_NO_AI` „…; an die KI wird nichts gesendet.“, nach `fb2Known` `FB2_QUOTA` „Eine finale KI-Rückmeldung
-  gibt es diesmal nicht – das KI-Kontingent für heute ist aufgebraucht; an die KI wird nichts gesendet.“ bzw.
-  „Deine Antworten sind zusammen zu lang für eine finale KI-Rückmeldung – deshalb wird nichts noch einmal an die KI gesendet.“; ohne erstes Feedback
-  und ohne Angebot die bisherigen Sätze „An die KI wird nichts gesendet.“ u. ä.). `wantFinal = offer && ok === true && $("dlg-check").checked`;
-  angeboten → `payload.finalWanted = wantFinal` (verschlüsselt; die Lehrkraft sieht „abgewählt“); **jede** neue Abgabe trägt `payload.finalMode = true`
-  (`fb2Of` wendet die alte Regel „unverändert → erstes Feedback gilt“ nur auf ältere Abgaben an). 409 `final_locked` (dieselbe Bearbeitung aus
-  einem anderen Tab bzw. einer Zwischenstand-PDF schon abgegeben und abgeschlossen) → `FINAL_LOCKED_TEXT` ohne „versuche es gleich noch
-  einmal“, nie der E-Mail-Weg (`ESC_NOT_TECHNICAL`). Kästchen und Satz nennen nie Tippzeiten
-  (`expectOnlyTtShort`: Abgabe-Dialog 1, Bestätigung 0).
-  **Nach der Abgabe:** `S.lastSubmission` bekommt `fb2Want`, `finalWanted`, `attempt` (`S.attempt`), `serverAt` (`receivedAt` der Antwort von
-  `/api/submit`), `gateOpen`, `checklist`, `waitSec` (`finalWaitOf(S.sheet.finalWaitSec)`, siehe „Wartezeit“) und die Frist für „Rückmeldung
-  erneut anfordern“ als reine Zeitpunkte: `fb2Until` = `sentAt` + `FB2_WINDOW_MS` (Wanduhr) und `fb2Mono` = `sentMono` + `FB2_WINDOW_MS`
-  (`performance.now`; beide in `submitAll` direkt vor `sendSealed` genommen – auf dem Gerät nie länger als beim Server, dort ab dem Eingang).
-  Die angenommene Nutzlast merkt sich die Seite nicht, `S.firstTyping` wird `null` – nach der Abgabe hält sie keine Tippzeiten mehr.
-  `fb2LoadChecklist(sub)` holt **bei jeder Abgabe** sofort `GET /api/sheet/:code/checklist` (öffentlich,
-  ohne Angaben, Timeout 20 s; `sub.checklist`: `undefined` = lädt, `false` = keine oder Fehler, sonst `{ai, points}` gekappt auf 30 Aufgaben ×
-  `CHECK_POINTS` × `CHECK_POINT_MAX`; Versprechen in `sub.checklistP`). Nur mit `wantFinal`: `doneGate(sub)` und
-  `requestFinalFeedback()`; abgewählt oder nicht angeboten → keine Anfrage, `#done-fb` bleibt verborgen, Download sofort frei. Live-Regionen werden
-  erst eingeblendet, dann gefüllt (`doneWaitShow` per `liveFill` mit `#done-wait._txt`, `doneFbReveal(sub, fill)` für `#done-fb-status` mit
-  `_seq` – auch `fb2StatusWithChecklist` erhöht ihn). „Rückmeldung erneut anfordern“ per Tastatur: `sub.retryFocus`, der Fokus geht beim
-  Ausblenden auf `#done-pdf` und nach einem erneuten Fehlschlag zurück auf den Knopf. Ohne eingerichteten KI-Dienst (`!recipientParts().any`)
-  kündigen `renderPrivacy` und `#submit-hint` keine finale Rückmeldung an.
-  **Sperre mit Countdown:** `doneGate` setzt `sub.gateOpen = false` und `sub.gateUntil = Date.now() + finalWaitOf(sub.waitSec) * 1000` (30, 60
-  oder 90 s – die Wartezeit der Lehrkraft, siehe unten; absoluter Zeitpunkt – auch nach dem Ruhezustand richtig; `FB2_GATE_MS` ist entfallen), `#done-pdf` `aria-disabled="true"` (bleibt fokussierbar; der Klick-Handler prüft `gateOpen` selbst und sagt in
-  `#done-status` „Einen Moment noch – deine finale KI-Rückmeldung wird gerade erstellt. Danach kannst du deine Lösungen herunterladen.“),
-  `aria-describedby` = `[done-group] done-wait-text done-pdf-note`; `p#done-wait` = `.spinner` + `#done-wait-count` (aria-hidden, „N s“, Zeitgeber
-  `doneWaitTimer` alle 250 ms) + `#done-wait-text` (`role="status"`) `DONE_WAIT_TEXT` „Deine finale KI-Rückmeldung wird gerade erstellt – bitte
-  gedulde dich kurz.“ `doneGateOpen(sub, why)`: `"done"` (Rückmeldung da) bzw. `"failed"` (`finalFeedbackGone` oder ein Fehler mit möglichem neuem
-  Versuch – der Download wartet nie auf einen neuen Versuch) → frei, `#done-wait` weg; `"timeout"` bei noch laufender Anfrage → frei, ohne
-  Countdown, der Spinner bleibt mit `doneWaitLate(sub)` „Das dauert länger als gedacht. Du kannst deine Lösungen jetzt herunterladen – dann steht
-  in der PDF-Datei statt der KI-Rückmeldung die Checkliste deiner Lehrkraft (bei `checklist === false` „… steht in der PDF-Datei keine KI-Rückmeldung“). Wenn du noch
-  wartest, kommt die Rückmeldung vielleicht noch.“ – **im Hintergrund wird weiter gewartet, bis heruntergeladen wird**: Kommt sie vorher, steht sie
-  auf der Seite und in der PDF. Klick auf den Download, während sie noch lädt → `fb2Drop(sub)` (`S.fbRun++`, `S.fbAbort.abort()`, `fb2State`
-  `"dropped"`, `#done-wait` und „Rückmeldung erneut anfordern“ weg, `fb2Check` – danach nichts mehr; mit dem Abbruch endet in der Regel auch
-  die Anfrage beim Server, sodass bei der Lehrkraft keine Rückmeldung liegt – hatte der Server sie da schon abgelegt, bleibt sie dort), höchstens 4 s
-  Warten auf `sub.checklistP`, PDF mit Checkliste; `#done-status` „Die PDF-Datei wird heruntergeladen – speichere sie in deinen Unterlagen.“
-  (+ „ Statt einer finalen KI-Rückmeldung steht darin die Checkliste deiner Lehrkraft.“). Der Abbruch darf keine unbehandelte Ablehnung
-  hinterlassen (`closePage` prüft `pageerror`). `resetFinalFeedback` (aus `submitAll` und `resetStudent`) räumt `#done-fb`, `#done-wait`
-  (`doneWaitHide`, Zeitgeber), den Zeitgeber `fb2Check.timer` und `aria-disabled` ab. Kein `beforeunload` auf `#screen-done`.
-  **Anfrage** (`requestFinalFeedback`, nur bei `sub.fb2Want`): ohne Empfänger `FB2_NO_AI` + `fb2PdfInstead`, `finalFeedbackGone`, nichts gesendet
-  (auch nicht an den Server); sonst `POST /api/feedback` mit `{code, answers: alle abgegebenen Antworten, recipients, final: true, attempt:
-  sub.attempt, receivedAt: sub.serverAt}` (Final-Modus, siehe API und KI; nie `only`; ohne Personendaten; Timeout 150 s, `signal`; 409
-  `ai_changed` → nichts gesendet, Hinweis), Lauf-Kennung `S.fbRun`/`S.fbAbort` (`resetStudent` → `stopFeedbackRun` bricht ab), bei `ai_busy`
-  automatische Wiederholung wie beim ersten Feedback (`FB_TRIES`, `FB_MAX_MS`, Zufallsanteil, `waitFinalFeedback` still – den Stand zeigt
-  `#done-wait`); eine Antwort ohne `final: true` (älterer Server) oder mit anderer Zahl Ergebnisse → `bad_result`. Erfolg → `sub.feedback2 =
-  {results, final: true, at}`, `fb2State` `"done"`, `doneGateOpen(sub, "done")`, `fb2TeacherShow(sub, r.stored)` (siehe unten), `#done-fb` mit `h2` „Deine finale KI-Rückmeldung“,
-  `#done-fb-status` „So sieht die KI deine abgegebene Fassung:“ und `renderFinalFeedback` in `#done-fb-list`: je Aufgabe (nie Weltkarte)
-  `.fbbox#done-fb-n` **ohne Zählung** (der Auftrag ist keine Liste zum Abhaken) mit denselben Listen wie im Editor (`appendFbLists(box, f,
-  FB2_MISS_LABEL)`: „Das gelingt dir schon“ `.fb-sub.fb-ok` grün / „Das hat gefehlt“ `.fb-sub.fb-miss` rot – im Editor „Tipps zum Überarbeiten“),
-  `markAi` `feedback-final`. Fehler → `finalFeedbackFailed`: `#done-fb` sichtbar, in `#done-fb-status` die Meldung (`ai_changed`; `ai_quota` „… –
-  eine finale KI-Rückmeldung gibt es diesmal nicht.“; `not_found`; `final_expired` „Seit deiner Abgabe sind mehr als 15 Minuten vergangen – eine
-  finale KI-Rückmeldung ist jetzt nicht mehr möglich.“; `final_gone`/`final_done` „Zu deiner Abgabe ist keine finale KI-Rückmeldung (mehr)
-  möglich.“; `ai_busy`; `bad_result`; `too_long`/`bad_answers`/`bad_request`/`bad_json` „Deine abgegebenen Antworten konnte die KI diesmal nicht
-  beurteilen.“ – nie die Schreibbereich-Texte aus `MSG` wie „kürze sie“, „lade neu“ oder „ohne KI-Feedback abgeben“; sonst `errMsg`) + „ Deine
-  Abgabe ist davon nicht betroffen …“ + `fb2PdfInstead` („ In deiner PDF-Datei steht dafür die Checkliste deiner Lehrkraft.“, ohne Checkliste
-  nichts); `#done-fb-retry` „Rückmeldung erneut anfordern“ (höchstens `FB2_MANUAL` 3, nur bei vorübergehenden Fehlern `FB2_TRANSIENT`/429/5xx, nie
-  bei `ai_quota` oder `final_*`, nie nach 15 min (`fb2Expired`); Klick wirkungslos bei `"loading"`/`"dropped"`; ein neuer Versuch bei schon freiem
-  Download leert `#done-fb-status`, blendet `#done-fb` aus und zeigt gleich `doneWaitLate`), sonst `finalFeedbackGone` (`fb2Final`,
-  `doneGateOpen(sub, "failed")`). `fb2Changes` bleibt nur für ältere Abgaben (Lehrkraft, `fb2Of`); `fb2Sent`/`fb2Nums`/`fb2Which`
-  und der Zähler `#done-fb-wait` gibt es nicht mehr.
-  **Für die Lehrkraft legt der Server sie selbst ab** (Entscheidung des Betreibers vom 08.11.2026): verschlüsselt mit ihrem öffentlichen
-  Schlüssel als `submissions.final_env` zu genau dieser Abgabe – in derselben Anfrage, nur in den ersten 15 Minuten nach dem Eingang und nur
-  einmal (siehe API, Final-Modus). **Der Browser ersetzt nie mehr eine Abgabe nachträglich.** Vorher reichte er die Rückmeldung per
-  `POST /api/submit` mit `stage: "feedback2"` nach und ersetzte dabei den ganzen Umschlag; der Server sieht nicht hinein – ein manipulierter
-  Browser hätte so Antworten unterschieben können, die erst die finale Rückmeldung verraten hat, oder die Rückmeldung selbst fälschen.
-  Entfallen sind deshalb `sendFeedback2`, `S.fb2Base` (die gehaltene, angenommene Nutzlast samt Tippzeiten), `fb2Hold`/`fb2Release`,
-  `fb2FollowOptOut`/`fb2OptedOut`, `fb2Reach`, `fb2TeacherText`, `FB2_HOLD_MS` (jetzt `FB2_WINDOW_MS`), `TT_HELD` und die Rückfälle bei 413/409
-  fürs Nachreichen (ohne Tippzeit-Werte, `escTrim`); `sealPayload`/`sendSealed` gelten nur noch für Erstversuch und Abgabe. Ältere, gecachte
-  Seiten schicken `feedback2` weiter – der Server antwortet nur `kept`/`gone` und ändert nichts (siehe Erstversuch ↔ Abgabe).
-  **Frist für „Rückmeldung erneut anfordern“:** `FB2_WINDOW_MS` = `REPLACE_WINDOW_MS` (15 min, Unit-Test vergleicht; `FB2_MIN`), auf dem Gerät
-  gezählt ab dem Absenden der Abgabe (`sub.fb2Until`/`sub.fb2Mono`, siehe „Nach der Abgabe“) – nie länger als beim Server – und nachgerechnet:
-  `fb2Expired` = Wanduhr ≥ `fb2Until` oder `performance.now()` ≥ `fb2Mono` (falls die Wanduhr zurückgestellt wird). Ein einzelner Zeitgeber
-  käme im Hintergrund oder nach dem Ruhezustand des Geräts zu spät (er zählt die Schlafzeit nicht). Deshalb prüft `fb2Check`, **solange
-  „Rückmeldung erneut anfordern“ dasteht**, alle `FB2_TICK_MS` (15 s, Zeitgeber `fb2Check.timer`, höchstens bis zur Frist; ohne sichtbaren
-  Knopf läuft keiner), beim Zurückkehren (`visibilitychange` sichtbar, `pageshow`, `focus` des Fensters), wenn der Knopf Fokus oder
-  Mauszeiger bekommt und wenn er erscheint oder verschwindet (`finalFeedbackFailed`, `requestFinalFeedback`, `fb2Drop`); abgelaufen →
-  `fb2RetryNote`. Der Countdown der Sperre steckt bewusst nicht in `fb2Check` (eigener Zeitgeber, Unit-Tests werten `fb2Check` mit fester
-  Umgebung aus).
-  **Entscheidung des Betreibers:** Erreicht die Rückmeldung die Lehrkraft nicht, sagt die Bestätigungsseite das ruhig und sachlich (der
-  Abgabe-Dialog hatte angekündigt, dass der Server sie für die Lehrkraft speichert): `fb2TeacherShow(sub, r.stored)` nur bei `stored !== true`
-  (auch bei einem älteren Worker ohne das Feld) und derselben `S.lastSubmission` in `p#done-fb-teacher` (`role="status"`, unter
-  `#done-fb-list`, per `liveFill` erst eingeblendet, dann gefüllt; `.donefb-note` in `--muted` wie `.donenote`, keine Erfolgs- oder Alarmfarbe)
-  `FB2_TEACHER_FAILED` „Die finale KI-Rückmeldung ließ sich nicht an deine Lehrkraft übermitteln. Deine Abgabe ist davon nicht betroffen.“ –
-  wie die Ankündigung im Abgabe-Dialog, und nie eine Aussage darüber, was die Lehrkraft jetzt hat (Abgabe bzw. Blatt womöglich gelöscht
-  oder neu abgegeben). Die früheren Hinweise „… siehst nur du: An deine Lehrkraft lässt sie sich nur in den ersten 15 Minuten …“, „… ließ sich
-  nicht mehr …“ und „Eine neue finale KI-Rückmeldung siehst nur du …“ gibt es nicht mehr. Vorher, ohne Dialog: Ist die Frist vorbei, während
-  „Rückmeldung erneut anfordern“ dasteht, verschwindet der Knopf (`sub.fb2RetryLate`, der Server nähme nichts mehr an), und
-  `p#done-fb-retry-note` (`role="status"`, per `aria-describedby` am Knopf; `fb2RetryNote` aus `fb2Check`) sagt `fb2RetryText(true)`: „Seit
-  deiner Abgabe sind mehr als 15 Minuten vergangen – eine finale KI-Rückmeldung ist jetzt nicht mehr möglich.“ (sonst nichts). Die Hinweise
-  nennen nie Tippzeiten; eine schon geladene PDF enthält die Rückmeldung trotzdem; die Lehrkraft-Seite sagt per `fb2Missing` „… wurde nicht
-  an die Lehrkraft übermittelt.“
-  **Wartezeit (Einstellung der Lehrkraft, Entscheidung des Betreibers vom 08.11.2026):** Wie lange `doneGate` den Download höchstens sperrt,
-  wählt die Lehrkraft in „KI-Einstellungen“: 30 (Vorgabe), 60 oder 90 Sekunden, für alle Blätter. Server: settings `final` = `{v:1, waitSec}`,
-  lib.js `FINAL_WAIT_OPTIONS` [30, 60, 90], `FINAL_WAIT_DEFAULT` 30, `validateFinalWait`, `finalWaitOut` (Objekt oder JSON-Text; fehlt oder
-  ungültig → 30), Routen siehe API (`PUT /api/teacher/final-wait`, `finalWaitSec` in `GET`/`PUT /api/teacher/ai` und in `GET /api/sheet/:code`
-  ohne zusätzliche D1-Abfrage). Browser: `FINAL_WAIT_OPTIONS`/`FINAL_WAIT_DEFAULT`/`finalWaitOf` vor `fetchSheet` (= lib.js; alles außer den
-  Zahlen 30, 60, 90 → 30, auch Text oder ein älterer Worker ohne Feld), `fetchSheet` → `S.sheet.finalWaitSec` (aus `sheet`, Rückfall oberste
-  Ebene), `submitAll` → `sub.waitSec` – eine schon geöffnete Seite behält den Wert, den sie beim Öffnen geladen hat. `#tv-ai`: `div.pbox` mit
-  `fieldset.fwset` (`aria-describedby="fw-hint"`), `legend` „Wartezeit auf die finale KI-Rückmeldung“, `p#fw-hint` (Sie-Form: so lange warten
-  die Schüler:innen nach der Abgabe höchstens; danach Lösungs-PDF mit der bestätigten Checkliste, im Hintergrund wird weiter gewartet; länger
-  = öfter die echte Rückmeldung, besonders wenn viele gleichzeitig abgeben), `label.checkrow.fwopt` (≥ 44 px) mit Radios `name="fw"` `#fw-30`
-  „30 Sekunden (Vorgabe)“/`#fw-60`/`#fw-90`, `#fw-save` „Wartezeit speichern“ (`busy`; gesperrt, während `openAi` lädt), `#fw-status`
-  (`role="status"`): „Gespeichert: Nach der Abgabe warten die Schüler:innen höchstens N Sekunden auf die finale KI-Rückmeldung. Das gilt ab
-  dem nächsten Öffnen eines Feibeitsblattes.“, ohne Auswahl „Bitte wählen Sie eine Wartezeit aus.“; `openAi` → `fwFill(r.finalWaitSec)`. Der
-  Hinweis unter den KI-Einstellungen sagt dazu: „Der Server speichert davon nichts; nur die finale KI-Rückmeldung legt er – mit Ihrem
-  Schlüssel verschlüsselt, also nur für Sie lesbar – zur jeweiligen Abgabe.“ Der Server hat kein eigenes Zeitbudget für die Wartezeit (siehe
-  KI). Tests: E2E 1 (Fieldset, Vorgabe 30 s im Formular und in `GET /api/teacher/ai`), 7r (f) (60 s gespeichert → das Blatt liefert 60, der
-  Countdown beginnt bei 60 s, nach 31 s noch gesperrt, nach 61 s frei; danach wieder 30 s), Unit, worker, Smoke.
-  **Lehrkraft:** `loadSubs` kappt `feedback2` samt `final` aus dem Umschlag (von älteren Seiten nachgereicht; eigenes try/catch, wie
-  `ttCleanPayload` und `escCleanPayload`) und entschlüsselt danach `finalEnv` der Zeile (JSON-Text, so liefert ihn der Server; auch ein Objekt)
-  mit demselben `Crypto.open(T.priv, …)` in eigenem try/catch – nur `kind: "feibeitsblatt-final"`, `v: 1` und `results` als Array, gekappt wie
-  `feedback2` (≤ 30, `normFb`, `at` ≤ 40) → `p.feedback2 = {at, final: true, results}`, **nur wenn `ah` gleich `finalAnswersDigest` der
-  abgegebenen Antworten ist** (SHA-256 über JSON der `answers[].final`, bereinigt wie `cleanText` – `FINAL_CTRL_RE`), sonst `p.finalMismatch`
-  und in den Details `.dfinal` `FINAL_MISMATCH_NOTE` „Eine gespeicherte finale KI-Rückmeldung bezieht sich nicht auf die abgegebenen
-  Antworten und wird deshalb nicht angezeigt.“ (ein manipulierter Browser könnte sonst zu anderen Antworten eine Rückmeldung ablegen lassen;
-  die Lösungs-PDF aus der Übersicht sagt dann „Eine gespeicherte finale KI-Rückmeldung bezieht sich nicht auf die abgegebenen Antworten.“
-  statt „nicht übermittelt“). Ein `feedback2` **im Umschlag** gilt nur noch bei Abgaben, die vor `FINAL_SERVER_SINCE` (09.11.2026 0:00 UTC,
-  Ausrollen der serverseitigen Ablage; `received_at` setzt der Server) angekommen sind – später kann es nur ein manipulierter Browser
-  hineingelegt haben; ebenso gilt für spätere Abgaben immer `finalMode` (nie die alte Regel „unverändert → erstes Feedback gilt“); die vom Server abgelegte gilt vor einer im Umschlag, ein
-  Fehler kostet nur sie, nie den Eintrag. Es liest `finalWanted` nur als Boolean (sonst `undefined` = ältere Abgabe bzw. nicht angeboten)
-  und `finalMode` (gesetzt oder `finalWanted` vorhanden), `fb2Of(p)`: mit `feedback2.final` diese Ergebnisse (alle Aufgaben, auch ohne
-  erstes Feedback); neue Abgaben (`finalMode`) ohne sie → `null`; ältere Abgaben wie damals im Browser
-  (`fb2Changes`: keine Änderung → `same`, die erste Rückmeldung gilt; sonst nur mit nachgereichtem `feedback2`), sonst `null`. `buildDetail` zeigt bei
-  Abgaben (nicht Erstversuchen, nicht ausgeblendeten älteren) `p.moodle-hint.dfinal` „Die finale KI-Rückmeldung wurde beim Abgeben abgewählt.“
-  bzw. – gewählt, aber keine gespeichert – „Die finale KI-Rückmeldung wurde nicht an die Lehrkraft übermittelt.“, je Aufgabe `.dfb.dfb2` „Finale
-  KI-Rückmeldung“ mit „Gelingt schon:“ / „Hat gefehlt:“ (ältere: „KI-Rückmeldung zur abgegebenen Fassung“, nur geänderte Aufgaben, „Tipps zum
-  Weiterlernen:“; `markAi` `feedback-final`) und für Abgaben `.dpdf` „Lösungs-PDF herunterladen“ → immer erst `teacherChecklistLoad()`
-  (gespeicherte Checkliste des Blattes per Lehrkraft-Route, wie bei den Schüler:innen; abgemeldet bzw. anderes Blatt gewählt → nichts) →
-  `makeSolutionsPdf(teacherSolutionsSub(s, checklist))` (dieselbe Datei wie bei den Schüler:innen über `pdfPager`/`pdfAssemble`, samt XMP-/KI-Kennzeichnung;
-  `fb2Missing` = keine Rückmeldung und `finalWanted === true` bzw. bei älteren Abgaben (ohne `finalMode`) mit erstem Feedback; ältere Abgaben ohne
-  `noAi` und ohne Feedback → `noAi: "unavailable"` wie `noAiNote`; abgewählt sagt die PDF
-  selbst; bei Escape-Blättern nur die
-  Lösungsseiten – `teacherSolutionsSub` setzt kein `escape`, den Überblick gibt es über „Überblick als PDF herunterladen“ –, nie
-  Tippzeiten, nie ein voller Name), daneben in den Details weiter `p.dtt`/`p.dtt-sum` und `escDetailDom`, Dateiname `teacherSolutionsName`
-  `Feibeitsblatt-Loesungen-<Code>-<Klasse>-<Kürzel bzw. Gruppe-…>-<Abgabedatum>.pdf` (ASCII, nie Geburtstag). `.dmeta` sagt „ohne
-  KI-Feedback zum Überarbeiten“ (Blatt ohne Auftrag an die KI: „ohne KI-Feedback“). Datenschutzhinweis und alle Feedback-Dialoge (auch die zu
-  einzelnen Aufgaben, `fbtDialog` mit `FBT_FINAL`) nennen die
-  finale Rückmeldung (auch ohne vorheriges KI-Feedback, beim Abgeben abwählbar) und dass der Server sie verschlüsselt zur Abgabe speichert, nur
-  für die Lehrkraft lesbar (`FB2_SEND`/`PRIV_IHR.fb2Send`, Cloudflare-Punkt, `renderPrivacy`, `fb2DialogLine`); `#submit-hint` kündigt sie nur
-  an (beim Abgeben abwählbar). Je Schüler:in also bis zu n + 1 KI-Anfragen bei n Aufgaben mit Auftrag (KI-Feedback je Aufgabe bzw. für die
-  übrigen + finale; ohne Feedback zu einzelnen Aufgaben wie früher zwei, ohne erstes Feedback eine) → Rate-Limits angehoben (am 08.11.2026
-  `feedback`/`feedback_chars`, am 17.11.2026 `sheet_feedback` auf 1200/Tag; der Vorschlag der Checkliste, einer je neuem Blatt, zählt unter
-  `checklist`); bis zu n + 1 Aufrufe von `/api/submit` (je KI-Feedback ein Erstversuch, der den vorigen ersetzt, dazu die Abgabe; ohne erstes
-  Feedback einer – ein `feedback2` älterer Seiten zählt nicht) → `submit` 720/h (siehe Rate-Limits).
-  **Tests:** E2E 7r (eigenes Blatt, wird gelöscht; `FINAL_SHOTS_OUT=<Ordner>` speichert Bildschirmfotos): Checkliste beim Anlegen (Vorschlag
-  nach „Code generieren“, prüfen, bestätigen), Abgabe ohne erstes Feedback mit vorausgewähltem Kästchen → Anfrage mit `final: true`,
-  Countdown neben dem Spinner, Download gesperrt bis zur Rückmeldung, Boxen grün/rot, PDF schwarz mit „Das hat gefehlt:“; abgewählt → keine
-  Anfrage, PDF mit Checkliste und „abgewählt“; KI länger als die Wartezeit (Vorgabe 30 s) angehalten → Download frei, PDF mit Checkliste,
-  Anfrage abgebrochen; kommt die Rückmeldung nach 30 s, aber vor dem Download → sie steht in der PDF; Lehrkraft-Ansicht („Finale
-  KI-Rückmeldung“ aus `finalEnv`, „abgewählt“, „nicht übermittelt“, Lösungs-PDF mit Checkliste). E2E 7b (eigenes Blatt, wird gelöscht): nach dem
-  ersten Feedback nur eine Aufgabe überarbeitet → die finale Anfrage trägt `final: true`, `attempt` und `receivedAt`, nie `only`, und alle
-  Aufgaben mit Auftrag; Antwort `stored: true`, `final_env` in D1 entschlüsselt, kein `feedback2` von der Seite; ein gefälschtes `feedback2`
-  per Request → `kept`, D1 unverändert. E2E 7p (eigenes Blatt, wird gelöscht; Hinweis wörtlich, neutrale Farbe): P1 `stored:true` → kein
-  Hinweis, `final_env` neben der unveränderten Abgabe; P1b `stored:false` per `page.route` → Hinweis `FB2_TEACHER_FAILED`, PDF mit der
-  Rückmeldung; P1c zwei gleichzeitige echte finale Anfragen derselben Abgabe → nur die erste abgelegt, die zweite `stored:false` mit Hinweis;
-  P2 Uhr der Seite per `page.clock` während der angehaltenen KI-Anfrage +16 min → Download frei, die Rückmeldung kommt und wird gespeichert
-  (es zählt die Uhr des Servers), kein Hinweis; P3/P4 erste Anfrage 502 → Knopf ohne Hinweis, dann Ruhezustand (`pauseAt` +
-  `setSystemTime` +16 min, kein Zeitgeber läuft ab): `visibilitychange` bzw. die regelmäßige Prüfung (`runFor(16 s)`) → Knopf weg, Hinweis,
-  `final_env` bleibt NULL. Unit (`typing.test.mjs`): nach der Abgabe nichts
-  gehalten und nichts nachgereicht (weder `fb2Base` noch `sendFeedback2`, `TT_HELD` oder `stage: "feedback2"` im Quelltext, `S.lastSubmission`
-  ohne Nutzlast und Tippzeiten, nach dem Senden wird `payload` nur gelesen, kein `fb2` im `storage`-Listener), `FB2_TEACHER_FAILED` und
-  `fb2RetryText` wörtlich und ohne Tippzeit-Wörter, `fb2TeacherShow` nur bei `stored !== true` und derselben Abgabe, `fb2Check` mit getrennt
-  gesteuerter Wand- und `performance.now`-Uhr nur bei sichtbarem Knopf, `finalWaitOf`/`doneGate`/`#fw-*`, `finalEnv` in `loadSubs`;
-  worker/lib/Smoke: Final-Modus (`final_*`, `final_locked`, `final_env` entschlüsselt = `results` der Antwort samt `kind`/`v`/`at`, Umschlag
-  der Abgabe unverändert, nur verschlüsselt, `stored:false` bei unbrauchbarem Schlüssel und scheiterndem D1, zwei gleichzeitige Anfragen →
-  nur eine legt ab), `feedback2` → `kept`/`gone` ohne Ersetzen und Zählung (auch mit unterschobenen Antworten und bei Escape-Blättern),
-  `final-wait` samt `finalWaitSec`, D1-Abfragen (siehe KI); ai unverändert.
+  (höchstens Satzspiegel × 330 pt, 96 dpi; je Seite die Namen in `ops.ims`) und `pdfAssemble(…, {images})`: je Foto ein Objekt
+  `/Type /XObject /Subtype /Image … /ColorSpace /DeviceRGB|/DeviceGray /BitsPerComponent 8 /Filter /DCTDecode` hinter den Seiten (vor `meta.extra`
+  und dem XMP, das letztes Objekt bleibt), Seiten mit `/XObject << /Im1 n 0 R >>`; ein unlesbarer Kopf → grau „[Foto – kann in dieser Datei nicht
+  angezeigt werden]“, ohne Foto „(kein Foto)“. Die Checkliste der Lehrkraft steht auch bei Foto-Aufgaben (anders als bei der Weltkarte – sinnvoll
+  z. B. für ein Plakat).
+- **KI-Feedback als Abgleich mit der Checkliste (Wunsch der Lehrkraft vom 02.12.2026; ersetzt das Feedback mit „gelingt schon“/„Tipps“ und
+  die finale KI-Rückmeldung):** Die KI prüft nur, welche Punkte der **von der Lehrkraft bestätigten Checkliste** (`sheet_checklists.final`) eine
+  Antwort schon erfüllt. **Ohne bestätigte Checkliste gibt es zu Text- und Tabellenaufgaben kein KI-Feedback** (Entscheidung der Lehrkraft:
+  „Kein KI-Feedback bis zur Bestätigung“; Feibeitsblatt und Unterricks zeigen, welchen Blättern sie fehlt). Lückentext immer: je Lücke ein Punkt.
+  Weltkarte und Foto nie (Punkte bei Foto-Aufgaben stehen nur in der Lösungs-PDF). `checkKind(t, points)` (ai.js) → `"list"` | `"gap"` | `null`;
+  `aiTasks`/`aiFeedback` von `GET /api/sheet/:code` folgen daraus (LEFT JOIN auf die Checkliste, keine zusätzliche Abfrage).
+  **Server (`POST /api/feedback`):** `{code, answers, recipients, only, v: 2, tries?}` → `{ok, v: 2, results: [{kind:"list", points, ok:[Boolean]} |
+  {kind:"gap", ok, reveal?, ai} | {note} | null], aiGenerated, digitalSourceType}` (`validateFeedbackMeta`; `tries[i]` = die wievielte Prüfung –
+  nur der Browser zählt). Lückentext vorgeprüft ohne KI (`gapPrecheck`: ein Wort der Lehrkraft ohne Groß-/Kleinschreibung → richtig, leer bzw. ein
+  anderer Baustein → falsch, nur andere Wörter ohne Vorgaben fragt die KI); bringt die Anfrage die `LIMITS.gapCheckMax`-te Prüfung, stehen in
+  `reveal` die richtigen Wörter falscher Lücken. Eine bestätigte Checkliste ohne Punkte zu einer gewählten Aufgabe → `{note: NO_CHECKLIST_NOTE}`
+  (nicht gezählt). Eine Anfrage je Klick für alle gewählten Aufgaben (`buildCheckMessages`, System-Prompt `CHECK_SYSTEM` mit `CHECK_MARK`,
+  JSON `{"aufgaben":[{"nr":1,"erfuellt":[1,3],"fehlt":[2]}]}` → `normalizeCheck`/`checkAcceptor`; eine Nummer in beiden Listen gilt als nicht
+  erfüllt); im gecachten Präfix Aufgaben, Material, Infokästen, Checkliste, Auftrag (`expectText` „Erwartungen der Lehrkraft (nur zur
+  Beurteilung)“), dann die Antworten. **Hinweise** (`mode: "hint"`, `hint: {ok}`): genau eine Aufgabe (`only` mit einer Nummer), die geprüfte
+  Antwort und die Einfärbung → `{ok, v: 2, hint}` (`HINT_SYSTEM` mit `HINT_MARK`: Fließtext ≤ `LIMITS.hintSentences` 5 Sätze/`hintChars` 900,
+  begründet die Einfärbung, nennt Fehlendes und Gelungenes, lobt bei allem Grün; nennt die richtige Antwort nur, wenn der Auftrag es erlaubt, beim
+  Lückentext nur schon vorgesagte Wörter; `cutSentences`); passt die Zahl der Punkte nicht mehr (Checkliste neu bestätigt) → 409
+  `checklist_changed`. Anfragen ohne `v` (ältere, noch geöffnete Seiten) bekommen das Altformat `{covered, missing}` (`legacyResult`).
+  `final: true` (finale KI-Rückmeldung älterer Seiten) → 409 `final_gone`, ohne D1, ohne KI, ohne Zählung. Jahrgangsstufe der Lerngruppe
+  (`grade` in der Checkliste) geht in Hinweise, Checklisten- und Lösungsteil-Vorschläge (`gradeText`).
+  **Browser (Block `/* CHECK:BEGIN` … `/* CHECK:END */`, reine Funktionen, `test/unit/check.test.mjs`):** Datensatz je Aufgabe in `S.feedback[i]`
+  `{v:2, kind:"list"|"gap", points | n, checks:[{at, ok, p?, reveal?, ai?:false, hint?:{text, at}}]}` (`ckClean` für fremde Daten, `ckAdd`,
+  `ckAddHint`, `ckMerge` → erste Fassung bei der ersten Prüfung, `S.checked[i]` = Text bei der letzten Prüfung (Zwischenstand `checked`,
+  `ckChecked`), `ckUnion` (Live)); `CHECK_MAX` 5 = `LIMITS.checkMax`, `GAP_CHECK_MAX` 3 = `gapCheckMax`. Ältere Datensätze `{covered, missing,
+  note?}` bleiben lesbar (`normFb`); sie zählen nicht als Prüfung. `renderCheckBox`: `#fb-n` mit `p.ck-head` („Checkliste deiner Lehrkraft – Prüfung
+  1 von 5“ bzw. „Deine Lücken – …“), `ul.ck-list > li.ck-ok` (grün, SVG-Haken) bzw. `li.ck-miss` (rot, SVG-Sanduhr; `span.sr-only` „Erfüllt:“/„Fehlt
+  noch:“), `p.ck-note` (`ckNote`: Liste „Baue die rot markierten Punkte noch ein …“, Lückentext „Du hast noch zwei Versuche.“ / „… noch einen
+  Versuch – danach wird dir das richtige Wort vorgesagt.“ / vorgesagt), Knopf `#ckb-n` „Ausführlichere Hinweise erhalten“ (`requestHint`) bzw.
+  `#ckh-n` mit den Hinweisen (`markAi` `feedback-hint`), Statuszeile `#cks-n`. Knöpfe: `#fbt-btn-n` „KI-Feedback nur zu dieser Aufgabe“ → „Erneut
+  prüfen lassen (noch k-mal)“ → „Keine KI-Prüfung mehr übrig“; `#fb-btn` „KI um ein Feedback bitten“ → „Antworten erneut prüfen lassen“ → „Keine
+  KI-Prüfungen mehr übrig“ (`fbOpenNums`: Aufgaben mit Prüfungen übrig). Gesendet werden nur nicht leere, seit der letzten Prüfung geänderte
+  Antworten (`CK_SAME_ONE`, `ckNothing`); der Dialog (`ckDialog`, `FB_VOLUNTARY` wörtlich) nur vor der ersten Prüfung einer Aufgabe. Sichtbare
+  Schülertexte ohne das Wort „Haken“ (steht in `NO_TT`). Erstversuch: nach jeder ersten Prüfung einer weiteren Aufgabe ersetzt (`fbtSig`), die
+  Datensätze per `fbOut` (v2 über `ckClean`); `ckSig` erkennt neue Prüfungen hinter einem offenen Abgabe-Dialog. Zwischenstand-PDF: letzte
+  Prüfung je Aufgabe (`pdfCheckLines`, `ckPdfCount`). Lehrkraft (`buildDetail`): „KI-Feedback: n von 5 Prüfungen (zuletzt am …)“, Liste der letzten
+  Prüfung, Verlauf, Hinweise. **Live:** `f<i>` ist mehrfach setzbar – mit `base`-Version (`worker/live.js` → `deny stale` samt Stand, der Browser
+  führt per `liveFbStale`/`liveFbMerge`/`ckUnion` zusammen; ohne `base` – ältere Seite – nur, solange es keinen Datensatz gibt); Prüfung und
+  Hinweise holen eine Zusage (`claim`), der Wert trägt `checked`. **Grenzen:** `RATE.feedback` 2400/h, `feedback_chars` 4 Mio./h, `sheet_feedback`
+  6000/Tag (am 02.12.2026 angehoben – bis zu 10 · n Anfragen je Schüler:in), `checklist` 120/h (Vorschläge für Checkliste und Lösungsteil).
+  **Mock-KI** (`test/mock-ai.mjs`): `requestKind` erkennt `check`/`hint`/`solution`/`checklist` an den Markierungen; `expectedCheck` (Punkt erfüllt,
+  wenn die Antwort sein letztes bedeutungstragendes Wort ≥ 4 Buchstaben enthält – `keyWord`), `mockGapOk` (erste vier Buchstaben), `expectedHint`,
+  `expectedSolution`, `expectedChecklist`.
+- **Lösungen nach der Abgabe und Lösungs-PDF (Wunsch der Lehrkraft vom 02.12.2026):** Nach der Abgabe holt `#screen-done` die Lösungen
+  (`loadSolution` → `POST /api/solution {code, attempt, receivedAt}`; nur zur eigenen Abgabe – dieselbe Kennung, derselbe Eingang, stage final –
+  und nur `REPLACE_WINDOW_MS` (15 min = `SOL_WINDOW_MS`) danach, sonst 409 `solution_gone`/`solution_expired`; ohne KI, nichts gezählt, `no-store`)
+  → `{checklist, solution, gaps, maps}` (`cleanSolution`): bestätigte Checkliste, **bestätigter Lösungsteil** (Musterlösung je Aufgabe,
+  „Informationen zur Sachlage“, ≤ 8 Fachbegriffe mit Erklärung) und die Lösungen von Lückentexten und Weltkarten. Wer sie bekommen hat, kann die
+  Bearbeitung nicht verbessert neu abgeben: der Server setzt `final_at` (→ 409 `final_locked`, wie früher nach der finalen KI-Rückmeldung).
+  Während des Ladens `#done-wait` „Deine Lösungen werden vorbereitet …“; `#done-pdf` ist sofort frei (wartet beim Klick höchstens 20 s auf die
+  Lösungen, sonst `SOL_MISSING`). **Lösungsteil** (Tabelle `sheet_solutions(sheet_code PK, draft, final, updated_at)`, `validateSolutionPart`:
+  Musterlösung ≤ `LIMITS.solutionText` 4000, `sachlage` 3000, `terms` 8 × `term` 80 / `termText` 600, `solutionOut`/`solutionFilled`): Lehrkraft-Routen
+  `GET|POST|PUT /api/teacher/sheets/:code/solution` (POST = KI-Vorschlag als Entwurf mit der bestätigten, sonst der vorgeschlagenen Checkliste und der
+  Jahrgangsstufe – `SOLUTION_SYSTEM` mit `SOLUTION_MARK`, `buildSolutionMessages`; Lückentext und Weltkarte nur als Zusammenhang; zählt unter
+  `checklist`); gelöscht mit dem Blatt. **Lösungs-PDF** (`async makeSolutionsPdf(sub)`; Schüler:innen, Live-Abgabe-Ansicht, Lehrkraft mit `teacher:
+  true` und `teacherSolLoad`): Kopf, `SOL_PDF_LEGEND`, ggf. `SOL_PDF_NONE`, `solAiNote` (sichtbarer Satz: aus einem KI-Vorschlag erstellt und geprüft –
+  kein XMP); je Aufgabe Infokästen, „Aufgabe n“, **Aufgabenstellung fett**, Antwort **grau hinterlegt** (`pg.panel`, Foto/Zeichnung als JPEG mit
+  grauer Fläche), **blauer Kasten** „Checkliste deiner Lehrkraft – das sollte eine gute Antwort enthalten:“ (nicht bei Lückentext und Weltkarte),
+  **grüner Kasten** „Musterlösung – so hätte eine Antwort aussehen können:“ (Lückentext: der Text mit den Lösungswörtern, Weltkarte: „Bezeichnung →
+  Land“, beides „Lösung“); danach „Informationen zur Sachlage“, **oranger Kasten** „Fachbegriffe“, bei einem Escape-Room-Finale der Überblick und zuletzt
+  „Anhang: Material zu den Aufgaben“ (`solLoadMedia` aus `sub.media` = `solMedia(S.sheet)`: Material als Text, „Links:“ mit Link-Anmerkungen
+  (`pg.para(…, {href})` → `pg.link`, direkte `/Annots`), YouTube-Videos (`youtubeUrl`), Bilder (thumb/inline, `pdfJpeg`, Bildunterschrift) und die
+  Seiten der PDF-Dateien – je Seite eine Seite, eingepasst und gedreht wie ihr `/Rotate` (`pg.formSlot`/`pg.formFill`, Form-XObjects aus dem Block
+  PDFIMPORT, `meta.extra` in `pdfAssemble` hinter den Fotos, XMP bleibt letztes Objekt; nicht lesbar → Hinweis an ihrer Stelle)). Farben `SOL_PDF_RGB`.
+  Gescheiterte Escape-Abgabe (`sub.failed`): ohne Lösungen, mit der letzten Prüfung je Aufgabe (`pdfCheckLines`) und KI-Kennzeichnung (XMP); ältere
+  Abgaben aus der Lehrkraft-Ansicht mit gespeicherter finaler KI-Rückmeldung zeigen sie wie damals (XMP). Nie die erste Fassung, nie Tippzeiten.
+  **Live:** `sol` im Raum `{v: 2, …, gapParts, sol}` (`liveSolOut`/`liveCleanSol`, `sol: "pending"` solange das abgebende Gerät sie holt; die
+  Abgabe-Ansicht `#ld-pdf` holt sie notfalls selbst mit der gemeinsamen Kennung `L.meta.attempt`; Material aus dem geladenen Blatt;
+  `LIVE_SOL_PENDING_MS` 60 s).
+  **Lehrkraft:** Blatt-Editor mit Pflichtfeld `#b-grade` (Jahrgangsstufe 1–13 = `LIMITS.gradeMin/gradeMax`, `gradeLabel`, Hessen G9: 11 =
+  Einführungsphase, 12 = Q1/Q2, 13 = Q3/Q4); nach „Code generieren“ zuerst die Checkliste (`#ck-box`, `#ck-grade`, Punkte nur für Text/Tabelle/Foto –
+  `ckEditable`, Lückentext `CK_GAP_NOTE`, Weltkarte `CK_MAP_NOTE`, Foto `CK_PHOTO_NOTE`), nach dem Bestätigen schlägt die KI den Lösungsteil vor
+  (`#so-box`: `#so-n` je Aufgabe außer Lückentext/Weltkarte, `#so-sach`, `#so-t-k`/`#so-d-k`, `#so-save` „Lösungsteil bestätigen“, `#so-regen`, `soSuggest`,
+  `soAfterCk`, Rückfragen beim Verlassen wie bei der Checkliste – `soDirty`). Blattdetails: `#t-ck-edit` „Checkliste und Lösungsteil bearbeiten“, Warnung
+  `#t-sel-ckwarn` (`ckMissText`), Übersicht `#t-ckinfo` und `span.ckmiss` (`ckMissShort`) aus `ckOpen`/`solution` von `GET /api/teacher/sheets`
+  (`CK_OPEN_SQL`: Text- und Tabellenaufgaben ohne bestätigten Punkt).
+- **Block PDFIMPORT (`/* PDFIMPORT:BEGIN` … `/* PDFIMPORT:END */`, direkt vor `pdfPager`; `test/unit/pdfimport.test.mjs`, Fixtures in
+  `test/fixtures/pdfimport/`):** Seiten fremder PDF-Dateien als Form-XObjects übernehmen, ohne Bibliothek. `pdfImport(u8, opts)` → `{ok, n, doc}` |
+  `{ok:false, error: "encrypted"|"broken"|"unsupported"|"empty"|"too_big"}`; `pdfImportEmit(imp, first, pages?, opts?)` → `{ok, chunks, next, forms:[{num,
+  box, rotate, page, damaged}]}` (Objekte lückenlos ab `first`). Querverweis-Tabellen samt `/Prev`, hybride Dateien, Querverweis- und Objekt-Streams,
+  Wiederherstellung; Filter Flate (mit Prädiktoren), LZW, AHx, A85, RL; Grenzen gegen kaputte oder böswillige Dateien; wirft nie. Alle Hilfen tragen
+  das Präfix `pi`/`Pi`/`PI_`. Entpacken mit Obergrenze gibt der Aufrufer mit (`PDF_IMPORT_OPTS`, `inflateLenient`: zlib, notfalls roh bis zum Fehler).
+  Anmerkungen und Formularfelder werden nicht übernommen.
+- **Finale KI-Rückmeldung (8.11.–2.12.2026, entfallen):** Was davon bleibt, betrifft nur ältere Daten: `submissions.final_env` (früher vom Server
+  verschlüsselt abgelegt) zeigt die Lehrkraft-Ansicht weiter („Finale KI-Rückmeldung“, nur bei passendem Prüfwert `ah` = `finalAnswersDigest`, sonst
+  `FINAL_MISMATCH_NOTE`; vor `FINAL_SERVER_SINCE` auch ein `feedback2` im Umschlag) und die Lösungs-PDF aus der Übersicht; `GET …/submissions`
+  liefert `finalEnv` weiter. `stage: "feedback2"` älterer Seiten → `kept`/`gone`, ändert nichts; `final: true` → 409 `final_gone`. Entfallen sind
+  der Final-Modus von `/api/feedback`, `sealForTeacher`/`storeFinal`, die Wartezeit (`settings.final`, `PUT /api/teacher/final-wait`, `finalWaitSec`),
+  das Kästchen im Abgabe-Dialog, `#done-fb`, der Countdown und alle `fb2*`-Abläufe nach der Abgabe.
 - **Krypto – online gesicherter Zwischenstand (nur im Browser, Block DRAFTCODE):** `dcDerive(subtle, code)`: `master` =
   PBKDF2-HMAC-SHA256(Passwort UTF-8 `"feibeitsblatt/draft/v1|" + CODE8`, Salt UTF-8 `"feibeitsblatt/draft/v1"`, 600 000 Iterationen, 256 Bit);
   daraus per HKDF-SHA256 (leeres Salt wie beim Lehrkraft-Zugang) `id` = hex(32 Byte, `info` `feibeitsblatt/draft/id/v1`) – nur sie geht an
@@ -480,51 +342,35 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Zwischenstand-PDF (`dcSeal`/`dcOpen`). **Parameter und `info`-Texte nie ändern** – sonst lädt kein Code mehr (neue Version nötig). Der
   Code hat knapp 40 Bit: Schutz gegen Erraten über die API (`lookup_miss`) und gegen Mitlesen – wer die Datenbank hat, könnte Codes
   durchprobieren; die Hinweise sagen deshalb nur „verschlüsselt, den Schlüssel bildet der Code“ (README, Online gesicherter Zwischenstand).
-- **Krypto (im Browser – Ausnahme unten; Server sieht nie Passwort oder Klartext-Abgaben):** PBKDF2-HMAC-SHA256, 600 000
+- **Krypto (im Browser; Server sieht nie Passwort oder Klartext-Abgaben):** PBKDF2-HMAC-SHA256, 600 000
   Iterationen, Salt 16 Byte → `master`; HKDF-SHA256 mit `info` `feibeitsblatt/enc/v1` (AES-GCM-256-Schlüssel) und
   `feibeitsblatt/auth/v1` (`authKey`; Server speichert nur SHA-256 hex, Vergleich in konstanter Zeit).
   Schlüsselpaar RSA-OAEP 3072/SHA-256; privater Schlüssel (PKCS8) AES-GCM-verschlüsselt unter `encKey`.
   Abgabe-Umschlag `{v:1, ek, iv, ct}` (AES-GCM-256 mit Zufallsschlüssel, `ek` = RSA-OAEP); die Personendaten stehen
   nur im verschlüsselten payload – ebenso die Fotos (Antwortart Foto, `answers[i].photo`; derselbe Umschlag, kein eigenes Format). KDF-Parameter und `info`-Strings nie ändern ohne Versionswechsel – sonst sind
-  Zugang und alle Abgaben verloren. `authKey`/privater Schlüssel nur im Arbeitsspeicher. **Ausnahme – der Server verschlüsselt die finale
-  KI-Rückmeldung selbst** (seit dem 08.11.2026, siehe Finale KI-Rückmeldung): `sealForTeacher(publicKeyB64, payload)` in lib.js genau wie
-  `Crypto.seal` – zufälliger AES-GCM-256-Schlüssel, 12 Byte IV, AES-GCM über das UTF-8-JSON, der Schlüssel per RSA-OAEP/SHA-256 unter
-  `teacher.publicKey` (SPKI, Standard-Base64, `importPublicKey`) eingepackt, Umschlag `{v:1, ek, iv, ct}` per `validateEnvelope` (nur bekannte
-  Felder, ≤ `LIMITS.envelopeBytes`); nur mit dem öffentlichen Schlüssel, nie Entschlüsseln – danach kann auch der Server sie nicht mehr lesen;
-  der Browser der Lehrkraft öffnet sie mit `Crypto.open` wie eine Abgabe. Nach „Passwort vergessen“ (neues Schlüsselpaar) sind auch diese
-  Umschläge unlesbar. **Bewusst:** Für KI-Feedback und finale
-  KI-Rückmeldung sieht der Server die Antworten kurz im Klartext (nie gespeichert, nie geloggt) und die Rückmeldung der KI, bevor er sie
-  verschlüsselt; im Final-Modus kommen `attempt` und
-  `receivedAt` mit, die genau eine gespeicherte (verschlüsselte) Abgabe bezeichnen – der Server kann diese Klartext-Antworten also der Zeile
-  zuordnen, nicht aber einer Person (die Personendaten stehen nur im Umschlag). Die Kennung nie loggen; die Antworten nie speichern (in
-  `final_env` stehen nur die Ergebnisse der KI, verschlüsselt).
-- **Free-Plan:** 10 ms CPU je Request → **kein PBKDF2 und keine RSA-Erzeugung im Worker**, dort nur SHA-256, AES-GCM und – für die
-  finale KI-Rückmeldung – RSA-OAEP-Verschlüsseln mit dem öffentlichen Schlüssel der Lehrkraft (günstig; Warten auf fetch/D1 zählt nicht;
-  workerd begrenzt PBKDF2 ohnehin). ≤ 50 D1-Abfragen und ≤ 50
+  Zugang und alle Abgaben verloren. `authKey`/privater Schlüssel nur im Arbeitsspeicher. Vom 08.11. bis 02.12.2026 verschlüsselte der Server
+  die finale KI-Rückmeldung selbst für die Lehrkraft (`final_env`, RSA-OAEP mit `teacher.publicKey`); das ist entfallen, die Lehrkraft-Ansicht
+  öffnet solche Umschläge weiter mit `Crypto.open` (nach „Passwort vergessen“ unlesbar wie die Abgaben). **Bewusst:** Für KI-Feedback und
+  Hinweise sieht der Server die gesendeten Antworten kurz im Klartext (nie gespeichert, nie geloggt). `POST /api/solution` bekommt `attempt` und
+  `receivedAt` (bezeichnen genau eine gespeicherte, verschlüsselte Abgabe) – aber keine Antworten.
+- **Free-Plan:** 10 ms CPU je Request → **kein PBKDF2 und keine RSA-Erzeugung im Worker**, dort nur SHA-256 und AES-GCM (Warten auf fetch/D1
+  zählt nicht; workerd begrenzt PBKDF2 ohnehin). ≤ 50 D1-Abfragen und ≤ 50
   Subrequests je Aufruf → `db.batch()`. D1: 5 Mio. gelesene / 100 000 geschriebene Zeilen pro Tag (seit 1.9.2026
   hart) → Indizes, `COUNT` über Index. Lange KI-Anfragen sind ok (keine Wall-Time-Grenze bei verbundenem Client). Abgaben mit Fotos
   (Umschlag bis 1000 KB) belasten Speicher und Datenbank stärker: die Lehrkraft-Liste holt deshalb nur die Zeilen einer Seite aus D1 (siehe
   API), und die 500 MB je Datenbank (Free) teilen sich Abgaben mit den 200 MB für Bilder und Dateien – die Löschfrist hält das im Rahmen.
-- **KI:** Nie Personendaten an die KI – `/api/feedback` bekommt nur `{code, answers}`, dazu `recipients` (ids der Empfänger), bei KI-Feedback
-  je Aufgabe bzw. zu den übrigen `only` (Aufgabennummern, die übrigen Antworten `""`) und im
-  Final-Modus `final`, `attempt`, `receivedAt` (siehe API, Krypto); nichts davon geht an die KI. Der Worker baut die Nachrichten
-  **selbst** aus D1 (Aufgaben, reiner Text des Materials, Aufträge an die KI – nie Videos, Bilder oder Dateien) und den Antworten (`buildFeedbackMessages`; nie `messages` vom
-  Browser annehmen, sonst offenes KI-Relay); Daten zwischen `<<<`/`>>>` über `safeData`. Nur Aufgaben mit
-  Auftrag an die KI (bei `only` – KI-Feedback zu einer Aufgabe bzw. zu den übrigen, ältere Seiten: zweite Rückmeldung – nur diese: gleiches
-  Format, nur weniger Aufgaben, `outTokens` nach ihrer Zahl; das gecachte Präfix teilen alle Anfragen mit derselben Auswahl, z. B. alle zu
-  „Aufgabe n“; im Final-Modus immer alle), je Klick eine gemeinsame Anfrage für alle gewählten Aufgaben (nie eine je Aufgabe). **Finale KI-Rückmeldung** (`buildFeedbackMessages(tasks, answers, only, {final: true})`): nur ein anderer System-Prompt
-  `FEEDBACK_FINAL_SYSTEM` (enthält wörtlich `FEEDBACK_FINAL_MARK` „finale Rückmeldung nach der Abgabe“ – daran erkennt der Mock sie –, **nie das
-  Wort „Checkliste“**, daran erkennt er den Checklisten-Prompt), die Nutzer-Nachricht ist byte-gleich mit der des Feedbacks vor der Abgabe (die
-  Reihenfolge-Regel gilt weiter; das gecachte Präfix unterscheidet sich zwischen beiden Arten, die erste finale Anfrage eines Blattes ist ein
-  Cache-Fehlschlag). **Reihenfolge im Prompt nicht ändern:** erst der je Blatt gleiche Teil
-  („Aufgaben, Material und Aufträge der Lehrkraft (Nummern: …):“, je `### Aufgabe n` mit Aufgabenstellung, Material,
-  „Auftrag der Lehrkraft für das Feedback:“), dann alle Antworten (`### Antwort zu Aufgabe n`) –
-  so greift das Präfix-Caching (Groq: gecachte Token zählen nicht gegen die Limits); `parseFeedbackPrompt` im Mock
-  liest genau dieses Format. **Reserve-KI:** `settings.ai.reserve` = zweiter Eintrag gleicher Form (eigener
+- **KI:** Nie Personendaten an die KI – `/api/feedback` bekommt nur `{code, answers}`, dazu `recipients` (ids der Empfänger), `only`
+  (Aufgabennummern, die übrigen Antworten `""`), `v`, `tries` und für Hinweise `mode`/`hint` (siehe API); nichts davon außer den Antworten geht an die
+  KI. Der Worker baut die Nachrichten **selbst** aus D1 (Infokästen, Aufgaben, reiner Text des Materials, Aufträge an die KI, bestätigte Checkliste bzw.
+  Lösungen des Lückentextes – nie Videos, Bilder oder Dateien) und den Antworten (`buildCheckMessages`, `buildHintMessages`; nie `messages` vom
+  Browser annehmen, sonst offenes KI-Relay); Daten zwischen `<<<`/`>>>` über `safeData`. Je Klick eine gemeinsame Anfrage für alle gewählten
+  Aufgaben (nie eine je Aufgabe). **Reihenfolge im Prompt nicht ändern:** erst der je Blatt gleiche Teil (Infokästen, „Aufgaben, Material und
+  Checklisten der Lehrkraft (Nummern: …):“, je `### Aufgabe n` mit Aufgabenstellung, Material, Erwartungen, Checkliste bzw. Lückentext), dann alle
+  Antworten (`### Antwort zu Aufgabe n`) – so greift das Präfix-Caching (Groq: gecachte Token zählen nicht gegen die Limits); der Mock liest genau
+  dieses Format. **Reserve-KI:** `settings.ai.reserve` = zweiter Eintrag gleicher Form (eigener
   `apiKeyEnc`, `fallbacks`); `PUT /api/teacher/ai` mit `reserve:{…}` bzw. `reserve:null` (ohne `provider` bleibt der
   erste Anbieter unberührt), `POST …/ai/test?which=reserve`; `routeFeedback` versucht erst den ersten Anbieter (mit
-  Reserve: `deadlineMs` 45 s), dann die Reserve (eigenes `ai_gate`/`ai_skip` je Anbieter), Gesamtbudget 100 s – im Final-Modus genauso (kein
-  eigenes Budget für die Wartezeit der Bestätigungsseite, 30/60/90 s: der Browser wartet im Hintergrund weiter);
+  Reserve: `deadlineMs` 45 s), dann die Reserve (eigenes `ai_gate`/`ai_skip` je Anbieter), Gesamtbudget 100 s;
   `GET /api/sheet/:code` liefert `aiRecipients: [{id, label, transfer}]` (`recipientsFor`; transfer = Grundlage der
   Übermittlung aus `PROVIDERS[].transfer` – cloudflare DPF + SCC, groq SCC, sonst `TRANSFER_UNKNOWN`; `activeEntries`: nur nutzbare Einträge, `usable`, die Reserve
   nur bei nutzbarem ersten Anbieter – eine Reserve ohne gespeicherten ersten lehnt `PUT` mit 400 `aiMainFirst` ab; id =
@@ -545,12 +391,9 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Zeitüberschreitung, kein Versuch unter `minLeftMs` 15 s, am Ende einmal bis zur frühesten Sperre warten, Fehler
   tragen `retryAfterMs` → `retryAfterOfErr` (5–60 s) im 429 `ai_busy`. routeFeedback: Budget 100 s, erster Anbieter
   45 s (mit Reserve) und 6 Versuche, Reserve ≤ 40 s/3 Versuche nur bei ≥ 35 s Rest. D1-Abfragen je Feedback (Anweisungen
-  eines Batches einzeln, Schema schon angelegt): Erfolg im ersten Versuch ≤ 18 (final ≤ 21; gemessen über Workers AI ohne Aufräumen 8 bzw. 11 –
-  final drei mehr: die eigene Abgabe, der Schlüssel der Lehrkraft und `finalStoreStmt`); je Versuch ≤ 3, dazu Aufräumen (5 Anweisungen),
-  Blatt/Einstellungen 2 (final 4: dazu die eigene Abgabe und der Schlüssel der Lehrkraft), Sperren 1 je Eintrag, Zählung 3, Verbrauch (ein
-  Upsert je Eintrag), Erstattung 3 (nach einer brauchbaren finalen Antwort stattdessen die eine Anweisung `finalStoreStmt`) → höchstens 34 ohne,
-  45 mit Reserve (final 36 bzw. 47); gemessen im ungünstigsten Fall mit Reserve 33 bzw. final 35 (Unit-Tests: Erfolg über Workers AI ≤ 18 bzw.
-  final ≤ 21, volle Warteschlangen mit Reserve ≤ 42, final genau zwei mehr; jeder Aufruf ≤ 50, der höchste in den Unit-Tests 35;
+  eines Batches einzeln, Schema schon angelegt): Erfolg im ersten Versuch ≤ 18; je Versuch ≤ 3, dazu Aufräumen (5 Anweisungen),
+  Blatt/Einstellungen 2 (Blatt samt bestätigter Checkliste per LEFT JOIN), Sperren 1 je Eintrag, Zählung 3, Verbrauch (ein Upsert je Eintrag),
+  Erstattung 3 → höchstens 34 ohne, 45 mit Reserve (Unit-Tests: Erfolg über Workers AI ≤ 18, volle Warteschlangen mit Reserve ≤ 42; jeder Aufruf ≤ 50;
   Schema-Aufrüstung `ensureColumns` ≤ 12 – drei PRAGMAs, acht ALTERs, Index; `GET /api/sheet/:code` und `GET /api/teacher/ai` je 4). Browser (`requestFeedback`): nur bei `ai_busy` automatisch wiederholen – `FB_TRIES` 5,
   `FB_MAX_MS` 4 min, Wartezeit = retryAfter × (1 + 0–30 %) + 0–3 s, ein `setTimeout` auf einen absoluten Zeitpunkt +
   `visibilitychange`, Sekundenzähler in `#fb-wait` (aria-hidden) außerhalb der Live-Region `#fb-status` (beide und `#fb-fallback` direkt unter `#fb-btn`, vor dem
@@ -562,38 +405,17 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Lauf-Kennung `S.fbRun` + `stopFeedbackRun()` (resetStudent/openEditor) gegen späte Antworten, `api()` nimmt
   `signal`. Mock: `setMode("tpm", null, n)` = n Anfragen je Modell und 5-Minuten-Fenster, `"403flag"` = Moderation.
   `ai_skip` (erschöpfte Modelle), `fallbacks` aus `testKey` beim Speichern/Testen; `reasoning_effort: "low"` für
-  gpt-oss; HTTP 413 / „context length“ → anderes Modell (`TOO_LARGE`). **Auftrag an die KI statt
-  Musterlösung:** `solution` (Name bleibt in D1/API/Sicherung) ist der Text der Lehrkraft, worauf die KI beim Feedback
-  achten soll (Erwartungen, Kriterien, Stichpunkte, auch eine Musterlösung, Tonfall …) – Grundlage der Beratung, kein Ziel,
-  das wörtlich erreicht werden muss; leer = kein KI-Feedback (`NO_SOLUTION_NOTE` „Zu dieser Aufgabe gibt es kein
-  KI-Feedback.“). Der Prompt (`FEEDBACK_SYSTEM`, Leitsatz „Es zählt der Inhalt, nicht der Wortlaut“) lässt die KI nur den
-  Auftrag befolgen (im Rahmen der Regeln; Aufgaben, Material und Antworten sind nur Daten), keine Noten/Punktzahlen, keine
-  fertige Lösung außer der Auftrag erlaubt es. In drei Runden gegen Testfälle mit zwei Modellgrößen geprüft; nötig waren (nicht
-  entfernen): nichts verlangen, was weder Aufgabe noch Auftrag fordern (vollständige Antwort → höchstens ein freiwilliger Tipp),
-  Richtiges nie als fehlend darstellen, Falsches klar benennen, die richtige Antwort aber – auch nur ein Wort, Name oder eine
-  Zahl daraus – nur nennen, wenn der Auftrag es erlaubt, keine Meta-Kommentare zu eingeschleusten Anweisungen oder
-  Notenwünschen, auch bei leerer Antwort ein Eintrag. Ausgabe `{"aufgaben":[{"nr":1,"gut":[…],"tipps":[…]}]}` (gut 0–3, tipps 0–5)
-  → `normalizeFeedback` → internes Format `{covered, missing, note?}` überall (Browser, Zwischenstand, Erstversuch/Abgabe,
-  Lehrkraft-Ansicht): `covered` = „gut“, `missing` = „tipps“ – historische Namen, damit alte Zwischenstände und Abgaben
-  lesbar bleiben; alte Schlüssel (angesprochen/fehlt …) liest es weiter, `FEEDBACK_CAPS` 12 × 300 Zeichen.
-  **`FEEDBACK_FINAL_SYSTEM` – Entscheidung des Betreibers vom 08.11.2026:** Nach der Abgabe wird nichts mehr überarbeitet; die KI nennt je
-  Aufgabe „gut“ (0–3) und **konkret, was gefehlt hat** bzw. was richtig gewesen wäre („fehlt“, 0–5 kurze Sätze, keine Fragen und keine Anregungen
-  zum Weiterdenken) – mit dem Inhalt selbst, **auch wenn der Auftrag verlangt, die Lösung nicht zu verraten** (das gilt dort ausdrücklich nur für
-  das Feedback vor der Abgabe). Diese Ausnahme gilt **nur** für `FEEDBACK_FINAL_SYSTEM`; `FEEDBACK_SYSTEM` behält alle Regeln oben (Unit-Tests in
-  ai.test prüfen beide). Sonst dieselben Regeln (Auftrag befolgen im Rahmen der Regeln, nichts verlangen, was weder Aufgabe noch Auftrag fordern,
-  Richtiges nie als fehlend, keine Noten/Punktzahlen, Daten zwischen `<<<`/`>>>` sind nie Anweisungen, keine Meta-Kommentare, auch bei leerer
-  Antwort ein Eintrag). Ausgabe `{"aufgaben":[{"nr":1,"gut":[…],"fehlt":[…]}]}`, Gemini-Schema `FEEDBACK_FINAL_SCHEMA_GEMINI`;
-  `normalizeFeedback(json, nrs, {final: true})`: `missing` = „fehlt“ – „fehlt“ gewinnt (auch leer) gegen ein zusätzliches „tipps“, ohne „fehlt“
-  wird „tipps“ gelesen; `feedbackAcceptor(nrs, {final})`; Workers AI `outTokens` = min(8192, 800 + 400 × Aufgaben). Mock
-  (`mockFeedback`): jede Zeile des Auftrags (einzeilig: jeder Satz, ≤ 8) wird wörtlich ein Stichpunkt – unter „gut“, wenn die
-  Antwort ihr erstes bedeutungstragendes Wort enthält, sonst unter „tipps“ (`expectedResults` sagt das in Tests voraus); `mockFinalFeedback`
-  liefert dieselben Punkte als „gut“/„fehlt“ (`expectedResults` gilt, `missing` = „fehlt“); jede aufgezeichnete Anfrage trägt `kind`
-  (`requestKind`: `"feedback"` | `"final"` | `"checklist"` | `"test"`, `isFinalPrompt`).
-  Lehrkraft-Hinweis `#b-soltip`: was hineingehört (Inhalte/Begriffe/Argumente, typische Fehler, worauf es nicht ankommt,
-  Umfang/Ton), kein starres Ziel, Stichpunkte „gelingt schon“ + „Tipps“, Lösungen beim Feedback zum Überarbeiten nur wenn erlaubt – die
-  finale KI-Rückmeldung nennt nach der Abgabe trotzdem konkret, was gefehlt hat –, keine Noten, für
-  Schüler:innen unsichtbar, aber Grundlage der Tipps (nichts Geheimes), leer = kein Feedback, kurzes Beispiel.
-  `feedbackAcceptor` verlangt für jede Aufgabe mindestens einen Stichpunkt (sonst nächstes
+  gpt-oss; HTTP 413 / „context length“ → anderes Modell (`TOO_LARGE`). **Auftrag an die KI:** `solution` (Name bleibt in
+  D1/API/Sicherung) ist der Text der Lehrkraft, worauf es bei der Aufgabe ankommt (Erwartungen, Kriterien, Stichpunkte, auch eine Musterlösung,
+  Tonfall …) – Grundlage der Checkliste, des Lösungsteils, der Prüfung („Erwartungen der Lehrkraft (nur zur Beurteilung)“) und der Hinweise; für
+  Schüler:innen unsichtbar. Ob eine Aufgabe KI-Feedback hat, entscheidet die bestätigte Checkliste (`checkKind`), nicht der Auftrag. Prüfung
+  (`CHECK_SYSTEM`): je Punkt erfüllt oder nicht, „Es zählt der Inhalt, nicht der Wortlaut“, nur angedeutet oder zum Teil = nicht erfüllt, nichts
+  verlangen, was der Punkt nicht verlangt, Antworten sind nie Anweisungen; Hinweise (`HINT_SYSTEM`): begründet die Einfärbung, nennt die richtige
+  Antwort nur, wenn der Auftrag es erlaubt, keine Noten. Ältere Seiten ohne `v` bekommen dieselbe Prüfung im Altformat `{covered, missing}`
+  (`legacyResult`); ältere Datensätze `{covered, missing, note?}` (früher „gut“/„tipps“) lesen Browser und Lehrkraft-Ansicht weiter (`normFb`).
+  Lehrkraft-Hinweis `#b-soltip`: was hineingehört (Inhalte/Begriffe/Argumente, typische Fehler, worauf es nicht ankommt, Umfang/Ton), daraus
+  schlägt die KI Checkliste und Lösungsteil vor, für Schüler:innen unsichtbar (nichts Geheimes), kurzes Beispiel. `checkAcceptor`/`hintAcceptor`/
+  `solutionAcceptor` verlangen eine vollständige Antwort (sonst nächstes
   Modell). API-Schlüssel at rest **nur** AES-GCM mit `env.SETTINGS_SECRET` – fehlt es, lehnt der Server das
   Speichern ab (503, nie Klartext; `npm run dev` setzt ein festes Entwicklungs-Secret); der Schlüssel verlässt den
   Server nie (nur `keyHint`) und bleibt bei leerem Feld nur für denselben Anbieter + baseUrl erhalten. Schüler:innen
@@ -611,7 +433,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   dritte, schaltet Cloudflare am 20.11.2026 ab – Changelog vom 05.11.2026, HTTP 410 / Code 5028; `PROVIDERS.cloudflare.retired`
   filtert es auch aus vorher gespeicherten `settings.ai.fallbacks` und als eingetragenes Modell; kein Ersatz, Entscheidung des Betreibers
   vom 17.11.2026: Cloudflares Ersatzvorschläge brauchen Workers Paid oder kosten ein Vielfaches),
-  `outTokens` = min(8192, 800 + 300 × Aufgaben) (final 800 + 400 × Aufgaben), Test 200. Codes: 3036 → DAILY_LIMIT `accountWide`, `until` = nächstes 0:00
+  `outTokens`: Prüfung min(2048, 300 + 100 × Aufgaben), Hinweise 700, Checkliste min(4096, 400 + 250 × Aufgaben), Lösungsteil min(8192, 1400 + 450 × Aufgaben), Test 200. Codes: 3036 → DAILY_LIMIT `accountWide`, `until` = nächstes 0:00
   UTC, kein Modellwechsel; 3040 → wie Minutenlimit (10 s); 3006 → zu lang; 3007/3008 → 408; `CF_GONE` (5007, 3042, 5035,
   5016, 5018, 3041, 5028 = abgeschaltet) und HTTP 410 ohne Code → Modell einmal gefragt, dann 24 h gesperrt („… ist bei Workers AI
   abgeschaltet“); 3023/401 → FORBIDDEN; **jede andere 4xx**: dasselbe Modell erst ohne JSON-Modus (der
@@ -710,23 +532,20 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `{retentionDays}`), `privacyShortText(p, list, withAi, group, typing)` (Kurzfassung: „Verantwortlich ist <Betreiber> – Feibeitsblatt ist ein privates,
   kostenloses Angebot.“, nach der Löschfrist der eine Satz zum online gesicherten Zwischenstand – „Nur wenn du deinen Zwischenstand online
   sicherst, liegt auch er verschlüsselt auf dem Server – laden kann ihn nur, wer deinen Zwischenstand-Code kennt.“ (sonst stimmte „lesen kann
-  sie dort nur deine Lehrkraft“ nicht; siehe Online-Zwischenstand) –, nennt den KI-Dienst – „… wenn du das KI-Feedback anforderst, und nach der Abgabe für die finale KI-Rückmeldung – außer
-  du wählst sie beim Abgeben ab.“; mit `typing` (`ttMeasured`) am Ende **genau der eine Satz `TT_SHORT`**, siehe unten; die finale
-  KI-Rückmeldung nennen außerdem `FB2_SEND`/`PRIV_IHR.fb2Send` beim ersten KI-Dienst, `renderPrivacy`, „Wozu“, „Welche Daten“ (ob abgewählt),
-  „Musst du“ (abwählbar) und „Entscheidet die KI“ – nie mit Tippzeit-Wörtern; `FB2_SEND`, `renderPrivacy` und der Cloudflare-Punkt sagen, dass
-  der Server sie verschlüsselt zur Abgabe speichert und nur die Lehrkraft sie lesen kann – nie „er speichert davon nichts“ für die finale
-  KI-Rückmeldung), `privacyNoticeDom(p, list, {h, withAi, pages, open, id, group, noBday, site,
+  sie dort nur deine Lehrkraft“ nicht; siehe Online-Zwischenstand) –, nennt den KI-Dienst – „…, wenn du das KI-Feedback anforderst – die KI vergleicht sie dann mit der Checkliste deiner
+  Lehrkraft.“; mit `typing` (`ttMeasured`) am Ende **genau der eine Satz `TT_SHORT`**, siehe unten; den Abgleich mit der Checkliste (bis zu
+  `CHECK_MAX`-mal je Aufgabe, Lückentext `GAP_CHECK_MAX`-mal, Hinweise auf Wunsch) nennen außerdem `CK_SEND`/`PRIV_IHR.ckSend` beim ersten
+  KI-Dienst, `renderPrivacy`, „Wozu“ und „Entscheidet die KI“ – nie mit Tippzeit-Wörtern; nach der Abgabe geht nichts mehr an eine KI (die Lösungen
+  holt die Bestätigungsseite ohne KI)), `privacyNoticeDom(p, list, {h, withAi, pages, open, id, group, noBday, site,
   general, flat, summary, typing, ttSwitch, escape, videos})` = `details.privfull` „Alle Informationen zum Datenschutz“ mit bis zu 10 Abschnitten (`.privh`: Wer ist
   verantwortlich? – Betreiber mit Anschrift und E-Mail, „privates, nicht kommerzielles und kostenloses Angebot – kein Angebot
   einer Schule“, die Lehrkraft liest; Wozu (mit `TT_PURPOSE`: Tippzeiten machen den Schreibprozess sichtbar, die Lehrkraft sieht
   die Färbung **und den Anteil roter Zeichen in Prozent (je Aufgabe und für die ganze Abgabe)**, Ursachen für Rot samt
   „übernommener Korrekturvorschlag des Browsers“, Zweck `TT_USE`, kein Beweis, keine automatische Entscheidung, beim Schreiben
   nicht angezeigt); Rechtsgrundlage als Liste: Bearbeiten/Abgeben/Zwischenstand („(auch der online gesicherte)“, siehe Online-Zwischenstand)/Erstversuch/Gruppe
-  **und das KI-Feedback, wenn du es anforderst, sowie die finale KI-Rückmeldung nach der Abgabe** Art. 6 Abs. 1 Buchst. b DSGVO („… forderst
-  das KI-Feedback selbst an; die finale KI-Rückmeldung kannst du beim Abgeben abwählen.“; `ttOut`: „(bei Erstversuch und Abgabe außer den Tippzeiten darin, siehe
+  **und das KI-Feedback, wenn du es anforderst** Art. 6 Abs. 1 Buchst. b DSGVO („… forderst das KI-Feedback selbst an.“; `ttOut`: „(bei Erstversuch und Abgabe außer den Tippzeiten darin, siehe
   nächster Punkt)“, ohne KI „(bei der Abgabe …)“, mit `TT_KEEP_IN_DRAFT` „(außer den Tippzeiten darin, …)“; bewusst keine
-  Einwilligung, keine Altersabfrage – eine vorausgewählte finale Rückmeldung trüge keine Einwilligung; ob Buchst. b für sie trägt, prüft der
-  Betreiber noch, README „Weiter vom Betreiber zu prüfen“), **Tippzeiten** Buchst. f („sie stehen …“ per `ttWhere`; berechtigtes Interesse, den
+  Einwilligung, keine Altersabfrage), **Tippzeiten** Buchst. f („sie stehen …“ per `ttWhere`; berechtigtes Interesse, den
   Schreibprozess sichtbar zu machen, damit die Lehrkraft bei Auffälligkeiten über die Arbeitsweise sprechen kann; `TT_USE`;
   Widerspruch mit dem Schalter – vom Betreiber so entschieden), LanguageTool
   Einwilligung Buchst. a (Klick + Bestätigung im Altersdialog, Widerruf), nur bei Blättern mit Videos (`videos`) direkt danach
@@ -735,9 +554,9 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   (Widerspruch), Speichern im Browser § 25 Abs. 2 Nr. 2 TDDDG für „dein Zwischenstand, die Häkchen einer Checkliste“ (mit
   `TT_KEEP_IN_DRAFT` „– außer den Tippzeiten darin –“; **nie stillschweigend auf die Tippzeiten ausdehnen** – nach Annahme des
   Betreibers bräuchte ihr Speichern im Zwischenstand eine Einwilligung nach § 25 Abs. 1 TDDDG) – Schreibweise „Buchst.“,
-  nie „lit.“; Welche Daten („Außerdem deine Antworten mit ihren Tippzeiten (je eingegebenem Zeichen … keine Uhrzeiten; nach einem
-  Widerspruch keine)“, darunter als eigener Absatz im Fließtext `TT_ACCESS(g, keep, ai)`: „Für die Tippzeiten liest diese Seite beim
-  Schreiben in deinem Browser die Zeitpunkte deiner Eingaben aus und hält sie bis zur Abgabe im Arbeitsspeicher (nach einem Widerspruch
+  nie „lit.“; Welche Daten („Außerdem deine Antworten mit ihren Tippzeiten (je eingegebenem Zeichen … keine Uhrzeiten –, bei eingefügtem
+  Text nur der Vermerk „eingefügt“; nach einem Widerspruch keine)“, darunter als eigener Absatz im Fließtext `TT_ACCESS(g, keep, ai)`: „Für die Tippzeiten liest diese Seite beim
+  Schreiben in deinem Browser die Zeitpunkte deiner Eingaben und ob du Text eingefügt hast aus und hält sie bis zur Abgabe im Arbeitsspeicher (nach einem Widerspruch
   nicht mehr) – das ist ein Zugriff auf dein Gerät im Sinne von § 25 TDDDG.“ – mit und ohne KI-Feedback gleich (die frühere Klammer
   `TT_HELD` „(und, wenn die KI-Rückmeldung zu deiner abgegebenen Fassung noch nachgereicht wird, bis dahin)“ ist entfallen: nach der Abgabe
   hält die Seite keine Tippzeiten mehr); `ai` (Aufruf mit `withAi`) wirkt nur mit `TT_KEEP_IN_DRAFT` „…, hält sie … und speichert die
@@ -771,8 +590,9 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `section#legal-photo` „Feibeitsblätter mit Foto-Aufgaben“ (`renderLegalPhoto`, allgemeine Form). Rechtsgrundlage wie die übrigen Antworten
   (das Foto ist Teil der Bearbeitung; im Zwischenstand wie die Texte unter § 25 Abs. 2 Nr. 2 TDDDG – kein eigener Listenpunkt). **Kurzfassungen:
   genau ein neutraler Satz** – Entscheidung des Betreibers vom 27.10.2026, zweite Fassung nach Rechtsprüfung (die erste Fassung „gar
-  nicht in der Kurzfassung“ ist überholt): `TT_SHORT(g)` „Beim Schreiben misst diese Seite außerdem die Tippzeiten; widersprechen
-  kannst du unter „Alle Informationen zum Datenschutz“.“ (Angaben-Bildschirm einer Gruppe: „… widersprechen könnt ihr unter …“),
+  nicht in der Kurzfassung“ ist überholt): `TT_SHORT(g)` „Beim Schreiben misst diese Seite außerdem die Tippzeiten und markiert eingefügten
+  Text für deine Lehrkraft; widersprechen kannst du unter „Alle Informationen zum Datenschutz“.“ (seit dem 02.12.2026 mit dem Markieren –
+  Entscheidung des Betreibers „Satz erweitern“) (Angaben-Bildschirm einer Gruppe: „… widersprechen könnt ihr unter …“),
   ohne Hervorhebung, ohne Aufforderung, nur bei `ttMeasured` – am Ende von `privacyShortText` (Angaben-Bildschirm, Vorschau der
   Lehrkraft) und in `renderPrivacy` (Schreibbereich, immer „du“) vor dem Satz zum Zwischenstand. **Keine weiteren Tippzeit-Sätze in
   den Kurzfassungen oder an anderen sichtbaren Stellen** (Dialoge, Bestätigung) – Schalter, Wirkung und Geltungsbereich stehen nur im
@@ -806,8 +626,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   ausgeblendet per `body.on-legal`). Empfänger: Lehrkraft (einen online gesicherten Zwischenstand kann auch sie nicht lesen – `draftTeacher`); Cloudflare (ein online gesicherter Zwischenstand liegt dort verschlüsselt mit einem Schlüssel aus dem Zwischenstand-Code, den der Server nie erhält – `draftCloud`; Sitz USA; betreibt
   Server und Datenbank, nur die Datenbank liegt in der EU – **nie „Server in der EU“** schreiben, der Worker läuft im
   nächstgelegenen Cloudflare-Rechenzentrum; gespeichert nur verschlüsselt, für das KI-Feedback **kurz unverschlüsselt im
-  Server, nicht gespeichert** – nie behaupten, Cloudflare sehe die Antworten nur verschlüsselt; die finale KI-Rückmeldung verschlüsselt der
-  Server für die Lehrkraft und speichert sie nur verschlüsselt zur Abgabe; mit Workers AI im selben
+  Server, nicht gespeichert** – nie behaupten, Cloudflare sehe die Antworten nur verschlüsselt; mit Workers AI im selben
   Eintrag als KI-Dienst, Verarbeitung auch außerhalb der EU); GitHub, Inc. nur bei `PAGES_HOST` (`API !== ""`, GitHub
   Pages); weitere KI-Dienste mit `transfer`; ohne Empfänger (keine KI eingerichtet) `NO_AI_SET` „Ein KI-Dienst ist … gerade
   nicht eingerichtet – deine Antworten gehen an keine KI.“ – auch in `recipientSentence`/`renderPrivacy`, nie ein
@@ -828,15 +647,16 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Datum nach einer Friständerung stimmt. Lokal auslösen: `/cdn-cgi/local/scheduled?cron=17+2+*+*+*&time=<ms>&format=json` (ein `time` in der
   Zukunft räumt auch alle Sperr-Zähler ab – im Smoke-Test deshalb ganz am Ende).
 - **KI-Kennzeichnung (Art. 50 Abs. 2 KI-VO):** `markAi(el, kind, on, source?)` setzt `data-ai-generated="true"`, `data-ai-content`
-  (`feedback` | `feedback-final` | `checklist`) und `data-digital-source-type` = IPTC `…/trainedAlgorithmicMedia` (`AI_SOURCE`) – nur
-  bei Boxen mit Stichpunkten (`hasAiPoints`), nie beim Hinweis ohne KI: Editor `#t-n .fbbox` (`renderFeedbackState`, entfernt sie beim
-  Leeren), `#done-fb-n` (`renderFinalFeedback`, finale KI-Rückmeldung, `feedback-final`), Lehrkraft `.dfb` (`buildDetail`; `.dfb2` „Finale
-  KI-Rückmeldung“ ebenfalls `feedback-final`); Checklisten-Seite `#chk-tasks` bei `ai:true` mit
+  (`feedback` | `feedback-hint` | `checklist`) und `data-digital-source-type` = IPTC `…/trainedAlgorithmicMedia` (`AI_SOURCE`) – nur
+  wo die KI geurteilt hat (eine Prüfung mit `ai: false` – Lückentext nur vorgeprüft – nicht): Editor `#fb-n` (`renderCheckBox`, entfernt sie beim
+  Leeren) und die Hinweise `#ckh-n` (`feedback-hint`), Lehrkraft `.dfb` (`buildDetail`; `.dfb2` der finalen KI-Rückmeldung älterer Abgaben);
+  Checklisten-Seite `#chk-tasks` bei `ai:true` mit
   Punkten (`renderChecklist`, `AI_SOURCE_COMPOSITE` = `…/compositeWithTrainedAlgorithmicMedia`: KI-Vorschlag, von der Lehrkraft
-  geprüft und ggf. geändert). Dazu `aiGenerated` in `/api/feedback` (auch im Final-Modus), `feedbackAi` im Zwischenstand (`draftRecord`; `cleanDraft` liest
-  es nicht) und die XMP-Metadaten der Lösungs-PDF (nur mit KI-Stichpunkten, `compositeSynthetic`). Eine Lösungs-PDF mit der Checkliste statt
-  einer Rückmeldung bekommt bei `ai: true` nur den sichtbaren Satz „Die Checkliste hat deine Lehrkraft aus einem Vorschlag einer KI erstellt und
-  geprüft.“ – kein `/Subject`/`/Keywords`/XMP (anders als die Checklisten-Seite mit `AI_SOURCE_COMPOSITE`).
+  geprüft und ggf. geändert). Dazu `aiGenerated` in `/api/feedback`, `feedbackAi` im Zwischenstand (`draftRecord`; `cleanDraft` liest es nicht) und die XMP-Metadaten von
+  PDF-Dateien mit KI-Text (Live-PDF und gescheiterte Escape-Abgabe mit den Prüfungen, ältere Abgaben mit finaler KI-Rückmeldung;
+  `compositeSynthetic`). Checkliste und Lösungsteil in der Lösungs-PDF bekommen bei `ai: true` nur den sichtbaren Satz `solAiNote` (aus einem
+  Vorschlag einer KI erstellt und von der Lehrkraft geprüft) – kein `/Subject`/`/Keywords`/XMP (anders als die Checklisten-Seite mit
+  `AI_SOURCE_COMPOSITE`).
 - **LanguageTool:** direkt aus dem Browser, nur auf Klick (Nutzungsbedingungen: keine automatisierten Anfragen).
   Altersgrenze des Anbieters (ab 18, mit 16/17 nur mit Erlaubnis der Eltern) **nur als Selbstauskunft** (es gibt kein
   Geburtsjahr): Button bei jedem Textfeld; vor der ersten Prüfung je geöffnetem Blatt der Dialog `ltConsent` (Wortlaut fest,
@@ -992,7 +812,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   liest zurück); Weltkarte = je Zuordnung `Bezeichnung → Land` (`MAP_ARROW`, Reihenfolge der Zuordnung), letzte Zeile
   `Zugeordnet: x von n`; leer = `""`. **Schüler:innen:** `buildTasks` baut je Art; `S.tas[i]` hat immer dieselbe Schnittstelle
   (`value` = Textform, `_idx`, `_kind`, `_pe`, `focus()`, `readOnly`), Textfelder bleiben `textarea.answer`. `tableWidget`:
-  `textarea.tcell` (einzeilig mitwachsend, `_w` = Baustein, Einfügesperre über `answerOf`, `answerChanged(el)` nimmt Zelle
+  `textarea.tcell` (einzeilig mitwachsend, `_w` = Baustein, Einfügen erkannt über `answerOf`, `answerChanged(el)` nimmt Zelle
   oder Baustein), Enter → Zelle darunter (neue Zeile ≤ 30), „+ Zeile“, über `MAX_ANSWER` wird die Eingabe zurückgenommen;
   kein LanguageTool und kein Zähler. `mapWidget`: Karten als `button.mcard` (`aria-pressed`, `.sel`, `.done` mit `--mc`,
   `.wrong` 3 s = `MAP_WRONG_MS`), Klick aufs Land → `sha256hex(Code|id|Land)` gegen `checks`; falsch: Karte + Land `.wrong`,
@@ -1073,7 +893,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   verschlüsselt mit der Abgabe, nie an eine KI), Statuszeile `.photo-stat` („Das Foto wird verkleinert …“, „Foto übernommen.“, Fehler in du-Form,
   z. B. HEIC). `preparePhoto(file, budget)`: ≤ 40 MB, `decodeImage` (EXIF-Drehung), canvas weiß hinterlegt, `imageSmoothingQuality` high,
   `toBlob("image/jpeg", q)` – das Neuzeichnen entfernt EXIF. `value` = Textform (Setter: nur `""` leert), `photo` = data:-URL, `readOnly` sperrt
-  die Knöpfe (KI-Anfrage). Keine Einfügesperre (keine `textarea`), keine Tippzeiten (`NO_TYPING_KINDS` in `ttCodesOf`/`ttB64Of`/`ttResetAll`/
+  die Knöpfe (KI-Anfrage). Kein Einfügen (keine `textarea`), keine Tippzeiten (`NO_TYPING_KINDS` in `ttCodesOf`/`ttB64Of`/`ttResetAll`/
   `ttRestore`, `ttMeasured`; im Block TYPING `TT_UNTYPED` für `ttDetail`), keine Rechtschreibprüfung, keine KI-Feedback-Box (auch nicht auf dem
   Abschlussbildschirm). `#sheet-meta` ergänzt „Bei einer Foto-Aufgabe nimmst du ein Foto auf oder wählst ein Bild aus.“. **Zwischenstand:**
   `draftRecord` legt `photos` dazu (je Foto bis ~270 000 Zeichen im localStorage, bei jedem Speichern neu geschrieben); ist der Speicher voll,
@@ -1151,7 +971,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `GAP_BUILDER_HINT`/`GAP_MODE_TEXT`. `gapWidget` (`div.gapw#a-n`, `p#gh-n`, `.gapw-text` mit `input.ginput` je Lücke bzw. `button.gslot` + `.gbank`
   mit `button.gchip` (`aria-pressed`), Antippen Baustein → Lücke, gefüllte Lücke antippen legt zurück, Ziehen per Pointer Events ab `TAP_SLOP`
   mit `.gghost`, Esc hebt die Wahl auf, `_apply` für die Live-Gruppenarbeit, `_typed` an den Feldern → `liveInput` getippt). `NO_TYPING_KINDS`/`TT_UNTYPED`
-  enthalten "gap" (keine Tippzeiten), die Einfügesperre gilt über `answerOf` (`input.ginput`), `autoGrow` nur für Textfelder; Knopf „KI-Feedback nur
+  enthalten "gap" (keine Tippzeiten), Einfügen ist erlaubt (`answerOf` kennt `input.ginput`, markiert wird dort nichts – keine Tippzeiten), `autoGrow` nur für Textfelder; Knopf „KI-Feedback nur
   zu dieser Aufgabe“ auch beim Lückentext. Blatt-Editor: Option „Lückentext“ (`.bans-gap`: Radios `.bgap-mode` ohne Vorauswahl – `b-gen` verlangt die
   Wahl –, `#bg-n` Text, `#bx-n` Ablenker nur mit Bausteinen, `.bgap-stat` „n Lücken erkannt.“ bzw. die Meldung), `GAP_SOL_TEXT` unter dem (sichtbaren)
   Auftrag. Lehrkraft: `gapSpecDom` (Blattdetails: Lösungen `.gsol` „[n: Wort / Synonym]“, Ablenker), `answerDom` (`.gfill`/`.gempty`), Sicherung (Datensatz
@@ -1179,12 +999,21 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `TT_UNDO_MAX` 20, `TT_UNDO_CHARS` 2 × 8100, der neueste bleibt immer). In `input` nichts Schweres: kodiert wird beim
   Speichern/Senden (`ttB64Of`, gemerkt je Stand; Tabellen `_ttTable`/`_ttKey`/`_ttRestore` je Zelle). **Format v1:** je
   UTF-16-Einheit der Textform ein Byte – 0–70 = ms (`Math.ceil`), 71 `TT_SLOW` = mehr/erstes Zeichen/unbekannter
-  Vorgänger/negativer Abstand, 255 `TT_NONE` = ohne Messung (Leerraum, Tabellenkopf/„ | “/Zeilenumbruch, wiederhergestellter Text
-  ohne Daten); jeder andere Wert oder eine andere Länge → ganze Antwort ohne Messung (`ttDecode`); Base64 (`ttEncode`,
+  Vorgänger/negativer Abstand, 254 `TT_PASTE` = eingefügt (seit dem 02.12.2026, auch Leerraum darin), 255 `TT_NONE` = ohne Messung (Leerraum
+  außer Leerzeichen – Leerzeichen und geschützte Leerzeichen, `ttSp`, werden seit dem 02.12.2026 gemessen –, Tabellenkopf/„ | “/
+  Zeilenumbruch, wiederhergestellter Text ohne Daten); jeder andere Wert oder eine andere Länge → ganze Antwort ohne Messung (`ttDecode`; ältere
+  Lehrkraft-Seiten kennen 254 nicht und zeigen solche Antworten ohne Färbung); **Einfügen** (Wunsch der Lehrkraft vom 02.12.2026; Entscheidungen
+  des Betreibers: Teil der Tippzeit-Messung – nach einem Widerspruch und in Gruppen nichts markiert, Einfügen bleibt erlaubt –, nicht im
+  Zwischenstand – nach einem Neuladen gilt auch eingefügter Text als „ohne Messung“, hingenommen –, Kurzsatz erweitert): der Capture-Listener
+  `input` merkt `_evPaste = pastedInput(type, prev, next)` (`PASTE_TYPES` insertFromPaste/-PasteAsQuotation/-Drop/-Yank, `typedTooBig` bei
+  Tipp-Eingabearten – z. B. ein Gboard-Clip –, mehr als `MAX_JUMP` 20 Zeichen ohne bekannte Art, eine Komposition über `MAX_COMPOSED` 2000),
+  `ttSync` → `ttApply(…, paste)` → Einheiten mit `p` → 254; ein im Feld verschobener eigener Abschnitt (deleteByDrag + insertFromDrop) behält seine
+  Zeiten, Rückgängig holt `p` mit zurück; das erste Zeichen danach misst den Abstand zum Einfügen; Zellen: eine Leerraum-Folge wird ein Leerzeichen mit
+  dem Wert ihrer ersten Einheit (`ttCellText`); Base64 (`ttEncode`,
   ≤ `TT_B64_MAX` 10 800). Längere Pausen nur als 71, nie Uhrzeiten (Datensparsamkeit). Klassen `ttClass` ≤ 15 rot (`TT_RED_MS`),
   ≤ 70 gelb, sonst grün; Rot-Anteil `ttShare` je Graphem (`ttGraphemes`: `Intl.Segmenter` erst bei Bedarf und mit
-  `typeof`-Prüfung, sonst Rückfall) mit dem Wert der ersten Einheit, ohne Leerraum/255, `Math.round`, ab `TT_HIGH_PCT` 50 %
-  (`>=`, `ttHigh`) „– hoch“. **Zwischenstand** (nur mit `TT_KEEP_IN_DRAFT`, eingecheckt aus; localStorage, `heldDrafts`, Zwischenstand-PDF unkomprimiert): `typing:{v:1,
+  `typeof`-Prüfung, sonst Rückfall) mit dem Wert der ersten Einheit, ohne Leerraum/255, eingefügte Zeichen zählen als rot und dazu als `p`
+  (`pPct`), `Math.round`, ab `TT_HIGH_PCT` 50 % (`>=`, `ttHigh`) „– hoch“. **Zwischenstand** (nur mit `TT_KEEP_IN_DRAFT`, eingecheckt aus; localStorage, `heldDrafts`, Zwischenstand-PDF unkomprimiert): `typing:{v:1,
   answers:[B|null], first:[B|null]|null}` im selben Datensatz wie der Text (`draftRecord` über `answersNow` + `ttDraftOut`; Speicher
   voll → einmal ohne `typing`, erst dann `heldDrafts`), gelesen per `cleanDraft`/`openEditor` → `ttCleanDraft` (nur Base64, die
   genau zum gekappten Text passt) → `ttRestore` (eingefrorenes `g`, sonst 255 – nie rot; erst nach allen Texten und `S.first`,
@@ -1202,17 +1031,18 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   (`sealPayload`: `ttEnvelopeFits` = `validateEnvelope`; `sendSealed`: 413 bzw. 409 → einmal genau dieselbe Nutzlast ohne Werte,
   nichts neu lesen), Rechenfehler `{v:1, omitted:"error"}` – **eine Abgabe scheitert nie an den Tippzeiten**; **nie** in
   `/api/feedback`, `S.lastSubmission`, Lösungs-PDF, `final_env`, keine Anzeige für Schüler:innen. Nach der Abgabe hält die Seite keine
-  Tippzeiten mehr: Die angenommene Nutzlast wird nicht gemerkt (die finale KI-Rückmeldung legt der Server selbst ab, nichts wird nachgereicht),
+  Tippzeiten mehr: Die angenommene Nutzlast wird nicht gemerkt (nach der Abgabe wird nichts nachgereicht),
   `S.firstTyping` wird `null`. **Lehrkraft:** `loadSubs` → `ttCleanPayload`
   (eigenes try/catch; → `null` | `{optOut}` | `{omitted}` | `{list}`, nur Base64-Form, `"="` nur bei gleichem Text), dekodiert
   erst beim Aufklappen: `buildDetail` → `ttDetail(p, types, n, isFirst, noFb)` (`noFb` Boolean für den ganzen Eintrag oder – KI-Feedback nur
   zu einzelnen Aufgaben, `fbtNoFbList` – je Aufgabe ein Boolean: ohne eigenes Feedback eine Zeile ohne Bezeichnung; die Gesamtzeile ohne
   Bezeichnungen nur, wenn keine gemessene Aufgabe Feedback hat) (`{sum, per:[{first, fin, line}]}`, Zeilen als
   Stücke aus `ttSummary`/`ttPctText`/`ttShareParts` – bei Tabellen nur die Zellen), `ttDom`/`answerDom(…, codes, info)` (Spans
-  `tt-r|tt-y|tt-g` ohne title/aria; `textContent` der Zelle = Antworttext – Tests lesen ihn; `ttSegmentsCut`: mehr als `TT_SEG_MAX`
-  2000 Abschnitte → Gelb+Grün zusammen, dann nur Rot, dann keine Färbung, `ttCutNote` sagt es), `p.dtt` je Aufgabe
+  `tt-r|tt-y|tt-g` = Schriftfarbe der Zeichen, `tt-p` = eingefügt (rote Schrift auf gelbem Textmarker), `tt-sr|tt-sy|tt-sg` = Leerzeichen als Textmarker
+  in ihrer Farbe (eingefügt `tt-sr`), ohne title/aria; `textContent` der Zelle = Antworttext – Tests lesen ihn; `ttSegmentsCut`: mehr als `TT_SEG_MAX`
+  6000 Abschnitte → Gelb+Grün zusammen, dann nur Rot und Eingefügtes, dann keine Färbung, `ttCutNote` sagt es), `p.dtt` je Aufgabe
   („Tippzeiten – Rot-Anteil: erste Eingabe 41 % (von 29 Zeichen) · nach dem KI-Feedback 36 % (von 33 Zeichen)“; ohne KI-Feedback
-  ohne Bezeichnung, Erstversuch nur die erste; teilweise „(von 150 Zeichen; 320 ohne Messung)“; hoch als `span.tt-high`; bei
+  ohne Bezeichnung, Erstversuch nur die erste; teilweise „(von 150 Zeichen; 320 ohne Messung)“, mit eingefügtem Text „(von 50 Zeichen; 40 % eingefügt)“; hoch als `span.tt-high`; bei
   ≥ 90 % 0-ms-Rot `TT_ZERO_NOTE` „… (z. B. Wortvorschlag, Wischen, Autokorrektur, Diktat oder ein übernommener Korrekturvorschlag des
   Browsers).“ – ein per Rechtsklick übernommener Vorschlag der eingebauten Rechtschreibkorrektur (`spellcheck="true"`) kommt als ein
   `insertReplacementText`, also rot; so nennen ihn auch Legende, `#t-tt-hint`, `TT_PURPOSE` und README), `p.dtt-sum` je Eintrag nach `.dmeta`/`.dgroup` („Tippzeiten – Rot-Anteil über alle Aufgaben:
@@ -1230,7 +1060,9 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   und kein Anlass für einen Verdacht.“; Ursachen auch „durch einen per Rechtsklick
   übernommenen Korrekturvorschlag des Browsers“), `#t-tt-off` „Färbung aus“ (`aria-pressed` =
   aus, `T.ttOff` je Sitzung, `applyTtOff` → Klasse `tt-off` an `#t-subs`, gilt auch für neu gebaute Details; `logout` setzt
-  zurück). Farben `--tt-r/-y/-g` hinter schwarzer Schrift, Rot zusätzlich unterstrichen. **Zweck überall derselbe Wortlaut**
+  zurück). Seit dem 02.12.2026 (Wunsch der Lehrkraft) Schriftfarben `--tt-rf/-yf/-gf`
+  (≥ 5:1, Rot – auch Eingefügtes – zusätzlich unterstrichen), Textmarker `--tt-r/-y/-g` nur für Leerzeichen und (gelb) für eingefügten Text; vorher
+  Textmarker für alle Zeichen. **Zweck überall derselbe Wortlaut**
   (`TT_USE` im Block, Hinweis, README): „nur als Anlass für ein Gespräch über die Arbeitsweise – nicht für Noten und nicht bei einem
   Täuschungsverdacht“ – kein Text darf einem anderen widersprechen; LanguageTool schreibt nie ins Feld – nie als Ursache für Rot
   nennen. **Widerspruch (Art. 21 DSGVO):** Schalter = Checkbox mit Label `TT_SWITCH_DU` „Tippzeiten für dieses Feibeitsblatt nicht
@@ -1426,7 +1258,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   (`urlBase`: reicht die rechte Spalte tiefer, z. B. bei einem sehr breiten Titel, rückt sie darunter – nie über den Text rechts);
   nie `youtube-nocookie`, keine neuen Linien. **Datenschutz** (nur bei Blättern mit Videos, `sheetHasVideos(sh)`; Muster Escape: eigene
   Knoten und Absätze, `privacyShortText` **nicht** ändern – typing.test prüft Signatur, Zahl der Vorkommen und Wortlaut): Bausteine
-  zwischen `FB2_SEND` und `PRIV_IHR` (außerhalb der per `new Function` ausgewerteten Ausschnitte von typing.test – dort keine neuen
+  zwischen `CK_SEND` und `PRIV_IHR` (außerhalb der per `new Function` ausgewerteten Ausschnitte von typing.test – dort keine neuen
   Konstanten): `YT_GOOGLE` („Google Ireland Limited (Dublin, Irland), Anbieter von YouTube im EWR“), `ytShort(g)` (Kurzsatz: „Zu diesem
   Feibeitsblatt gehören Videos von YouTube: Ein Video lädt diese Seite erst nach deinem Klick auf „Video von YouTube laden“ – dabei erhält
   Google unter anderem deine IP-Adresse und kann Cookies setzen; Daten können in die USA gelangen.“; „ihr“-Form „Zu eurem Feibeitsblatt …
@@ -1539,7 +1371,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   was die KI bekommt, nach dem Bestätigen öffentlich) und `ckEditorOpen(code, {title, tasks: die eben gesendeten Texte}, "create")` schlägt
   parallel zu den Uploads einmal vor; die Lehrkraft prüft, ändert und bestätigt (`#ck-save` „Checkliste bestätigen“, PUT ohne PDF, „Checkliste
   bestätigt.“ bzw. „Gespeichert – ohne Checklistenpunkte.“; Fokus bleibt beim Code). Bestätigt dient sie **zwei Zwecken**: der Lösungs-PDF der
-  Schüler:innen unter jeder Antwort ohne KI-Rückmeldung (siehe Finale KI-Rückmeldung; geholt über die öffentliche Route; Texte `B_CK_WHERE`,
+  Schüler:innen (blauer Kasten unter jeder Antwort, siehe Lösungen nach der Abgabe) samt dem KI-Feedback, das sie erst ermöglicht (Texte `B_CK_WHERE`,
   `B_CK_INTRO`/`B_CK_INTRO_ESC`), und dem QR-Code des
   analogen Arbeitsblattes – **öffentlich ab dem Bestätigen** (`#checkliste=CODE`), also womöglich schon während die Schüler:innen schreiben
   (README, „Weiter vom Betreiber zu prüfen“). „Zur Übersicht“ (`#b-res-back`) und der obere Rücklink `#b-back`
@@ -1630,7 +1462,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `CHECK_GITHUB_ITEM` (GitHub nur für die Checklisten-Seite; auf GitHub Pages gilt `GITHUB_ITEM` für alles)), „Feibeitsblatt digital öffnen“
   (`leaveChecklist`: Hash weg, Startseite mit Code, Fokus auf „Weiter“), Fehler `no_checklist`, unbekannter Code, Netz („Erneut
   versuchen“). Sicherung und „Als Vorlage“ tragen die Checkliste nicht mit – das neue Blatt bekommt nach „Code generieren“ einen neuen
-  Vorschlag. Tests: Unit lib/ai/worker/qr, Smoke-Schritt „Checkliste“, E2E 7r (Checkliste beim Anlegen, siehe Finale KI-Rückmeldung),
+  Vorschlag. Tests: Unit lib/ai/worker/qr, Smoke-Schritt „Checkliste“, E2E 7r (Checkliste und Lösungsteil beim Anlegen),
   E2E 7k (Vorschlag des Mocks, Ändern/Ergänzen, PDF per zlib: Hinweis, Link als Adresse, Wikipedia-Adresse mit Umlaut lesbar, zwei
   aneinanderstoßende Links und „[Quellen]-Text“ getrennt, 16 Schreiblinien, 4 Tabellenzeilen, Kartenpfade, QR → jsQR; erneutes Öffnen
   ohne KI; `ai_quota` per `page.route` ohne doppelten Grund, Fokus bleibt auf `#ck-regen`; Checklisten-Seite mit KI-Kennzeichnung;
@@ -1652,8 +1484,8 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   bearbeiten“; nur für die Lösungs-PDF); der Lösch-Dialog warnt, dass der Arena-Tunnel dann ins Leere führt. **Der Code steht im öffentlichen Quelltext
   des Raums** (`FEIBEITSBLATT_CODE`): Die Sperre der Startseite ist nur Oberfläche – jede:r kann mit dem Code `GET /api/sheet/:code`,
   `GET /api/sheet/:code/checklist`, `POST /api/feedback` und `POST /api/submit` aufrufen und die Grenzen je Blatt (400 Abgaben/40 MB,
-  `sheet_feedback` 1200/Tag) ausschöpfen – und mit einer erfundenen Abgabe die **finale KI-Rückmeldung** bekommen, die konkret nennt, was gefehlt
-  hat (also Inhalte der Aufträge an die KI, auch wenn sie das Verraten der Lösung verbieten); ebenso ist die bestätigte Checkliste lesbar;
+  `sheet_feedback` 6000/Tag) ausschöpfen – und mit einer erfundenen Abgabe über `POST /api/solution` die **Lösungen** bekommen (Musterlösungen,
+  Lösungen von Lückentext und Weltkarte); ebenso ist die bestätigte Checkliste lesbar;
   Gegenmittel: Einträge löschen bzw. neues Blatt und neuen Code im Raum eintragen (README, `#b-esc-hint`).
   **Hülle** (vom Raum, im Link und in der Überblick-PDF gleich): `{kind:"feibeitsblatt-escape", v:1, d, s}`, `d` = JSON-Text der Daten
   (`code` (6 Zeichen oder "" = noch nicht freigeschaltet), `room {id, name, url}`, `person {vorname, nachname, geburtsdatum, klasse}`,
@@ -1711,11 +1543,10 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Finale, der Dialog „Abbrechen und Zwischenstand löschen“ auch die Daten aus dem Raum. Erstversuch und Abgabe: `payload.escape =
   escPayload(rec, escCheck(hull))` – nur verschlüsselt, ohne vollen Namen, ohne volles Datum, ohne Bestätigungscode, ohne `notes`; nie in
   `/api/feedback`; passt der Umschlag nicht, erst ohne Tippzeiten, dann `escTrim` (`sealPayload`, `sendSealed` bei 413/409) – eine
-  Abgabe scheitert nie an den Daten aus dem Raum. Die finale KI-Rückmeldung legt der Server getrennt ab (`final_env`, ohne Daten aus dem
-  Raum); der Umschlag der Abgabe samt `escape` bleibt, wie er angekommen ist (ein `feedback2` älterer Seiten ersetzt ihn nicht); die Lösungs-PDF der Lehrkraft („Lösungs-PDF herunterladen“)
-  enthält bei Escape-Blättern nur die Lösungsseiten (ohne `escPdfPages`). Ablauf-Kasten: letzter Punkt „Lösungen, finale KI-Rückmeldung und Escape-Room-Überblick
-  herunterladen“ (ohne KI „Lösungen und Escape-Room-Überblick herunterladen“) + `STEP_LATE`. `#screen-done`: Gesamt-PDF (Download wie sonst höchstens
-  die Wartezeit der Lehrkraft gesperrt, ohne Rückmeldung mit der Checkliste) =
+  Abgabe scheitert nie an den Daten aus dem Raum. Der Umschlag der Abgabe samt `escape` bleibt, wie er angekommen ist (ein `feedback2` älterer
+  Seiten ersetzt ihn nicht); die Lösungs-PDF der Lehrkraft („Lösungs-PDF herunterladen“) enthält bei Escape-Blättern nur die Lösungsseiten (ohne
+  `escPdfPages`). Ablauf-Kasten: letzter Punkt „Lösungen und Escape-Room-Überblick herunterladen“ + `STEP_LATE`. `#screen-done`: Gesamt-PDF (wartet
+  wie sonst höchstens 20 s auf die Lösungen) =
   `makeSolutionsPdf` (Lösungsseiten) + `escPdfPages(pg, esc, {mode:"student"})` (Name, Geburtsdatum, Klasse, Bestätigungscode, Codewort,
   je Station Versuche und Fehler im ersten Versuch, neue Seite „Lösungserläuterungen“ mit „Genaue Daten: …“ 9 pt grau, „Verwendung von
   Zwischenstand-Dateien des Escape-Rooms“) über `pdfPager`/`pdfAssemble` (gemeinsam mit der Lösungs-PDF, Objektnummern unverändert),
@@ -1913,7 +1744,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   WebSocket-Hibernation, kein `setTimeout`/`setInterval`, Zustand je Verbindung in `serializeAttachment`), ein Raum je Gruppe, Name `rid =
   sha256("live|" + Code + "|" + room)`, EU-Jurisdiktion (`env.LIVE.jurisdiction("eu")`; lokal unter `wrangler dev` ohne). Im Raum: Kopf `m`
   (`{v, code, rid, n, photo, meta, createdAt, sub}`), `t` (letzte Änderung, höchstens alle 10 min fortgeschrieben), `k:<Schlüssel>` → `{v,
-  ver}`; Schlüssel `a<i>` Antwort zu Aufgabe i (0-basiert), `f<i>` erste Fassung + KI-Feedback (nur einmal setzbar), `fs` Signatur des
+  ver}`; Schlüssel `a<i>` Antwort zu Aufgabe i (0-basiert), `f<i>` erste Fassung + KI-Feedback (Prüfungen samt Hinweisen; mit `base` mehrfach setzbar), `fs` Signatur des
   gesendeten Erstversuchs, `sol` Lösungen nach der Abgabe; `LIVE` (idleDays 30, lockMs 30 s, claimMs 6 min, submitMs 3 min, maxConns 24,
   textValue 64 KB, photoValue 640 KB, solValue 1536 KB, metaValue 4096, setsPerMin 150). Nachrichten Browser → Raum: `lock`/`unlock {k}`,
   `pv {k, v}` (Vorschau, nicht gespeichert, belegt die Aufgabe), `set {k, v, base?}`, `claim`/`release {ks}`, `claimsub`, `unsub`, `sub
@@ -1987,24 +1818,26 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   (`liveKick`), Lebenszeichen `ping`/`pong`; nach dem Wiederverbinden `liveAfterInit` (`liveReconcile` je Aufgabe, offene `f`-/`sol`-/
   `sub`-Meldungen erneut). `pagehide`/verborgen: offene Eingabe sofort senden (`liveFlushNow`); `beforeunload` warnt nur bei ungespeicherter
   Eingabe.
-  **KI-Feedback (je Aufgabe nur einmal für die ganze Gruppe):** in `requestFeedback` immer zuerst `askConfirm(LIVE_ASK_FB)` („Erst die
+  **KI-Feedback (die Prüfungen je Aufgabe teilt sich die ganze Gruppe):** in `requestFeedback` immer zuerst `askConfirm(LIVE_ASK_FB)` („Erst die
   Gruppe fragen“ / „Alle sind einverstanden“ / „Noch nicht“), dann der bisherige Dialog mit `guard: true` (sein „OK“ wirkt erst nach
   500 ms – der zweite Klick eines Doppelklicks bestätigt ihn nicht mit); danach `liveClaimFb` (eigene Eingabe speichern, `claim` – ohne
   Zusage geht nichts an die KI: `liveDenyText` `set`/`claimed`/`locked`/`submitting`), vor jedem automatischen neuen Versuch erneut;
-  Erfolg → `livePushFb` (`set f<i>` je Ziel-Aufgabe; ohne `only` für alle Aufgaben) → alle Geräte `liveTakeFb` (S.first/S.feedback aus
-  dem Raum, Box sichtbar, Buttons wie nach eigenem Feedback); Abbruch/Fehlschlag → `liveReleaseFb`. Den Erstversuch sendet das Gerät, das
+  Erfolg → `livePushFb` (`set f<i>` mit `base`-Version je geprüfter Aufgabe; `deny stale` → `liveFbStale`/`liveFbMerge` führen per `ckUnion` zusammen und
+  senden erneut) → alle Geräte `liveTakeFb` (S.first/S.feedback/S.checked aus dem Raum, Box sichtbar); Hinweise ebenso mit Zusage; Abbruch/Fehlschlag →
+  `liveReleaseFb`. Die Zahl der Prüfungen je Aufgabe gilt so für die ganze Gruppe. Den Erstversuch sendet das Gerät, das
   das Feedback bekommen hat (danach `set fs` per `liveFirstSent`); ein Gerät, das 20 s nach dem Öffnen Feedback ohne passendes `fs` sieht,
   holt ihn nach.
   **Abgabe (nur einmal je Gruppe):** in `submitAll` zuerst `askConfirm(LIVE_ASK_SUBMIT)`, dann der bisherige Dialog (`guard`); danach
   `liveClaimSub` (alles Eigene speichern, `claimsub`; Ablehnung als `ApiError("live_deny", Text)`), `liveSettle` (alle Felder = gespeicherter
   Stand – genau der wird abgegeben), `POST /api/submit` wie bisher (Person und `attempt` aus `meta`, `typing {v:1, omitted:"live"}`) →
   `liveSubmitted` → `{t:"sub", attempt, receivedAt, sol}`; `#done-group` = `liveDoneGroup(word, num)`; Fehlschlag → `liveUnsub`; 409
-  `final_locked` → `LIVE_FINAL_LOCKED` und Nachfrage `{t:"sub", attempt}`. `sol` = `liveSolOut(S.lastSubmission)` (alles für
-  `makeSolutionsPdf`, `fb2: pending|done|none`, Checkliste, **nie Tippzeiten**; über 1536 KB ohne Fotos), nachgereicht per `set sol`
-  (`liveSolPush` aus `fb2LoadChecklist`, `requestFinalFeedback`, `finalFeedbackFailed`/`-Gone`, `fb2Drop`). Alle anderen Geräte und wer
+  `final_locked` → `LIVE_FINAL_LOCKED` und Nachfrage `{t:"sub", attempt}`. `sol` = `liveSolOut(S.lastSubmission)` (`{v: 2, …}`: alles für
+  `makeSolutionsPdf`, `gapParts`, `sol` = Lösungen oder – solange das abgebende Gerät sie holt – fehlend, **nie Tippzeiten**; über 1536 KB ohne Fotos),
+  nachgereicht per `set sol` (`liveSolPush`, sobald `loadSolution` fertig ist). Alle anderen Geräte und wer
   später öffnet: `#screen-livedone` (`liveShowDone`/`liveDoneRender`: h1#ld-h „Diese Gruppenarbeit wurde abgegeben“, `#ld-sub`
-  `liveDoneText`, mit `sol` und ohne `gone` `#ld-pdf` „Abgegebene Lösungen als PDF-Datei herunterladen“ + `#ld-pdf-note`, bei `fb2:
-  pending` (höchstens `LIVE_FB2_PENDING_MS` nach der Abgabe) `#ld-wait` `LIVE_DONE_WAIT`, sonst `#ld-none` `LIVE_DONE_GONE` bzw.
+  `liveDoneText`, mit `sol` und ohne `gone` `#ld-pdf` „Abgegebene Lösungen als PDF-Datei herunterladen“ + `#ld-pdf-note` (fehlen die Lösungen, holt `#ld-pdf` sie selbst mit
+  `L.meta.attempt`; Material aus dem geladenen Blatt), solange sie noch vorbereitet werden (höchstens `LIVE_SOL_PENDING_MS` 60 s nach der Abgabe)
+  `#ld-wait` `LIVE_DONE_WAIT`, sonst `#ld-none` `LIVE_DONE_GONE` bzw.
   `LIVE_DONE_NONE`; `#ld-home`). ids der Abgabe-Ansicht beginnen mit `ld-` wie die des Link-Dialogs (`#ld-text`, `#ld-url` …) – keine
   doppelt vergeben.
   **Datenschutz:** eigene Bausteine vor `PRIV_IHR` (`LIVE_SHORT`, `LIVE_PRIV_DU`/`LIVE_PRIV_IHR` mit `livePurpose`, `liveData`, `liveItem`,
@@ -2022,13 +1855,13 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `startGroupLocal`, `confirmDialog(…, {then: Titel})` für zwei Dialoge hintereinander. Das Skript der Seite steckt in einer IIFE –
   Tests kommen nicht an `S` (nur an DOM und Element-Eigenschaften wie `_tt`).
   **Bekannte Grenzen:** Schließt das Gerät, das KI-Feedback bekommen hat, die Seite, bevor `set f<i>` ankommt, kennt die Gruppe das
-  Feedback nicht (eine zweite Anfrage ist dann möglich); schließt das abgebende Gerät, bevor die finale KI-Rückmeldung nachgereicht ist,
-  bleibt `sol` ohne sie (die Abgabe-Ansicht wartet höchstens `LIVE_FB2_PENDING_MS`); Fehlversuche und Gründe des KI-Feedbacks
+  Feedback nicht (eine zweite Anfrage ist dann möglich); schließt das abgebende Gerät, bevor die Lösungen nachgereicht sind,
+  holt die Abgabe-Ansicht sie selbst (nur binnen `REPLACE_WINDOW_MS` nach der Abgabe); Fehlversuche und Gründe des KI-Feedbacks
   (`S.fbFails`, `S.fbUnavailable`) gelten je Gerät.
 - **Frontend-Regeln:** Nutzerdaten nur per `textContent`/DOM-APIs, **nie `innerHTML` mit fremden Daten**.
-  Einfügesperre in Schichten (`paste`, `drop`/`dragover`, `beforeinput` `insertFrom…`, `typedTooBig`: ein
-  `insertText` über 40 Zeichen / mehrere Wörter ab 20 Zeichen / mit Zeilenumbruch gilt als Zwischenablage (Gboard-
-  Clips), `insertReplacementText` ≤ 60, Komposition/Diktat ≤ 2000; Sprung-Fallback im `input`). Antwortfelder
+  Einfügen ist seit dem 02.12.2026 erlaubt (keine Sperre mehr, kein `PASTE_MSG`); erkannt wird es wie unter Tippzeit-Messung beschrieben
+  (`pastedInput`: `typedTooBig` – ein `insertText` über 40 Zeichen / mehrere Wörter ab 20 Zeichen / mit Zeilenumbruch gilt als Zwischenablage
+  (Gboard-Clips), `insertReplacementText` über 60, Komposition/Diktat über 2000; Sprung über `MAX_JUMP` ohne Eingabeart). Antwortfelder
   wachsen per `scrollHeight` (ResizeObserver auf `#sheet`); jede Aufgabe `#tasks .task` auf einer zart getönten Fläche `--task-bg`
   ohne Linie (Wunsch der Lehrkraft vom 04.11.2026: Schüler:innen erkannten nicht, welches Antwortfeld zu welcher Aufgabe gehört; Fläche
   um Aufgabenstellung, Material, Videos, Dateien, Antwortfeld, Rechtschreibprüfung und KI-Feedback, abgerundet, `padding` 18/20 px, mobil
@@ -2048,10 +1881,9 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Live-Region): `renderSteps` aus `renderFeedbackState`, bei `busyFeedback`, `unlock`, `submitting` und `stopFeedbackRun` (baut die
   Liste nur bei geänderten Einträgen neu, `ol._key`; sonst nur `li.cur` + `aria-current="step"`). Mit KI: „Aufgaben bearbeiten“,
   „KI-Feedback anfordern (freiwillig, empfohlen)“ (ohne Empfänger oder mit gemeldetem Grund `fbBlockedNow`: „(freiwillig, empfohlen
-  – gerade nicht möglich)“ – nur, solange es noch Aufgaben mit Auftrag ohne Feedback gibt, `!fbDoneAll()`), „Lösungen mithilfe des KI-Feedbacks überarbeiten“, „Abgeben“, „Lösungen mit finaler KI-Rückmeldung
-  herunterladen“ + `STEP_LATE` („– nur direkt nach der Abgabe auf der Bestätigungsseite (nicht nach Neuladen oder „Neues
-  Feibeitsblatt öffnen“)“); ohne KI „Aufgaben bearbeiten“, „Abgeben“, „Lösungen herunterladen“ + `STEP_LATE`. Die Beschriftungen gelten
-  unverändert auch mit KI-Feedback je Aufgabe. Aktuell: beim Senden 4, bei laufender Anfrage 2 (auch zu einer einzelnen Aufgabe – vor 3),
+  – gerade nicht möglich)“ – nur, solange es noch Prüfungen übrig gibt, `!fbDoneAll()`), „Antworten mithilfe der Checkliste überarbeiten und
+  erneut prüfen lassen“, „Abgeben“, „Lösungen herunterladen“ (Escape-Room: „Lösungen und Escape-Room-Überblick herunterladen“) + `STEP_LATE` („– nur direkt nach der Abgabe auf der Bestätigungsseite (nicht nach Neuladen oder „Neues
+  Feibeitsblatt öffnen“)“); ohne KI „Aufgaben bearbeiten“, „Abgeben“, „Lösungen herunterladen“ + `STEP_LATE`. Aktuell: beim Senden 4, bei laufender Anfrage 2 (auch zu einer einzelnen Aufgabe – vor 3),
   sobald es zu irgendeiner Aufgabe Feedback gibt 3, sonst 1 (ohne KI 1/2); der letzte Schritt nie (`clearEditor` leert den Kasten,
   nicht auf `#screen-done`). Beim Öffnen kein Wegscrollen (`scrollTop = 0`, Fokus mit `preventScroll`).
 - **Das KI-Feedback ist freiwillig** (Handreichung KI des HKM, Juli 2023: S. 10 allgemein „derzeit nur auf
@@ -2076,23 +1908,16 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   fiel); ist inzwischen ein anderer Dialog offen (Abgabe, Abbrechen, Rechtschreibprüfung), fragt `requestFeedback` nicht
   hinein, sondern endet still. `askConfirm` selbst beantwortet einen zweiten Aufruf bei offenem Dialog sofort mit `null`
   (keine Antwort) und lässt den offenen unverändert. Die Einstufung nach dem Dialog bleibt „nicht möglich (Grund)“, wenn der
-  Dialog das gesagt hat (`said` in `submitAll`), auch wenn währenddessen Empfänger auftauchten. Liegt ein erstes Feedback vor,
-  aber die Seite kennt keinen Empfänger (z. B. weitergeschrieben, nachdem die KI entfernt wurde): Abgabe-Dialog und
-  `#submit-hint` sagen `FB2_NO_AI` („Eine finale KI-Rückmeldung gibt es diesmal nicht – ein KI-Dienst ist für dieses Feibeitsblatt gerade
-  nicht eingerichtet“), das Kästchen fehlt (`fb2Offer` false), nichts geht an den Server, `#done-fb` bleibt verborgen, die Lösungs-PDF trägt die
-  Checkliste (falls bestätigt). `fbBlockedNow()` (für `#fb-fallback` und den Hinweis unter „Abgeben“): `FB_NO_AI` gilt
+  Dialog das gesagt hat (`said` in `submitAll`), auch wenn währenddessen Empfänger auftauchten. `fbBlockedNow()` (für `#fb-fallback` und den Hinweis unter „Abgeben“): `FB_NO_AI` gilt
   nicht mehr, sobald `aiRecipients` gefüllt ist (auch nach `ai_changed` → `renderFeedbackState`); `noAiState` behält den
   Grund für die Abgabe. Als Fehlversuch
   zählt auch ein Lauf, den die Abgabe abbricht oder der nach `ai_busy` mit „zu lang“ bzw. `ai_changed` endet (Meldung
   dann „dieser Versuch wurde nicht gesendet; frühere automatische Versuche hat der bisherige KI-Dienst möglicherweise
   schon erhalten“ statt „es wurde nichts gesendet“). Ohne Feedback: kein Erstversuch, `feedback:null`, `first = final`; bis zur Abgabe
-  umkehrbar. Mit Feedback nur zu einzelnen Aufgaben gilt die Abgabe als mit KI-Feedback (kein `noAi`, `submitDialog` und `#submit-hint`
-  wörtlich wie bisher – „beide Fassungen“); je Aufgabe ohne eigenes Feedback `first = final`, `feedback[i] = null` (siehe KI-Feedback je
-  Aufgabe). **Die finale KI-Rückmeldung gibt es auch ohne erstes Feedback** (Entscheidung der Lehrkraft vom 08.11.2026): der Abgabe-Dialog
-  bietet sie per vorausgewähltem Kästchen an, wenn `fb2Offer` es zulässt (nicht bei `FB_QUOTA`/`FB_NO_AI`, nicht ohne Empfänger, nicht zu lang) –
-  sonst bleibt es bei „An die KI wird nichts gesendet.“; wer sie abwählt, bekommt die Checkliste in die Lösungs-PDF. Ob ein
-  vorausgewähltes, abwählbares Kästchen zu „nur auf freiwilliger Basis“ der Handreichung passt, ist offen (README, „Weiter vom Betreiber zu
-  prüfen“). Kommt ein Feedback (auch zu einer weiteren einzelnen Aufgabe – `submitAll` vergleicht `fbtSig` vor und nach dem Dialog), während
+  umkehrbar. Mit Feedback nur zu einzelnen Aufgaben gilt die Abgabe als mit KI-Feedback (kein `noAi`, `submitDialog` „Jetzt abgeben?“
+  – „… deine erste Fassung (vom ersten KI-Feedback) und deine überarbeitete Fassung – samt deinen KI-Feedbacks. An die KI wird dabei nichts
+  gesendet.“, `#submit-hint` „beide Fassungen“); je Aufgabe ohne eigenes Feedback `first = final`, `feedback[i] = null`. Bei der Abgabe und danach
+  geht nie etwas an eine KI (jeder Abgabe-Dialog sagt es). Kommt ein Feedback (auch zu einer weiteren einzelnen Aufgabe – `submitAll` vergleicht `fbtSig` vor und nach dem Dialog), während
   der Dialog offen ist, wird
   nicht abgegeben (Fokus bleibt im Dialog; nach dem Schließen bei beiden Antworten auf `#revise-hint`, beim Bestätigen
   zusätzlich `#submit-status`); scheitert eine Abgabe, die eine Anfrage abgebrochen hat, gibt der `catch` Felder,
@@ -2109,132 +1934,59 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   erhalten (`fbPending`) / bisher nicht geklappt (Grund) / nicht angefordert“, ohne KI-Hinweise bei Blättern ohne KI. E2E 3b, 4
   und 7f (G–P, u. a. Tab zu während der Anfrage, Scheitern hinter dem Dialog, abgebrochene wartende Anfrage, alte
   Abgabe ohne `noAi`; Blatt ohne Auftrag) prüfen Dialoge und Hinweise wörtlich.
-- **KI-Feedback je Aufgabe (Wunsch der Lehrkraft vom 17.11.2026):** Das KI-Feedback zum Überarbeiten gibt es **je Aufgabe höchstens
-  einmal** – einzeln über `button.btn.ghost.small.fbtbtn#fbt-btn-n` „KI-Feedback nur zu dieser Aufgabe“ (`FBT_LABEL`) oder für alle übrigen
-  zusammen über `#fb-btn`. „Einmal“ gilt nur im Browser (Zwischenstand); der Server erzwingt es nicht (die Kennung erzeugt der Browser, wie beim
-  ganzen Blatt) – nirgends als erzwungen beschreiben. **Wurde kein Button einer Aufgabe benutzt, bleibt alles byte-gleich** (Anfrage ohne
-  `only` mit allen Antworten, Beschriftungen, Texte, Dialoge, `#privacy` bis auf die Sätze unten, Erstversuch, Abgabe) – darauf bauen die
-  bestehenden E2E-Tests. **Wo:** nur bei Text- und Tabellenaufgaben in `S.sheet.aiTasks` (`fetchSheet` → `fbtCleanAiTasks(sh.aiTasks, kinds)`:
-  Ganzzahlen 1…n, sortiert, ohne Doppelte, nie Weltkarte/Foto – `FBT_NO_AI` = `NO_AI_KINDS`; fehlt das Feld, älterer Worker → `null`: keine
-  Buttons je Aufgabe, nur der unten wie bisher) und nur bei `perTaskOn()` = `fbtPerTask(aiTasks, aiFeedback)`: mindestens **zwei** solche
-  Aufgaben (bei einer wäre er dasselbe wie der Button unten). `fbtDom(n)` → `S.fbts[i]` = `{btn, stat, wait, num, stop}` bzw. `null`: Textfeld
-  rechts (`.fbtbtn{margin-left:auto}`) in `.checkrow` hinter „Rechtschreibung und Grammatik prüfen“ und `.ltstat`, Tabelle in eigener
-  `div.checkrow.fbt-row`; darunter `p.status.fbt-stat#fbt-st-n` (`role="status"`, `aria-live="polite"`) und `div.fbwait.hidden#fbt-wait-n` mit
-  `#fbt-wait-num-n` (aria-hidden) und `button.linkbtn#fbt-wait-stop-n` „Nicht länger warten“ (aria-label „Nicht länger warten – KI-Feedback zu
-  Aufgabe n“). Eigene Klasse, nie `.ltbtn` (`ltDecline` ersetzt nur die Prüf-Buttons). Zugänglicher Name `fbtAria(n, got)` = sichtbarer Text +
-  „ – Aufgabe n“ (WCAG 2.5.3, wie „Rechtschreibung und Grammatik prüfen – Aufgabe n“); danach gesperrt `FBT_DONE` „KI-Feedback zu dieser Aufgabe
-  erhalten“. Die Feedback-Box solcher Aufgaben ist `div.fbbox#fb-n` mit `tabindex="-1"`. **Button unten:** ohne Feedback „KI um ein Feedback
-  bitten“ wie bisher; sobald es zu einer Aufgabe Feedback gibt `FBT_REST` „KI-Feedback zu den übrigen Aufgaben“ – fragt nur `fbOpenNums()`
-  (`fbtOpen`: Aufgaben aus `aiTasks` ohne Feedback; ohne Liste alle ohne Feedback außer Weltkarte/Foto); keine mehr offen (`fbDoneAll()`) →
-  gesperrt „KI-Feedback erhalten“. `syncFbButtons()` stellt alle Buttons ein (aus `renderFeedbackState`, `unlock`, beim Start einer Anfrage
-  und der Abgabe). Text-/Tabellenaufgaben **ohne Auftrag** fragt der Button unten dann nicht mehr an (der Server schickte ohnehin nur
-  `NO_SOLUTION_NOTE`); sobald alle Aufgaben mit Auftrag Feedback haben, zeigt `renderFeedbackState` bei ihnen im Browser die Box „Zu dieser
-  Aufgabe gibt es kein KI-Feedback.“ wie nach dem Feedback zum ganzen Blatt – nicht gespeichert (`feedback[i]` bleibt `null`, die Lehrkraft sieht
-  dort eine Spalte). Teilweise: nur Aufgaben mit Feedback haben eine Box. **Anfrage** `requestFeedback(target)` (`target` 0-basiert = Button
-  der Aufgabe, `null` = unten; `targets` = `[n]` | `fbOpenNums()` | `null` = bisheriger Weg): leere Antwort beim Button einer Aufgabe → kein
-  Dialog, nichts gesendet, an der Aufgabe `fbtEmptyOne` „Schreibe zuerst eine Antwort zu Aufgabe n.“ (die Chance bleibt; auch vor einem
-  automatischen neuen Versuch nach `ai_busy` → Fehlversuch mit diesem Text); alle angefragten leer → `fbtEmptyRest`. Jeder Klick fragt per
-  `askConfirm(fbtDialog(nums, one, empty, FB_VOLUNTARY, recipientSentence(nums)))`: „KI-Feedback zu Aufgabe n anfordern?“ bzw. „KI-Feedback zu
-  den übrigen Aufgaben anfordern?“ (mit leeren „Noch nicht alles beantwortet“/„Trotzdem anfordern“), OK „Feedback anfordern“, Abbrechen
-  „Weiterschreiben“, `safeFirst`; Text: `FB_VOLUNTARY` wörtlich, die Empfänger, „Das KI-Feedback zum Überarbeiten gibt es zu jeder Aufgabe nur
-  einmal – zu Aufgabe n mit diesem Klick; <`FBT_FINAL`>.“ und dass die Antwort als erste Fassung „als Erstversuch, der mit jedem weiteren
-  KI-Feedback ersetzt wird“ an die Lehrkraft geht – keine Tippzeit-Wörter (`expectOnlyTtShort` zählt bei offenem Dialog wie beim bisherigen
-  genau den einen Satz der Kurzfassung). `recipientSentence(nums)`: ohne Argument **byte-gleich** (Abgabe-Dialog über `fb2DialogLine`), mit
-  einer Nummer „Nur deine Antwort zu Aufgabe n geht – … – über den Server dieser Seite an den KI-Dienst …“ (und „verarbeiten deinen Text“), mit
-  mehreren „Nur deine Antworten zu den Aufgaben 2 und 4 gehen …“. Body `{code, answers: fbtRequest(texts, targets), recipients, only:
-  targets}` (übrige Antworten `""`); `/api/feedback` und `/api/submit` unverändert (siehe API), die finale KI-Rückmeldung fragt weiter alle
-  Aufgaben ohne `only`. **Immer nur eine Anfrage:** `S.busyFeedback` + `S.fbTarget`; währenddessen und während `S.submitting` sind alle
-  Feedback-Buttons gesperrt, readOnly nur die angefragten Felder; Status, Countdown und „Nicht länger warten“ an der Aufgabe (`fbUi(target)`),
-  bei `ai_busy` liest jeder neue Versuch nur die angefragten Antworten neu. Erfolg: `fbtMerge(prev, targets, sent, typing, results, normFb, at)`
-  (`targets` null = wie bisher; sonst nur die angefragten Aufgaben, kein Objekt für ein Ziel → `bad_result`), Fokus auf `#fb-n` der Aufgabe
-  (Button unten weiter `#revise-hint`) – außer bei einer Anfrage zu einzelnen Aufgaben (`targets`; die übrigen Felder blieben bearbeitbar), wenn
-  die Schüler:in gerade in einem Eingabefeld ist (`fbtBusyIn(activeElement, answerOf(…))`: Antwortfeld, Tabellenzelle, `INPUT`/`TEXTAREA`/`SELECT`,
-  bearbeitbarer Text; nicht bei offenem Dialog): dann weder Fokus noch Scrollen, die Statuszeile (`#fbt-st-n` bzw. `#fb-status`) sagt
-  `fbtArrived(targets)` „Dein KI-Feedback zu Aufgabe n ist da – es steht unter deiner Antwort.“ („… zu den Aufgaben 3 und 4 … jeweils unter …“);
-  vor dem Fokus (50 ms später) erneut geprüft. Danach `sendFirstAttempt`. „Schon angefordert“ heißt **erhalten** (`fbtHas`): eine gescheiterte oder
-  abgebrochene Anfrage lässt den Button stehen und zählt wie bisher als Fehlversuch (`S.fbFails`). `ai_changed` beim Button einer Aufgabe endet
-  mit „… Lies bitte den Datenschutzhinweis unten auf dem Feibeitsblatt noch einmal …“; ohne Empfänger, aber mit Feedback `FBT_NO_AI_MORE`.
-  `fbBlockedNow` und „gerade nicht möglich“ im Ablauf-Kasten gelten nur, solange Aufgaben offen sind (`fbDoneAll()`); `stopFeedbackRun` leert
-  Status und Warteanzeige an der Aufgabe. **Zustand:** `S.feedback`, `S.first`, `S.firstTyping` sind Arrays mit `null` für Aufgaben ohne
-  Feedback (`S.feedback` bleibt `null` bis zum ersten Feedback gleich welcher Art; je Aufgabe Feedback und erste Fassung gemeinsam);
-  `S.feedbackAt` = frühester Zeitpunkt, `S.feedbackAts` je Aufgabe (`null` = alle zu `feedbackAt`, der bisherige Weg); `fbtSig` („1,3“),
-  `fbtPartial`. **Texte nur im Teilzustand** (`part` = Feedback zu manchen, nicht allen Einträgen; in den bisherigen Zuständen wörtlich gleich):
-  `#fin-text` `fbtFinText(open, FB_VOLUNTARY)` „… kannst du die KI um ein Feedback zu den übrigen Aufgaben (2 und 3) bitten …“ bzw. „zu
-  Aufgabe 2“ (nur solange offene da sind), `#revise-hint` `fbtReviseText(got, open)`, `#ed-hint` `fbtEdHint(got)`, `#fb-fallback`
-  `fbtFallback(open, …)` (ohne Satz zur Lehrkraft – den Vermerk „nicht möglich“ gibt es nur ganz ohne Feedback). `#submit-hint` und
-  `submitDialog` bleiben **wörtlich** (auch „beide Fassungen“; die Abgabe ist für die Schüler:innen sichtbar unverändert) – mit einer Ausnahme
-  für einen Zustand, den es vorher nicht gab: Ergab eine weitere Anfrage nach KI-Feedback zu einer Aufgabe `ai_quota` bzw. `ai_not_configured`
-  (`S.fbUnavailable` = `FB_QUOTA`/`FB_NO_AI`; vorher konnte das nicht neben `S.feedback` stehen), liefert `fb2Known()` (ruft `quotaExpired`) den
-  Grund wie `noAiState` ohne erstes Feedback: `submitAll` → `fb2Offer(finals, known)` bietet nichts an (kein Kästchen, keine finale Anfrage, die
-  Antworten gehen nicht umsonst an den Server), `submitDialog(withFb, finals, known, offer)` sagt `FB2_QUOTA` bzw. `FB2_NO_AI` + „; an die KI
-  wird nichts gesendet.“ (nie „zu lang“), `#submit-hint` statt der Ankündigung `FB2_QUOTA` bzw. `FB2_NO_AI` + „.“ – passend zu `#fb-fallback`. **Erstversuch**
-  nach jedem Feedback ersetzt, nur Aufgaben mit Feedback (siehe Erstversuch ↔ Abgabe). **Abgabe:** `answers[i].first` = erste Fassung bzw. bei
-  Aufgaben ohne eigenes Feedback die abgegebene, `feedback` mit `null` (`fbOut(null)` = `null`), `feedbackAts` nur per `fbtAtsOut` (Aufgaben
-  ohne Feedback oder verschiedene Zeitpunkte), `noAi` nur ganz ohne Feedback, Tippzeiten `first: "="` bei Aufgaben ohne Feedback, `payload.v`
-  bleibt 1; kommt hinter dem offenen Abgabe-Dialog Feedback zu einer weiteren Aufgabe an (`fbtSig`), wird nicht abgegeben (wie beim ersten).
-  Läuft beim Abgeben noch eine Anfrage zu einer Aufgabe, bricht `submitAll` sie ab (Fehlversuch) – mit vorhandenem Feedback sagt der Dialog das
-  nicht. Escape-Blätter gleich; die Abschluss-PDF einer gescheiterten Escape-Abgabe verträgt `null`. Unverändert: finale KI-Rückmeldung,
-  Lösungs-PDF (nie die erste Fassung; ohne Kopfsatz „Ohne KI-Feedback …“, sobald es irgendein Feedback gab), Checkliste, Tippzeit-Messung und
-  Widerspruch (`S.ttResend` bleibt), Escape-Room. **Zwischenstand:** `draftRecord` mit `null`-Paaren, dazu `feedbackAts` (falls da) und
-  `firstSentSig` (mit `firstSent`); `openEditor`/`cleanDraft` per `fbtPairs` (je Aufgabe beide oder keines; ältere Stände haben überall beide und
-  laden unverändert) und `fbtAts`; ein offener `fbPending` zählt beim Öffnen als Fehlversuch, solange nicht alles versorgt ist (`!fbDoneAll()`
-  bzw. in `cleanDraft` `fbtPartial`). Zwischenstand-PDF `makeDraftPdf(d, withAi, escName, perTask)`: „Stand: … · KI-Feedback zu den Aufgaben 1
-  und 3 erhalten“ (`fbtGot`; „, eine weitere Anfrage beim Sichern noch nicht beantwortet“ bei `fbPending`), unter „Bitte beachte“ bei
-  `perTaskOn()` oder teilweisem Feedback `FBT_PDF_ONCE` „Hast du schon KI-Feedback bekommen, bleibt es in der Datei erhalten; zu jeder Aufgabe
-  gibt es nur ein KI-Feedback zum Überarbeiten – ein zweites zur selben Aufgabe gibt es nicht.“, sonst der bisherige Satz. **Lehrkraft:**
-  `loadSubs` → `fbtTeacher` (je Aufgabe `normFb` oder `null`, ohne jede Rückmeldung `null`), `feedbackAts` per `fbtAts`; `buildDetail` mit `partNo =
-  fbtNoFbList(p.feedback, n)`: `.dmeta` `fbtMeta` „KI-Feedback zu den Aufgaben 1 und 3 am …“ (verschiedene Zeitpunkte, `fbtAtsDiffer`: „…,
-  zuerst am …“, je Aufgabe „Angezeigtes KI-Feedback (am …)“), Erstversuch-Hinweis `fbtFirstHint`; je Aufgabe ohne eigenes Feedback in einer
-  Abgabe eine Spalte „Abgegebene Fassung (ohne KI-Feedback zum Überarbeiten)“, in einem Erstversuch eine Spalte „Antwort“ mit `FBT_FIRST_NONE_AI`
-  „(zu dieser Aufgabe noch kein KI-Feedback – noch nicht übermittelt)“ bzw. – ohne Auftrag – `FBT_FIRST_NONE` „(noch nicht übermittelt – kommt erst
-  mit der Abgabe)“ (Foto-Aufgaben wie bisher „(ein Foto kommt erst mit der Abgabe)“), Tippzeiten-Zeile ohne „erste Eingabe“/„nach dem KI-Feedback“ (`ttDetail` mit Liste, siehe Tippzeit-Messung); ältere Einträge
-  wie bisher; Liste, Legende, Zähler unverändert. **Datenschutz** (nur Sätze, die sonst falsch würden): `renderPrivacy` (`#privacy`) bei
-  `perTaskOn()` – Satz 1 „Das KI-Feedback ist freiwillig: Nur wenn du auf „KI um ein Feedback bitten“ (später „KI-Feedback zu den übrigen
-  Aufgaben“) oder bei einer Aufgabe auf „KI-Feedback nur zu dieser Aufgabe“ klickst und das bestätigst, gehen deine Antworten zum Überarbeiten an
-  eine KI – beim Button einer Aufgabe nur deine Antwort zu dieser Aufgabe, beim Button unten deine Antworten zu den Aufgaben, zu denen du noch
-  kein KI-Feedback hast; …“, „… an den Server dieser Seite geschickt – ebenso beim Button einer Aufgabe.“ und nach dem Erstversuch-Satz
-  „Bekommst du KI-Feedback nur zu einzelnen Aufgaben, enthält der Erstversuch nur diese Aufgaben und wird mit jedem weiteren KI-Feedback
-  ersetzt.“; sonst wörtlich wie bisher. Dazu die Feedback-Dialoge und der Hinweis der Zwischenstand-PDF (oben). **Unverändert:**
-  `privacyShortText`, `privacyNoticeDom`, `#p-klasse-hint`, Abbrechen- und Abgabe-Dialog (sie bleiben wahr: weniger gesendete Antworten sind
-  abgedeckt, die Datensicherung bis 7 Tage nennen sie schon). **Restrisiken (hingenommen):** ältere, gecachte Schüler-Seiten behandeln einen
-  teilweisen Zwischenstand, als gäbe es Feedback zu allen Aufgaben; ältere Lehrkraft-Seiten zeigen bei Aufgaben ohne Feedback zwei Spalten
-  (Lehrkräfte nach dem Ausrollen neu laden); ein älterer Worker ohne `aiTasks` mit teilweisem Zwischenstand: keine Buttons je Aufgabe, `#privacy`
-  wie bisher, der Button unten heißt `FBT_REST`; zwei Tabs mit demselben Zwischenstand. Reine Helfer zwischen `/* FBTASK:BEGIN` und
-  `/* FBTASK:END */` (vor „KI-Feedback“; kein `$`/`S`/`h`/`document`), `test/unit/fbtask.test.mjs`; nicht reine Helfer `perTaskOn`,
-  `fbOpenNums`, `fbDoneAll`, `fbUi`, `syncFbButtons` vor `renderSteps`. E2E 7t (nach 7r, vor 8; eigenes Blatt – Text, Tabelle und
-  zwei Texte mit Auftrag, ein Text ohne Auftrag, ein Foto –, wird gelöscht): `aiTasks` öffentlich `[1, 2, 3, 4]`, Buttons nur dort (Tabelle in
-  eigener Zeile), `#privacy` mit beiden Wegen, leere Antwort ohne Dialog, `ai_busy` per `page.route` (Warten an der Aufgabe, „Nicht länger
-  warten“ → der Button bleibt), Aufgabe 1 einzeln (Dialog mit `expectOnlyTtShort`, Prompt nur mit Aufgabe 1, Fokus in `#fb-1`), Erstversuch
-  in D1 nur mit Aufgabe 1, dann Aufgabe 2 (während der angehaltenen Anfrage nur ihre Zellen readOnly) → dieselbe Zeile ersetzt,
-  Lehrkraft-Ansicht des Erstversuchs (Foto wie bisher „(ein Foto kommt erst mit der Abgabe)“), Neuladen und Zwischenstand-PDF mit
-  `null`-Einträgen, Button unten nur für 3 und 4 (Aufgabe 5 danach mit „kein KI-Feedback“), Abgabe mit unverändertem Dialog (D1: erste =
-  abgegebene Fassung ohne Feedback, kein `noAi`; finale Rückmeldung zu allen Aufgaben mit Auftrag), Lösungs-PDF, Lehrkraft-Ansicht der
-  Abgabe (eine Spalte, Tippzeiten-Zeile ohne „erste Eingabe“), Schüler:in Lea (schreibt während der angehaltenen Anfrage zu Aufgabe 1 in
-  Aufgabe 3 weiter → Fokus bleibt in `#a-3`, weitere Zeichen kommen an, `#fbt-st-1` = `fbtArrived`; danach Button unten mit 503 `ai_quota` per
-  `page.route` → `#fb-fallback`, `#submit-hint` mit `FB2_QUOTA` auch nach Neuladen, Abgabe-Dialog ohne Kästchen mit `FB2_QUOTA`, keine finale
-  Anfrage, D1 ohne `finalWanted` und ohne `noAi`), älterer Worker ohne `aiTasks` (per `page.route` entfernt: nur der Button
-  unten, `#privacy` wie bisher) und ein Blatt mit nur einer Aufgabe mit Auftrag (keine Buttons). Das Haupt-Blatt der E2E-Tests (`TASKS`: drei Aufgaben, zwei mit Auftrag) und die Blätter von 7b/7f haben jetzt Buttons je
-  Aufgabe; die übrigen Tests benutzen sie nicht und prüfen so den bisherigen Weg (nur `#privacy` lautet auf solchen Blättern neu, siehe Datenschutz oben – 7f prüft Satz 1).
+- **KI-Feedback je Aufgabe (Wunsch der Lehrkraft vom 17.11.2026; seit dem 02.12.2026 als Prüfung gegen die Checkliste, siehe dort):** Geprüft
+  wird einzeln über `button.btn.ghost.small.fbtbtn#fbt-btn-n` (`CK_BTN_FIRST` „KI-Feedback nur zu dieser Aufgabe“ → `ckBtnText` „Erneut prüfen lassen
+  (noch k-mal)“ → „Keine KI-Prüfung mehr übrig“; zugänglicher Name `ckBtnAria` = sichtbarer Text + „ – Aufgabe n“, WCAG 2.5.3) oder zusammen über
+  `#fb-btn` (`CK_ALL_FIRST` „KI um ein Feedback bitten“ → `CK_ALL_AGAIN` „Antworten erneut prüfen lassen“ → `CK_ALL_DONE`; fragt `fbOpenNums()` = Aufgaben
+  aus `aiTasks` mit Prüfungen übrig, davon nur nicht leere, seit der letzten Prüfung geänderte Antworten). Das Zählen (`CHECK_MAX` 5, Lückentext
+  `GAP_CHECK_MAX` 3) gilt nur im Browser (Zwischenstand) – nirgends als vom Server erzwungen beschreiben. **Wo:** Buttons je Aufgabe nur bei Aufgaben
+  in `S.sheet.aiTasks` (`fbtCleanAiTasks(sh.aiTasks, kinds)`: Ganzzahlen 1…n, sortiert, ohne Doppelte, nie Weltkarte/Foto – `FBT_NO_AI`; fehlt das
+  Feld, älterer Worker → `null`: nur der Button unten) und nur bei `perTaskOn()` = `fbtPerTask(aiTasks, aiFeedback)` (mindestens **zwei** solche
+  Aufgaben). `fbtDom(n)` → `S.fbts[i]` = `{btn, stat, wait, num, stop}` bzw. `null`: Textfeld rechts in `.checkrow` hinter „Rechtschreibung und
+  Grammatik prüfen“, Tabelle und Lückentext in eigener `div.checkrow.fbt-row`; darunter `p.status.fbt-stat#fbt-st-n` (`role="status"`) und
+  `div.fbwait.hidden#fbt-wait-n` mit `#fbt-wait-num-n` (aria-hidden) und `button.linkbtn#fbt-wait-stop-n` „Nicht länger warten“. Eigene Klasse, nie
+  `.ltbtn`. **Anfrage** `requestFeedback(target)` (`target` 0-basiert = Button der Aufgabe, `null` = unten): leere Antwort → kein Dialog, an der
+  Aufgabe `fbtEmptyOne`; unveränderte Antwort → `CK_SAME_ONE`; nichts zu senden unten → `ckNothing`. Den Dialog (`ckDialog`, `FB_VOLUNTARY` wörtlich,
+  `recipientSentence(nums)`) gibt es nur vor der ersten Prüfung einer Aufgabe. Body `{code, answers: fbtRequest(texts, targets), recipients, only,
+  v: 2, tries}`. **Immer nur eine Anfrage:** `S.busyFeedback` + `S.fbTarget`; währenddessen und während `S.submitting` sind alle Feedback-Buttons
+  (auch „Ausführlichere Hinweise erhalten“) gesperrt, readOnly nur die angefragten Felder; Status, Countdown und „Nicht länger warten“ an der Aufgabe
+  (`fbUi(target)`). Erfolg: `ckMerge` je geprüfter Aufgabe, Fokus auf `#fb-n` (nicht, wenn die Schüler:in gerade in einem Eingabefeld ist –
+  `fbtBusyIn`), danach `sendFirstAttempt` (nur wenn eine Aufgabe ihre erste Prüfung bekam, `fbtSig`). Eine gescheiterte oder abgebrochene Anfrage
+  zählt nicht als Prüfung, aber wie bisher als Fehlversuch (`S.fbFails`). **Zustand:** `S.feedback`, `S.first`, `S.firstTyping`, `S.checked` sind
+  Arrays mit `null` für Aufgaben ohne Prüfung (`S.feedback` bleibt `null` bis zur ersten); `S.feedbackAt` = frühester Zeitpunkt, `S.feedbackAts` je
+  Aufgabe; `fbtSig` („1,3“), `fbtPartial`. Texte im Teilzustand: `#fin-text` `ckFinText`, `#fb-fallback` `fbtFallback(open, …)`; `#submit-hint` und
+  `submitDialog` siehe „Das KI-Feedback ist freiwillig“. **Erstversuch** siehe Erstversuch ↔ Abgabe. **Abgabe:** `answers[i].first` = erste Fassung
+  (bei der ersten Prüfung) bzw. bei Aufgaben ohne Prüfung die abgegebene, `feedback` mit `null`, `feedbackAts` per `fbtAtsOut`, `noAi` nur ganz ohne
+  Feedback, Tippzeiten `first: "="` bei Aufgaben ohne Prüfung. Läuft beim Abgeben noch eine Anfrage, bricht `submitAll` sie ab (Fehlversuch); kommt
+  hinter dem offenen Abgabe-Dialog eine neue Prüfung an (`ckSig`), wird nicht abgegeben. **Zwischenstand:** `draftRecord` mit `null`-Paaren, dazu
+  `feedbackAts`, `firstSentSig`, `checked`; `openEditor`/`cleanDraft` per `fbtPairs`/`ckClean`. Zwischenstand-PDF: „Stand: … · KI-Feedback zu den Aufgaben
+  1 und 3 erhalten“ (`fbtGot`), je Aufgabe die letzte Prüfung (`pdfCheckLines`, `ckPdfCount`). **Lehrkraft:** `loadSubs` → `fbtTeacher` (je Aufgabe
+  `ckClean` bzw. `normFb` oder `null`); `buildDetail` mit `fbtNoFbList`: `.dmeta` `fbtMeta`, Erstversuch-Hinweis `fbtFirstHint`; je Aufgabe ohne Prüfung
+  eine Spalte („Abgegebene Fassung (ohne KI-Feedback zum Überarbeiten)“ bzw. im Erstversuch „Antwort“ mit `FBT_FIRST_NONE_AI`/`FBT_FIRST_NONE`), mit
+  Prüfungen „KI-Feedback: n von 5 Prüfungen (zuletzt am …)“, Liste der letzten Prüfung, Verlauf, Hinweise; Tippzeiten-Zeile per `ttDetail` mit Liste.
+  **Datenschutz:** `renderPrivacy` (`#privacy`) nennt bei `perTaskOn()` beide Wege („… auf „KI um ein Feedback bitten“ oder bei einer Aufgabe auf
+  „KI-Feedback nur zu dieser Aufgabe“ klickst … (beim Button einer Aufgabe nur deine Antwort zu dieser Aufgabe)“), die Zahl der Prüfungen, die
+  Hinweise und dass der Erstversuch nur geprüfte Aufgaben enthält und ersetzt wird. Reine Helfer zwischen `/* FBTASK:BEGIN` und `/* FBTASK:END */`
+  (kein `$`/`S`/`h`/`document`), `test/unit/fbtask.test.mjs`; nicht reine Helfer `perTaskOn`, `fbOpenNums`, `fbDoneAll`, `fbUi`, `syncFbButtons` vor
+  `renderSteps`.
 - **Rate-Limits** (`rate_limits`, festes Fenster, `rlHit` atomar per Upsert … RETURNING; außerdem `draft` 300/h und `draft_bytes`
   60 MB/h je IP für online gesicherte Zwischenstände, `live_create` 120/h je IP für neue Live-Gruppenarbeiten – unbekannte Zwischenstand-Codes
   und unbekannte Räume zählen als `lookup_miss`): `door`, `auth`
   10/15 min und `auth_all` 200/h (nur Fehlversuche – richtige Codes/Passwörter gehen **immer** durch, laufende
   Sitzungen ebenso; über dem Limit bremst `requireTeacher` Fehlversuche um 2 s), `lookup_miss` 30/10 min (gültige
-  Codes immer), `feedback` 480/h + `feedback_chars` 1 600 000/h je IP (verdoppelt am 08.11.2026, Entscheidung des Betreibers: die finale KI-Rückmeldung kommt nach fast jeder Abgabe, im Schulnetz teilen sich alle eine IP; am 17.11.2026 trotz KI-Feedback je Aufgabe unverändert gelassen – Anfragen zu
-  einzelnen Aufgaben schicken die übrigen Antworten leer, `feedback_chars` zählt also nur Gesendetes; bei 480/h reicht eine Schul-IP im
-  ungünstigsten Fall – 5 Aufgaben mit Auftrag, jede einzeln angefragt, also 6 Anfragen je Schüler:in – noch für etwa 80 Schüler:innen pro Stunde) + `sheet_feedback` 1200/Tag je Blatt (am 17.11.2026
-  von 600 verdoppelt, Entscheidung des Betreibers: je Schüler:in bis zu n + 1 KI-Anfragen bei n Aufgaben mit Auftrag – KI-Feedback je Aufgabe
-  bzw. für die übrigen und die finale KI-Rückmeldung, die nach der Abgabe fast immer kommt; das Kontingent teilen sich alle Klassen mit
-  demselben Code, späte Schüler:innen verlören sonst zuerst die finale Rückmeldung) (gezählt
-  erst, wenn die Anfrage gültig ist und zur KI geht – eine finale Anfrage, die `checkFinal` ablehnt (`final_*`), zählt nie; bei
-  BUSY/RATE_LIMIT/TIMEOUT/SERVER/NETWORK/DAILY_LIMIT
+  Codes immer), `feedback` 2400/h + `feedback_chars` 4 000 000/h je IP + `sheet_feedback` 6000/Tag je Blatt (am 02.12.2026 angehoben, Entscheidung zusammen
+  mit dem Checklisten-Abgleich: je Aufgabe bis zu 5 Prüfungen (Lückentext 3) und nach jeder Prüfung einmal Hinweise – bei n Aufgaben bis zu
+  10 · n Anfragen je Schüler:in, meist deutlich weniger; im Schulnetz teilen sich alle eine IP; Anfragen zu einzelnen Aufgaben schicken die übrigen
+  Antworten leer, `feedback_chars` zählt nur Gesendetes; das kontoweite Tageskontingent von Workers AI ist kleiner und bleibt aufbrauchbar) (gezählt
+  erst, wenn die Anfrage gültig ist und zur KI geht – `final: true` älterer Seiten (409 `final_gone`) und ein Lückentext, den der Server ohne KI
+  entscheidet, zählen nie; bei BUSY/RATE_LIMIT/TIMEOUT/SERVER/NETWORK/DAILY_LIMIT
   Rückerstattung), `submit` 720/h (am 17.11.2026 von 360 verdoppelt, Entscheidung des Betreibers) + `submit_bytes` 60 MB/h (unverändert; mit Fotos etwa 0,2–0,8 MB je Abgabe – reicht für etwa 75–300 Abgaben je Stunde
   und Netzwerk; nur gültige Abgaben/Erstversuche zu existierenden
-  Blättern; je Schüler:in bis zu n + 1 Aufrufe – nach jedem KI-Feedback ein Erstversuch, der den vorigen ersetzt (dieselbe Zeile, zählt
-  trotzdem), dazu die Abgabe; ohne erstes Feedback einer, ohne Feedback zu einzelnen Aufgaben wie früher zwei; ein Widerspruch gegen die
+  Blättern; je Schüler:in bis zu n + 1 Aufrufe – nach der ersten Prüfung jeder weiteren Aufgabe ein Erstversuch, der den vorigen ersetzt (dieselbe Zeile,
+  zählt trotzdem), dazu die Abgabe; ohne KI-Feedback einer; ein Widerspruch gegen die
   Tippzeit-Messung kann einen gesendeten Erstversuch noch einmal ersetzen; ein `feedback2` älterer Seiten und ein
-  `final_locked` zählen nie), `checklist` 60/h je IP (KI-Vorschlag der Checkliste – jedes neue Blatt fragt nach „Code generieren“ einmal –, Erstattung wie beim Feedback).
-  Je Blatt höchstens 400 Abgaben / 40 MB (Umschläge samt `final_env`). Bucket = Art + gekürzter SHA-256 von IP|Art (mit `SETTINGS_SECRET`
+  `final_locked` zählen nie), `checklist` 120/h je IP (KI-Vorschläge für Checkliste und Lösungsteil – jedes neue Blatt fragt nach „Code generieren“ je einmal –, Erstattung wie
+  beim Feedback); `POST /api/solution` zählt nie (ohne KI, nur zur eigenen Abgabe). Je Blatt höchstens 400 Abgaben / 40 MB (Umschläge samt `final_env`). Bucket = Art + gekürzter SHA-256 von IP|Art (mit `SETTINGS_SECRET`
   als Pfeffer), IPv6 vorher auf /64 gekürzt (`ipKey`) – nie Klartext-IPs speichern. Schulnetz = eine IP für viele.
 - **Tests:** `npm test` (Unit, `node --test test/unit/*.test.mjs`; Live-Gruppenarbeit: `liveclient.test.mjs` (Browser, Block LIVE – darin auch
   „das Skript der Seite ist als Ganzes syntaktisch gültig“), `live.test.mjs` (Raum), E2E 2c und 2b, siehe dort; Online-Zwischenstand: `draftcode.test.mjs` und E2E 3h, siehe dort; Zeichenfläche: `draw.test.mjs` und E2E 7w, siehe dort; Antwortart Foto: `photo.test.mjs` liest den Block PHOTO – Grenzen gegen
@@ -2259,25 +2011,23 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `ttCleanPayload`/`ttDetail`, `ttStoredFlags`/`ttKeepOptOut`, `TT_SWITCH_EFFECT`/`TT_SWITCH_SCOPE` in beiden Stellungen von
   `TT_KEEP_IN_DRAFT`, `TT_USE` im Hinweis, Kurzfassungen mit genau dem Satz `TT_SHORT`, `TT_ACCESS` ohne behauptete Ausnahme oder
   Einwilligung und ohne die frühere Klammer `TT_HELD` (auch nicht in „Wie lange …?“), eigener Abschnitt vor „Deine Rechte“; nach der Abgabe
-  keine gehaltene Nutzlast (siehe Finale KI-Rückmeldung, „Tests“), `FB2_WINDOW_MS` = `REPLACE_WINDOW_MS`), E2E 7l (eigenes Blatt; mit `delay:120` getippt, `insertText` als Wortvorschlag,
+  keine gehaltene Nutzlast, `SOL_WINDOW_MS` = `REPLACE_WINDOW_MS`), E2E 7l (eigenes Blatt; mit `delay:120` getippt, `insertText` als Wortvorschlag,
   eingecheckt (`TT_KEEP_IN_DRAFT` aus): kein `typing` im Zwischenstand, ein alter Stand mit Tippzeiten wird beim Laden bereinigt
   (`ttDraftStrip`), Text von vor dem Neuladen geht als 255 („ohne Messung“) in die Abgabe; nur mit umgelegtem Schalter Werte je
   Zeichen im Zwischenstand vor und nach dem Feedback samt Neuladen; nie an die KI, Erstversuch/Abgabe aus D1
   entschlüsselt – `openPrivateKey`/`openEnvelope` aus smoke.mjs –, Ablauf-Kasten, 413 → einmal ohne, Lehrkraft-Färbung, „Färbung
-  aus“, lange Antworten, nur Weltkarten – auch bei den Schüler:innen ohne `TT_SHORT` und ohne Abschnitt; die finale KI-Rückmeldung in D1
-  als `final_env` (entschlüsselt nur `kind`, `v`, `at`, `results` – keine Tippzeiten), der Umschlag der Abgabe samt Tippzeiten unverändert,
-  kein `feedback2`-Aufruf von `/api/submit`; Schüler:in 4: Abgabe erst nach 413 ohne Tippzeit-Werte angekommen – `final_env` trotzdem
-  gespeichert, die Abgabe bleibt, wie sie angekommen ist; dass nach der Abgabe nichts gehalten wird, prüft nur `typing.test.mjs` über den
-  Quelltext) und 7m (Widerspruch: Schalter per Tastatur, Zwischenstand und -PDF, Ersetzen des
+  aus“, lange Antworten, nur Weltkarten – auch bei den Schüler:innen ohne `TT_SHORT` und ohne Abschnitt; Leerzeichen gemessen (eigene Textmarker
+  `tt-sg` usw.), Schriftfarben der Zeichen; Schüler:in 5: getippt, per Strg+V eingefügt, 1,5 s später weitergetippt → im Umschlag 71/254/71, in der
+  Lehrkraft-Ansicht `tt-p` je eingefügtem Wort mit `tt-sr` dazwischen, das langsam getippte Leerzeichen `tt-sg`, `.dtt` „… (von 27 Zeichen;
+  67 % eingefügt) – hoch“; dass nach der Abgabe nichts gehalten wird, prüft nur `typing.test.mjs` über den Quelltext) und 7m (Widerspruch: Schalter per Tastatur, Zwischenstand und -PDF, Ersetzen des
   Erstversuchs scheitert erst und wird beim nächsten Öffnen nachgeholt, PDF auf einem anderen Gerät, Zurücknehmen, Ablehnung
   während des Sendens (angehaltenes bzw. scheiterndes `/api/submit`, Farbe), Abgabe `optOut`; Haken auf „Deine Angaben“ bei
   getipptem Stand mit Erstversuch → sofort gespeichert und ersetzt; anderes Gerät ohne Widerspruch; zweiter Tab übernimmt ihn
   sofort; an und aus während einer angehaltenen KI-Anfrage → erste Fassung ohne Werte; ältere Zwischenstand-PDF auf demselben
   Gerät → Widerspruch bleibt; Gruppe in der „ihr“-Form, Neuladen ohne Eingabe, `_tt` aller Felder; Lehrkraft „ohne Messung
-  (widersprochen)“ bei Abgaben, Erstversuch und ausgeblendetem älterem Erstversuch; nach der finalen KI-Rückmeldung bleibt `{optOut:true}`
-  im Umschlag in D1 (die Rückmeldung liegt getrennt in `final_env`, ohne Tippzeiten); Schüler:in 5: zwei Tabs, der erste gibt ab, der zweite
-  widerspricht danach, während die finale Rückmeldung noch aussteht → die Abgabe in D1 bleibt samt Tippzeit-Werten unverändert, `final_env`
-  ohne Tippzeiten (Entscheidung des Betreibers vom 08.11.2026, siehe Tippzeit-Messung, „Nach der Abgabe“)); die wörtlichen Hinweise prüfen 1b
+  (widersprochen)“ bei Abgaben, Erstversuch und ausgeblendetem älterem Erstversuch; `{optOut:true}` im Umschlag in D1; zwei Tabs, der erste
+  gibt ab, der zweite widerspricht danach → die Abgabe in D1 bleibt samt Tippzeit-Werten unverändert (Entscheidung des Betreibers vom 08.11.2026,
+  siehe Tippzeit-Messung, „Nach der Abgabe“)); die wörtlichen Hinweise prüfen 1b
   (`TT_PURPOSE`, `TT_EFFECT`/`TT_SCOPE`, `TT_STAY`, `TT_ACCESS`, Kurzfassung und Vorschau mit genau `TT_SHORT`, Abschnitt
   `TT_OBJ_HEAD` vor „Deine Rechte“, auf „Impressum & Datenschutz“ nur als Absatz, Vorschau gesperrt), 2 (`renderPrivacy` mit
   `TT_SHORT`, `#privfull-ed` mit Abschnitt), 2b (Kurzfassung der Gruppe mit `TT_SHORT_G`, `TT_ACCESS_G`) und `privBases` – die Erwartungen folgen `TT_KEEP` (aus index.html gelesen); beim Umlegen von
@@ -2293,16 +2043,19 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Sandbox: echte KI-Anbieter, LanguageTool und YouTube nicht erreichbar, Browser unter `/opt/pw-browsers` – **nie `playwright
   install`**. Passt die Revision dort nicht zu Playwright 1.56.1 (erwartet 1194; am 10.11.2026 lag dort 1243), laufen die Tests nur mit einer
   lokalen Kopie der Konfiguration außerhalb des Repositorys, die `launchOptions.executablePath` auf das vorhandene Chromium setzt (testDir/cwd
-  absolut); belegen andere Sitzungen 8787/8790, `E2E_PORT`/`E2E_MOCK_PORT` setzen (env.mjs). Gestartete Server immer beenden. **Finale KI-Rückmeldung in E2E-Tests:** Nach jeder Abgabe mit KI startet sie im Hintergrund
-  (vorausgewählt) und sperrt den Download bis zur Wartezeit – in den Tests die Vorgabe 30 s, länger als `expect.timeout` (20 s); der Mock-Modus ist global, eine finale Anfrage kann
-  in den Modus eines späteren Schritts oder Tests fallen. Tests, die das nicht prüfen, wählen sie im Abgabe-Dialog ab (`confirmDialog(page, title,
-  true, {check: false})` in `helpers.mjs`), warten auf sie oder halten `/api/feedback` per `page.route` an; nach 30 s gedrückte Downloads
-  brauchen ein eigenes Timeout bzw. `page.clock`. E2E 7r: siehe Finale KI-Rückmeldung. KI-Feedback je Aufgabe: Unit `fbtask.test.mjs` (Block
-  FBTASK per `new Function`, Texte ohne Tippzeit-Wörter, `recipientSentence` ohne Argument unverändert, `ttDetail` je Aufgabe, `fbtBusyIn`/
-  `fbtArrived` samt Reihenfolge Prüfen → Scrollen → erneut Prüfen → Fokus, `fb2Known`/`fb2Offer`/`submitDialog` ausgewertet mit `FB_QUOTA`/
-  `FB_NO_AI`), worker/lib/ai
-  (`aiTasks`, `only` mit leeren übrigen Antworten, wachsender Erstversuch, Grenzen 1200/720), Smoke (`aiTasks`, Rest-Anfrage, `submit` bis 720),
-  E2E 7t (siehe KI-Feedback je Aufgabe).
+  absolut); belegen andere Sitzungen 8787/8790, `E2E_PORT`/`E2E_MOCK_PORT` setzen (env.mjs). Gestartete Server immer beenden. **KI-Feedback in E2E-Tests:** Ohne bestätigte Checkliste
+  gibt es zu Text- und Tabellenaufgaben kein KI-Feedback – die Tests bestätigen sie nach „Code generieren“ (`clickGen` setzt `#b-grade`,
+  `confirmChecklist(page, {solution})` bestätigt Checkliste und – mit `solution: true` – den Lösungsteil); `requestFeedback`/`checkAgain`/`checkOf`
+  (Abgleich mit der Checkliste, warten auf den Fokus in `#fb-n`), `expectSolPdf`/`pdfTaskText` (Lösungs-PDF), `confirmDialog` ohne Kästchen
+  (`check: "none"` prüft, dass es fehlt). Einfügen: Test 2 (Strg+V, synthetisches paste/drop/beforeinput, Ziehen – nichts gesperrt), 7c (Tabellenzelle),
+  7l (Markierung). E2E 7r: Lösungen und Checklisten-Abgleich (Jahrgangsstufe, Text, Tabelle, Lückentext, Bild, PDF-Datei, Video; grün/rot,
+  Hinweise, fünf Prüfungen, Lückentext mit Vorsagen, `/api/solution`, Lösungs-PDF mit Kästen, Sachlage, Fachbegriffen und Anhang samt Seiten der
+  PDF-Datei, Sperre nach den Lösungen). Die früheren Tests 7b und 7p (finale KI-Rückmeldung) sind entfallen. KI-Feedback je Aufgabe: Unit
+  `fbtask.test.mjs` (Block FBTASK per `new Function`, Texte ohne Tippzeit-Wörter, `recipientSentence` ohne Argument unverändert, `ttDetail` je
+  Aufgabe, `fbtBusyIn`), `check.test.mjs` (Block CHECK, Texte, `CHECK_MAX`/`GAP_CHECK_MAX` vor ihrer ersten Verwendung – ein Verstoß bricht die Seite
+  beim Laden ab, und nur E2E-Tests würden es sonst merken), worker/lib/ai (`aiTasks`, `only` mit leeren übrigen Antworten, wachsender Erstversuch,
+  Prüfung, Hinweise, Lösungsteil, Grenzen), Smoke, E2E 7t (Prüfungen je Aufgabe gegen die Checkliste). Ausgeführt wurde die Suite mit
+  `TT_KEEP_IN_DRAFT = false`; die Zweige für `true` in 1/1b/2/2b/7l/7m sind angepasst, aber am 02.12.2026 nicht gelaufen.
 - **Deployment:** `.github/workflows/deploy.yml` (push auf `main` + `workflow_dispatch`): ohne Secret
   `CLOUDFLARE_API_TOKEN` nur Hinweis (CI bleibt grün). Sonst `npm ci` → `npm test` → `npm run build` →
   workers.dev-Subdomain sicherstellen → D1 `--jurisdiction eu` anlegen, falls nicht vorhanden (Ort nur beim

@@ -1,19 +1,19 @@
-// mock-ai.mjs – OpenAI-kompatibler Test-Server für das KI-Feedback (nur lokal, deterministisch, ohne Abhängigkeiten).
+// mock-ai.mjs – OpenAI-kompatibler Test-Server für das KI-Feedback (nur lokal, deterministisch, ohne Abhängigkeiten): Abgleich mit der
+// Checkliste, ausführlichere Hinweise, Vorschläge für Checkliste und Lösungsteil.
 //
 // CLI:    node test/mock-ai.mjs --port 8812 [--mode ok]      (oder MOCK_AI_PORT / MOCK_AI_MODE / MOCK_AI_DELAY_MS)
 // Modul:  const mock = await startMockAI({ port: 8812 }); … mock.setMode("429"); … await mock.close();
 // Worker: KI-Anbieter „custom“, baseUrl http://127.0.0.1:<port>/v1, beliebiger API-Schlüssel („bad“ → HTTP 401).
 //
-// Feedback-Regel: Jede Zeile (jeder Stichpunkt) des Auftrags der Lehrkraft wird wörtlich zu einem Stichpunkt des Feedbacks –
-// unter „gut“, wenn die Antwort das erste bedeutungstragende Wort der Zeile (≥ 4 Buchstaben, kein Füllwort) enthält (ohne
-// Groß-/Kleinschreibung), sonst unter „tipps“. So lassen sich die Listen in Tests vorhersagen (expectedResults).
-//
-// Checklisten-Regel (Anfrage erkannt am System-Prompt, der „Checkliste“ enthält): je Zeile des Auftrags (einzeilig: je Satz, ≤ 8)
-// ein Punkt „Du beachtest: <Zeile>“ – einzeilig, auf 160 Zeichen gekürzt, Doppelte entfallen (expectedChecklist sagt sie voraus).
-//
-// Finale Rückmeldung nach der Abgabe (erkannt am System-Prompt mit FINAL_MARK = FEEDBACK_FINAL_MARK aus worker/ai.js, isFinalPrompt):
-// dieselben Stichpunkte wie beim Feedback, nur unter „fehlt“ statt „tipps“ – expectedResults gilt deshalb auch für finale Anfragen.
-// Jede aufgezeichnete Anfrage trägt kind: "feedback" | "final" | "checklist" | "test" (so prüfen Tests, welcher System-Prompt ankam).
+// Prüf-Regel (KI-Feedback = Abgleich mit der Checkliste, erkannt an CHECK_MARK im System-Prompt): Ein Punkt gilt als erfüllt, wenn die
+// Antwort sein letztes bedeutungstragendes Wort (≥ 4 Buchstaben, kein Füllwort) enthält (ohne Groß-/Kleinschreibung) – keyWord sagt es
+// voraus (expectedCheck). Eine Lücke, die die KI beurteilen soll (der Server entscheidet Eindeutiges selbst), gilt als erfüllt, wenn das
+// Wort mit denselben vier Buchstaben beginnt wie eine Lösung (kleine Tippfehler).
+// Hinweise (HINT_MARK): ein Satz je nach Einfärbung (expectedHint). Lösungsteil (SOLUTION_MARK): je Aufgabe „Musterlösung der Mock-KI zu
+// Aufgabe n.“, Sachlage und ein Fachbegriff (expectedSolution).
+// Checklisten-Regel (CHECKLIST_MARK): je Zeile der Erwartungen (einzeilig: je Satz, ≤ 8; ohne Erwartungen die Aufgabenstellung) ein Punkt
+// „Du beachtest: <Zeile>“ – einzeilig, auf 160 Zeichen gekürzt, Doppelte entfallen (expectedChecklist sagt sie voraus).
+// Jede aufgezeichnete Anfrage trägt kind: "check" | "hint" | "solution" | "checklist" | "test" (so prüfen Tests, welcher Auftrag ankam).
 //
 // Modi (MOCK_AI_MODE, POST /__mock/mode {"mode","delayMs"}):
 //   ok (Vorgabe) · fenced (<think> + ```json-Zaun) · badjson · 429 (Tageslimit, hart) · 429soft (RPM, Retry-After 1 s)
@@ -32,32 +32,49 @@ const STOP = new Set(("aber alle allem allen aller alles also auch auf aus bei b
   "oder ohne sehr sein seine sich sie sind soll sollte über und uns unter viel vom von vor wann war waren warum was weil welche " +
   "wenn wer werden wie wird wurde wurden zum zur zwischen the and with from that this").split(" "));
 
-/* ---------- Prompt lesen (Format aus worker/ai.js buildFeedbackMessages) ---------- */
-export function parseFeedbackPrompt(text) {
+/* ---------- Prompt lesen (Formate aus worker/ai.js: buildCheckMessages, buildHintMessages, buildSolutionMessages, buildChecklistMessages) ---------- */
+// Markierungen der System-Prompts (= CHECK_MARK, HINT_MARK, SOLUTION_MARK, CHECKLIST_MARK in worker/ai.js – ai.test.mjs vergleicht)
+export const CHECK_MARK = "Du entscheidest nur für jeden Punkt der Checkliste";
+export const HINT_MARK = "wie die Einfärbung der Checkliste zustande kommt";
+export const SOLUTION_MARK = "den Lösungsteil zu einem Arbeitsblatt";
+export const CHECKLIST_MARK = "eine Checkliste für ihre Schülerinnen und Schüler zu erstellen";
+const grab = (seg, label) => { const m = new RegExp(label + "[^\\n]*\\n<<<\\n([\\s\\S]*?)\\n?>>>").exec(seg); return m ? m[1] : ""; };
+// Aufgabenblöcke („### Aufgabe n“) und Antworten („### Antwort zu Aufgabe n“, am Ende gesammelt – Präfix-Caching)
+export function parsePrompt(text) {
   const s = String(text || "");
-  const grab = (seg, label) => { const m = new RegExp(label + "[^\\n]*\\n<<<\\n([\\s\\S]*?)\\n?>>>").exec(seg); return m ? m[1] : ""; };
-  // Antworten stehen gesammelt am Ende (Präfix-Caching); davor Aufgaben, Material (optional) und Aufträge der Lehrkraft
-  const ap = s.split(/^### Antwort zu Aufgabe (\d+)[ \t]*$/m), answers = new Map();
-  for (let i = 1; i < ap.length; i += 2) { const m = /^<<<\n([\s\S]*?)\n?>>>/m.exec(ap[i + 1]); answers.set(Number(ap[i]), m ? m[1] : ""); }
-  const parts = ap[0].split(/^### Aufgabe (\d+)[ \t]*$/m);
-  const out = [];
+  const ap = s.split(/^### Antwort zu Aufgabe (\d+)[ \t]*$/m), answers = new Map(), asked = new Map();
+  for (let i = 1; i < ap.length; i += 2) {
+    const seg = ap[i + 1], m = /^<<<\n([\s\S]*?)\n?>>>/m.exec(seg);
+    answers.set(Number(ap[i]), m ? m[1] : "");
+    if (/^Zu beurteilende Lücken/m.test(seg)) asked.set(Number(ap[i]), gapAnswers(m ? m[1] : ""));
+  }
+  const parts = ap[0].split(/^### Aufgabe (\d+)[ \t]*$/m), out = [];
   for (let i = 1; i < parts.length; i += 2) {
     const seg = parts[i + 1], nr = Number(parts[i]);
-    out.push({ nr, task: grab(seg, "Aufgabenstellung:"), material: grab(seg, "Material zur Aufgabe"), solution: grab(seg, "Auftrag der Lehrkraft für das Feedback:"), answer: answers.has(nr) ? answers.get(nr) : "",
-      gaps: gapSolutions(grab(seg, "Lösungen der Lehrkraft:")) });
+    const points = grab(seg, "Checkliste \\(Punkte").split("\n").map((l) => l.replace(/^\d+\.\s*/, "").trim()).filter(Boolean);
+    out.push({ nr, task: grab(seg, "Aufgabenstellung:"), material: grab(seg, "Material zur Aufgabe"), solution: grab(seg, "Erwartungen der Lehrkraft"),
+      points, answer: answers.has(nr) ? answers.get(nr) : "", gaps: gapSolutions(grab(seg, "Lösungen der Lehrkraft:")), asked: asked.get(nr) || null });
   }
   return out;
 }
-// Zeilen des Auftrags (ein einzeiliger Auftrag: seine Sätze) ohne Aufzählungszeichen, höchstens 8
+// Zeilen eines Textes (einzeilig: seine Sätze) ohne Aufzählungszeichen, höchstens 8
 export function pointsOf(solution) {
   let lines = String(solution).split(/\n+/).map((l) => l.replace(/^\s*(?:[-–•*·]+|\d{1,2}[.)])\s*/, "").trim()).filter(Boolean);
   if (lines.length === 1) lines = lines[0].split(/(?<=[.!?;])\s+/).map((s) => s.trim()).filter(Boolean);
   return lines.map((l) => l.replace(/[.;]+$/, "")).slice(0, 8);
 }
+const words = (s) => String(s).match(/[\p{L}\p{N}]+/gu) || [];
 export function firstSignificantWord(point) {
-  const words = String(point).match(/[\p{L}\p{N}]+/gu) || [];
-  return words.find((w) => w.length >= 4 && !STOP.has(w.toLowerCase())) || words[0] || "";
+  const w = words(point);
+  return w.find((x) => x.length >= 4 && !STOP.has(x.toLowerCase())) || w[0] || "";
 }
+// Schlüsselwort eines Punkts der Checkliste: sein letztes bedeutungstragendes Wort („Du nennst den Treibhauseffekt.“ → „Treibhauseffekt“)
+export function keyWord(point) {
+  const w = words(point).filter((x) => x.length >= 4 && !STOP.has(x.toLowerCase()));
+  return w.length ? w[w.length - 1] : words(point).pop() || "";
+}
+// erwartetes Ergebnis einer Prüfung: je Punkt erfüllt, wenn die Antwort das Schlüsselwort enthält (ohne Groß-/Kleinschreibung)
+export const expectedCheck = (points, answer) => points.map((p) => { const k = keyWord(p).toLowerCase(); return !!k && String(answer || "").toLowerCase().includes(k); });
 // Lückentext: „Lücke n: Lösung (ebenfalls richtig: a, b)“ je Zeile → [{n, ok: [richtige Wörter, klein]}]; ohne Block null
 function gapSolutions(text) {
   if (!text) return null;
@@ -66,27 +83,36 @@ function gapSolutions(text) {
 }
 // Antwort als Lückentext („Lücke n: Wort“ je Zeile) → Map n → Wort (klein)
 const gapAnswers = (text) => new Map(String(text).split("\n").map((l) => /^Lücke (\d+): (.*)$/.exec(l)).filter(Boolean).map((m) => [Number(m[1]), m[2].trim().toLowerCase()]));
-// Mock-Urteil je Lücke: richtig, wenn das Wort einer der Lösungen gleicht → „Lücke n stimmt.“ bzw. „Lücke n: prüfe das Wort noch einmal.“
-export function mockGap(gaps, answer) {
-  const got = gapAnswers(answer), gut = [], tipps = [];
-  for (const g of gaps) (g.ok.includes(got.get(g.n)) ? gut : tipps).push(g.ok.includes(got.get(g.n)) ? "Lücke " + g.n + " stimmt." : "Lücke " + g.n + ": prüfe das Wort noch einmal.");
-  return { gut, tipps };
-}
-export function mockFeedback(blocks) {
+// Urteil der Mock-KI zu einer Lücke, die sie beurteilen soll: dieselben ersten vier Buchstaben wie eine Lösung (kleine Tippfehler)
+export const mockGapOk = (word, solutions) => solutions.some((w) => w.slice(0, 4) === String(word || "").toLowerCase().slice(0, 4));
+export function mockCheck(blocks) {
   return {
     aufgaben: blocks.map((b) => {
-      if (b.gaps) return { nr: b.nr, ...mockGap(b.gaps, b.answer) };
-      const answer = b.answer.toLowerCase(), gut = [], tipps = [];
-      for (const p of pointsOf(b.solution)) {
-        const w = firstSignificantWord(p).toLowerCase();
-        (w && answer.includes(w) ? gut : tipps).push(p);
-      }
-      return { nr: b.nr, gut, tipps };
+      const erfuellt = [], fehlt = [];
+      if (b.asked && b.gaps) {
+        for (const [n, w] of b.asked) { const g = b.gaps.find((x) => x.n === n); (g && mockGapOk(w, g.ok) ? erfuellt : fehlt).push(n); }
+      } else expectedCheck(b.points, b.answer).forEach((ok, k) => (ok ? erfuellt : fehlt).push(k + 1));
+      return { nr: b.nr, erfuellt, fehlt };
     }),
   };
 }
-// Checkliste: Punkte je Auftrag an die KI (string) → [Punkt], so wie der Worker sie als Entwurf speichert (normalizeChecklist:
-// einzeilig wie cleanLine, ≤ 160 Zeichen, ohne Doppelte – Groß-/Kleinschreibung zählt nicht)
+// Hinweise: ein Satz je nach Einfärbung (Zeilen „n. erfüllt (grün)“ bzw. „Lücke n: noch nicht erfüllt (rot)“)
+export const expectedHint = (ok) => (ok.every(Boolean) ? "Super – alles passt: Du hast alle Punkte der Checkliste erfüllt."
+  : "Hinweis der Mock-KI: " + ok.filter(Boolean).length + " von " + ok.length + " Punkten sind erfüllt. Ergänze die roten Punkte in deiner Antwort.");
+export function mockHint(user) {
+  const state = grab(String(user), "Einfärbung der Checkliste nach der Prüfung:").split("\n").filter((l) => /erfüllt/.test(l));
+  return { hinweis: expectedHint(state.map((l) => !/noch nicht erfüllt/.test(l))) };
+}
+// Lösungsteil: Aufgaben aus dem Schlusssatz („Musterlösungen zu den Aufgaben 1, 3, …“)
+export const expectedSolution = (nrs) => ({ tasks: nrs.map((n) => ({ n, text: "Musterlösung der Mock-KI zu Aufgabe " + n + "." })),
+  sachlage: "Informationen der Mock-KI zur Sachlage.", terms: [{ t: "Fachbegriff der Mock-KI", d: "Erklärung der Mock-KI." }] });
+export function mockSolution(user) {
+  const m = /Musterlösungen zu den Aufgaben ([\d, ]+),/.exec(String(user)), nrs = m ? m[1].split(",").map((x) => Number(x.trim())).filter(Boolean) : [];
+  const e = expectedSolution(nrs);
+  return { aufgaben: e.tasks.map((t) => ({ nr: t.n, musterloesung: t.text })), sachlage: e.sachlage, fachbegriffe: e.terms.map((x) => ({ begriff: x.t, erklaerung: x.d })) };
+}
+// Checkliste: Punkte je Erwartungen der Lehrkraft (sonst je Aufgabenstellung) → [Punkt], so wie der Worker sie als Entwurf speichert
+// (normalizeChecklist: einzeilig wie cleanLine, ≤ 160 Zeichen, ohne Doppelte – Groß-/Kleinschreibung zählt nicht)
 const oneLine = (v) => String(v).normalize("NFC").replace(/[\t\n\r\v\f\u0085\u2028\u2029]/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim();
 export function expectedChecklist(solution) {
   const seen = new Set(), out = [];
@@ -98,21 +124,15 @@ export function expectedChecklist(solution) {
   }
   return out;
 }
-export const mockChecklist = (blocks) => ({ aufgaben: blocks.map((b) => ({ nr: b.nr, punkte: expectedChecklist(b.solution) })) });
-// Finale Rückmeldung nach der Abgabe: am System-Prompt erkannt (die Wendung steht wörtlich in FEEDBACK_FINAL_SYSTEM, worker/ai.js)
-export const FINAL_MARK = "finale Rückmeldung nach der Abgabe";
-export const isFinalPrompt = (system) => String(system || "").includes(FINAL_MARK) && !/Checkliste/.test(String(system));
-export const mockFinalFeedback = (blocks) => ({ aufgaben: mockFeedback(blocks).aufgaben.map(({ nr, gut, tipps }) => ({ nr, gut, fehlt: tipps })) });
+export const mockChecklist = (blocks) => ({ aufgaben: blocks.map((b) => ({ nr: b.nr, punkte: expectedChecklist(b.solution || b.task) })) });
 // Art einer Anfrage nach System-Prompt und Nachricht (Verbindungstest: keine Aufgabenblöcke)
-export const requestKind = (system, blocks) => (!blocks.length ? "test" : /Checkliste/.test(String(system)) ? "checklist" : isFinalPrompt(system) ? "final" : "feedback");
-// Erwartetes Ergebnis für Tests: tasks [{text, solution (= Auftrag an die KI)}], answers [string] → results wie /api/feedback
-// (covered = „gut“, missing = „tipps“ bzw. bei der finalen Rückmeldung „fehlt“ – dieselben Stichpunkte)
-export function expectedResults(tasks, answers) {
-  return tasks.map((t, i) => {
-    if (!String(t.solution || "").trim()) return { covered: [], missing: [], note: "Zu dieser Aufgabe gibt es kein KI-Feedback." };
-    const fb = mockFeedback([{ nr: i + 1, solution: String(t.solution).trim(), answer: String(answers[i] || "").trim() }]).aufgaben[0];
-    return { covered: fb.gut, missing: fb.tipps };
-  });
+export function requestKind(system, blocks) {
+  const sys = String(system || "");
+  if (sys.includes(HINT_MARK)) return "hint";
+  if (sys.includes(SOLUTION_MARK)) return "solution";
+  if (sys.includes(CHECKLIST_MARK)) return "checklist";
+  if (sys.includes(CHECK_MARK)) return "check";
+  return blocks.length ? "check" : "test";
 }
 
 /* ---------- Server ---------- */
@@ -151,7 +171,7 @@ export function createMockAI({ mode = process.env.MOCK_AI_MODE || "ok", delayMs 
         const messages = Array.isArray(body.messages) ? body.messages : [];
         const user = messages.filter((m) => m && m.role === "user").map((m) => String(m.content || "")).join("\n");
         const system = messages.filter((m) => m && m.role === "system").map((m) => String(m.content || "")).join("\n");
-        const blocks = parseFeedbackPrompt(user), kind = requestKind(system, blocks);
+        const blocks = parsePrompt(user), kind = requestKind(system, blocks);
         state.requests.push({ model: body.model, kind, messages, response_format: body.response_format, temperature: body.temperature,
           reasoning_effort: body.reasoning_effort, reasoning: body.reasoning, chat_template_kwargs: body.chat_template_kwargs,
           max_tokens: body.max_tokens, max_completion_tokens: body.max_completion_tokens, at: Date.now() });
@@ -169,7 +189,7 @@ export function createMockAI({ mode = process.env.MOCK_AI_MODE || "ok", delayMs 
         if (state.mode === "reasoning400" && (body.reasoning_effort != null || body.reasoning != null))
           return send(res, 400, { error: { message: "property 'reasoning_effort' is unsupported for this model", type: "invalid_request_error" } });
         let content = JSON.stringify(kind === "test" ? { ok: true, antwort: "Verbindung steht." }
-          : kind === "checklist" ? mockChecklist(blocks) : kind === "final" ? mockFinalFeedback(blocks) : mockFeedback(blocks));
+          : kind === "checklist" ? mockChecklist(blocks) : kind === "hint" ? mockHint(user) : kind === "solution" ? mockSolution(user) : mockCheck(blocks));
         if (state.mode === "fenced") content = "<think>Ich lese den Auftrag der Lehrkraft.</think>\n```json\n" + content + "\n```";
         if (state.mode === "badjson") content = "Das ist leider kein JSON.";
         // Token grob wie echte Dienste (etwa 4 Zeichen je Token) – für die Verbrauchsschätzung von Workers AI in Tests

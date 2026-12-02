@@ -205,7 +205,7 @@ test("Stellen im Skript: Schreibbereich, Blatt-Editor, Lehrkraft-Ansicht, Vorlag
   const an = body("async function makeAnalogPdf(o) {", "\n}\n");
   assert.ok(an.includes("boxGapsA[i].forEach(analogBox);") && an.includes("boxGapsA[tasks.length].forEach(analogBox);"));
   assert.ok(html.includes("boxes: S.sheet.boxes || [], person: payload.person,"));
-  assert.ok(body("function teacherSolutionsSub(s, checklist) {", "\n}\n").includes("boxes: boxGaps(tasks, cleanMaterial),"));
+  assert.ok(body("function teacherSolutionsSub(s, sol) {", "\n}\n").includes("boxes: boxGaps(tasks, cleanMaterial),"));
   assert.ok(html.includes("cleanGaps: (g, n) => boxGapList(g, n, cleanMaterial)"));
   assert.ok(body("function liveCleanSol(o, d) {", "\n}\n").includes("boxes: d.cleanGaps && Array.isArray(o.boxes) ? d.cleanGaps(o.boxes, n) : []"));
 });
