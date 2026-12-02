@@ -166,8 +166,16 @@ async function main() {
     await mkdir(STATE, { recursive: true });
 
     step = "Mock-KI";
-    const { startMockAI, expectedResults, expectedChecklist } = await import(pathToFileURL(join(ROOT, "test", "mock-ai.mjs")).href);
+    const { startMockAI, expectedCheck, expectedChecklist, expectedHint, expectedSolution } = await import(pathToFileURL(join(ROOT, "test", "mock-ai.mjs")).href);
     mock = await startMockAI({ port: MOCK_PORT });
+    // Erwartete Ergebnisse einer Prüfung gegen die bestätigte Checkliste: Altformat {covered, missing} (ältere Seiten, Anfrage ohne v)
+    const NO_CK_NOTE = "Zu dieser Aufgabe hat deine Lehrkraft (noch) keine Checkliste bestätigt – deshalb gibt es hier kein KI-Feedback.";
+    const OLD_NOTE = { covered: [], missing: [], note: "Zu dieser Aufgabe gibt es kein KI-Feedback." };
+    const oldResults = (cks, answers) => cks.map((p, i) => {
+      if (!p || !p.length) return OLD_NOTE;
+      const ok = expectedCheck(p, answers[i]);
+      return { covered: p.filter((_, k) => ok[k]), missing: p.filter((_, k) => !ok[k]) };
+    });
 
     step = "wrangler dev";
     wrangler = spawn(join(ROOT, "node_modules", ".bin", "wrangler"),
@@ -293,6 +301,7 @@ async function main() {
     {   // Empfänger für den Datenschutzhinweis; Feedback lokal → 503 ai_not_configured
       const t = await api("POST", "/api/teacher/sheets", { title: "Workers AI", tasks: [{ text: "Frage", solution: "- Licht" }] }, { auth });
       assert.equal(t.status, 200, t.text);
+      assert.equal((await api("PUT", "/api/teacher/sheets/" + t.json.code + "/checklist", { ai: false, tasks: [{ n: 1, points: ["Du nennst das Licht."] }] }, { auth })).status, 200);
       r = await api("GET", "/api/sheet/" + t.json.code);
       assert.deepEqual(r.json.sheet.aiRecipients, [{ id: "cloudflare", label: "Cloudflare, Inc. (San Francisco, USA) – betreibt auch den Server, der die Abgaben speichert",
         transfer: "EU-US Data Privacy Framework, ersatzweise Standardvertragsklauseln" }]);
@@ -320,15 +329,10 @@ async function main() {
     assert.equal(r.json.sample, "Verbindung steht."); assert.equal(r.json.model, "openai/gpt-oss-120b"); assert.equal(r.json.provider, "custom");
     assert.equal(mock.state.requests.length, 1);
     ok("KI: Vorauswahl Workers AI nicht aktiv; gespeichert ohne Schlüssel, lokal → CONFIG mit Hinweis, Empfänger Cloudflare; custom + Mock speichern (keyHint …test, Ausweich-Liste), Test → sample");
-    // Wartezeit auf die finale KI-Rückmeldung (Bestätigungsseite): Vorgabe 30 s, wählbar 30/60/90
-    assert.equal((await api("GET", "/api/teacher/ai", undefined, { auth })).json.finalWaitSec, 30);
-    expectErr(await api("PUT", "/api/teacher/final-wait", { waitSec: 60 }), 401, "unauthorized");
-    for (const waitSec of [45, "60", 120, null]) expectErr(await api("PUT", "/api/teacher/final-wait", { waitSec }, { auth }), 400, "bad_request", "Bitte wählen Sie eine Wartezeit von 30, 60 oder 90 Sekunden.");
-    assert.equal((await api("GET", "/api/teacher/ai", undefined, { auth })).json.finalWaitSec, 30);
-    r = await api("PUT", "/api/teacher/final-wait", { waitSec: 90 }, { auth });
-    assert.equal(r.status, 200, r.text); assert.deepEqual(r.json, { ok: true, finalWaitSec: 90 });
-    assert.equal((await api("GET", "/api/teacher/ai", undefined, { auth })).json.finalWaitSec, 90);
-    ok("Wartezeit auf die finale KI-Rückmeldung: Vorgabe 30 s, nur 30/60/90 speicherbar (sonst 400), nur angemeldet");
+    // Eine finale KI-Rückmeldung nach der Abgabe (und damit ihre Wartezeit) gibt es seit dem 02.12.2026 nicht mehr
+    assert.equal("finalWaitSec" in (await api("GET", "/api/teacher/ai", undefined, { auth })).json, false);
+    expectErr(await api("PUT", "/api/teacher/final-wait", { waitSec: 60 }, { auth }), 404, "not_found");
+    ok("Wartezeit auf die finale KI-Rückmeldung entfällt: PUT /api/teacher/final-wait → 404, keine finalWaitSec");
 
     step = "Feibeitsblatt anlegen";
     const tasks = [
@@ -336,6 +340,9 @@ async function main() {
       { text: "Was hat dir heute am besten gefallen?", solution: "" },
       { text: "Warum trocknet eine Pfütze?", solution: "Achte darauf, ob die Verdunstung durch Wärme erklärt wird. Verrate die Lösung nicht." },   // Auftrag an die KI
     ];
+    // bestätigte Checkliste (Schritt „Öffentlicher Abruf“): die Mock-KI hält einen Punkt für erfüllt, wenn die Antwort sein letztes
+    // bedeutungstragendes Wort enthält – Chloroplasten, Licht, Sauerstoff, Wärme
+    const CK_MAIN = [["Du nennst die Chloroplasten.", "Du nennst das Licht.", "Du nennst den Sauerstoff."], [], ["Du erklärst die Verdunstung durch Wärme."]];
     expectErr(await api("POST", "/api/teacher/sheets", { title: "x", tasks: [] }, { auth }), 400, "bad_request");
     expectErr(await api("POST", "/api/teacher/sheets", { title: "x", tasks: Array.from({ length: 31 }, () => ({ text: "a" })) }, { auth }), 400, "bad_request");
     expectErr(await api("POST", "/api/teacher/sheets", { title: "x", tasks: [{ text: "   ", solution: "a" }] }, { auth }), 400, "bad_request");
@@ -352,6 +359,8 @@ async function main() {
     assert.equal(r.json.sheets.length, 2);
     assert.equal(r.json.sheets.find((s) => s.code === code).taskCount, 3);
     assert.equal(r.json.sheets.find((s) => s.code === code).submissionCount, 0);
+    // ckOpen: Text- und Tabellenaufgaben ohne bestätigten Punkt der Checkliste (noch alle drei); solution: kein bestätigter Lösungsteil
+    assert.deepEqual([r.json.sheets.find((s) => s.code === code).ckOpen, r.json.sheets.find((s) => s.code === code).solution], [3, false]);
     r = await api("GET", "/api/teacher/sheets/" + code.toLowerCase(), undefined, { auth });
     assert.deepEqual(r.json.sheet.tasks, tasks.map((t) => ({ ...t, textFmt: [], material: [], videos: [], images: [], files: [], answer: { type: "text" } })));
     ok("Blatt anlegen (Prüfungen, Titel-Vorgabe, Code-Format), Liste und Einzelansicht mit Aufträgen an die KI");
@@ -440,13 +449,20 @@ async function main() {
     assert.deepEqual(r.json.sheet.tasks.map((t) => Object.keys(t).sort().join()), Array(3).fill("answer,files,images,material,text,textFmt,videos"));
     assert.equal(r.json.sheet.tasks[0].images.length, 5); assert.deepEqual(r.json.sheet.tasks[1].images, [{ id: img3.id, mode: "thumb", w: 640, h: 400, alt: "" }]); assert.deepEqual(r.json.sheet.tasks.map((t) => t.files), [[], [{ id: fileId, name: "Arbeitsblatt- Zelle.pdf", bytes: pdf.length }], []]);
     assert.equal(r.json.sheet.publicKey, T.publicKey); assert.equal(r.json.sheet.aiProvider, "127.0.0.1:" + MOCK_PORT);
-    assert.equal(r.json.sheet.aiFeedback, true);   // mindestens eine Aufgabe mit Auftrag an die KI
-    assert.deepEqual(r.json.sheet.aiTasks, [1, 3]);   // Nummern der Aufgaben mit Auftrag (nur Ja/Nein, auf Blattebene) – Knöpfe je Aufgabe
+    // KI-Feedback gibt es erst mit der bestätigten Checkliste (Abgleich je Punkt) – auch zu Aufgaben mit Auftrag an die KI
+    assert.deepEqual([r.json.sheet.aiFeedback, r.json.sheet.aiTasks], [false, []]);
+    r = await api("PUT", "/api/teacher/sheets/" + code + "/checklist", { ai: false, tasks: CK_MAIN.map((points, i) => ({ n: i + 1, points })) }, { auth });
+    assert.equal(r.status, 200, r.text);
+    r = await api("GET", "/api/sheet/" + encodeURIComponent(" " + display.toLowerCase() + " "));
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.json.sheet.aiFeedback, true);   // mindestens eine Aufgabe mit bestätigten Punkten
+    assert.deepEqual(r.json.sheet.aiTasks, [1, 3]);   // Nummern der Aufgaben mit Punkten (nur Ja/Nein, auf Blattebene) – Knöpfe je Aufgabe
+    assert.equal(/Du nennst|Du erklärst/.test(r.text), false, "nie die Punkte der Checkliste");
     assert.deepEqual(r.json.sheet.aiRecipients, [{ id: "custom:127.0.0.1:" + MOCK_PORT, label: "127.0.0.1:" + MOCK_PORT + " (Betreiber und Sitz: vom Betreiber dieser Seite zu prüfen)",
       transfer: "vom Betreiber dieser Seite beim Anbieter zu prüfen" }]);   // Empfänger für den Datenschutzhinweis
     // Neuinstallation: Löschfrist 30 Tage als Vorgabe (öffentlich nur die Frist; verantwortlich ist der Betreiber, siehe index.html)
     assert.deepEqual(r.json.sheet.privacy, { retentionDays: 30 });
-    assert.equal(r.json.sheet.finalWaitSec, 90);   // Wartezeit der Bestätigungsseite, wie oben gespeichert
+    assert.equal("finalWaitSec" in r.json.sheet, false);   // keine Wartezeit auf eine finale KI-Rückmeldung mehr
     assert.equal(r.json.sheet.title, "Smoke-Test: Pflanzen");
     for (const t of tasks) if (t.solution) for (const part of t.solution.split("\n")) assert.equal(r.text.includes(part.replace(/^- /, "")), false, "Auftrag an die KI im öffentlichen JSON!");
     assert.equal(/solution|musterl/i.test(r.text), false);
@@ -454,7 +470,7 @@ async function main() {
     expectErr(r, 404, "not_found", UNKNOWN_CODE_MSG);
     r = await api("GET", "/api/sheet/1104"); misses++;
     expectErr(r, 404, "not_found", UNKNOWN_CODE_MSG);
-    ok("GET /api/sheet: nur Aufgabentexte (kein Auftrag an die KI), Schlüssel, Anbieter; unbekannt → 404");
+    ok("GET /api/sheet: nur Aufgabentexte (kein Auftrag an die KI, keine Punkte), Schlüssel, Anbieter, KI-Feedback erst mit bestätigter Checkliste; unbekannt → 404");
 
     step = "Antwortarten";
     {
@@ -470,13 +486,16 @@ async function main() {
       r = await api("POST", "/api/teacher/sheets/" + wc + "/images", { id: "00000000000000c1", task: 1, mode: "card", data: png.toString("base64") }, { auth }); assert.equal(r.status, 200, r.text);
       for (let i = 0; i < 5; i++) { r = await up(wc, 1, "thumb", png); assert.equal(r.status, 200, r.text); }   // Kartenbilder zählen nicht zu den 5 Bildern
       expectErr(await up(wc, 1, "inline", png), 400, "too_many_images");
+      // Checkliste: Punkte auch zur Weltkarte (für die Lösungs-PDF) – KI-Feedback gibt es dazu nie
+      r = await api("PUT", "/api/teacher/sheets/" + wc + "/checklist", { ai: false, tasks: [{ n: 1, points: ["Du ordnest Kaffee zu."] }, { n: 2, points: ["Du nennst Weizen."] }] }, { auth });
+      assert.equal(r.status, 200, r.text);
       r = await api("GET", "/api/sheet/" + wc);
       assert.equal(r.status, 200, r.text);
       const pa = r.json.sheet.tasks[0].answer;
       assert.deepEqual(pa.items.map((it) => [it.id, it.label, it.hint, it.image, it.checks.length]), [["kaffee", "Kaffee", undefined, "00000000000000c1", 2], ["tee", "Tee", "Blätter", undefined, 1]]);
       assert.equal(pa.items[0].checks[0], createHash("sha256").update(wc + "|kaffee|076").digest("hex"));
       assert.deepEqual(r.json.sheet.tasks[1].answer, { type: "table", columns: ["Produkt", "Land / Ort"], rows: 2 });
-      assert.deepEqual(r.json.sheet.aiTasks, [2]);   // die Weltkarte nie, auch nicht mit einem Auftrag beim Anlegen
+      assert.deepEqual(r.json.sheet.aiTasks, [2]);   // die Weltkarte nie, auch nicht mit einem Auftrag beim Anlegen oder Punkten in der Checkliste
       assert.equal(/Brasilien|Vietnam|Indien|countries|verworfen/.test(r.text), false, "Länder oder Auftrag an die KI im öffentlichen JSON");
       assert.equal(r.json.sheet.tasks[0].images.filter((m) => m.mode === "card").length, 2);
       r = await api("GET", "/api/teacher/sheets/" + wc, undefined, { auth });
@@ -487,9 +506,10 @@ async function main() {
       const msg = mock.state.requests.map((q) => q.messages.map((m) => m.content).join("\n")).join("\n");
       assert.ok(msg.includes("### Antwort zu Aufgabe 2\nAntwort als Tabelle mit den Spalten: Produkt, Land / Ort\n<<<\nProdukt | Land / Ort\nWeizen | Kanada\n>>>"), msg);
       assert.equal(/Kaffee|### Aufgabe 1\b/.test(msg), false);
+      assert.deepEqual(r.json.results, [OLD_NOTE, { covered: ["Du nennst Weizen."], missing: [] }]);
       r = await api("DELETE", "/api/teacher/sheets/" + wc, undefined, { auth }); assert.equal(r.status, 200, r.text);
     }
-    ok("Antwortarten: Tabelle und Weltkarte gespeichert, öffentlich nur Prüfwerte (keine Länder), Kartenbilder getrennt gezählt, Tabellen-Hinweis im Prompt");
+    ok("Antwortarten: Tabelle und Weltkarte gespeichert, öffentlich nur Prüfwerte (keine Länder), Kartenbilder getrennt gezählt, Tabellen-Hinweis im Prompt, die Weltkarte nie an die KI");
 
     step = "YouTube-Videos";
     {
@@ -511,9 +531,10 @@ async function main() {
       assert.equal(/si=|TRACKING|youtu|"url"|solution|Licht wird gebraucht/.test(r.text), false, r.text);
       r = await api("GET", "/api/teacher/sheets/" + vc, undefined, { auth });
       assert.deepEqual(r.json.sheet.tasks.map((t) => t.videos), [V, []]);
+      assert.equal((await api("PUT", "/api/teacher/sheets/" + vc + "/checklist", { ai: false, tasks: [{ n: 1, points: ["Du nennst das Licht."] }] }, { auth })).status, 200);
       mock.reset();
       r = await api("POST", "/api/feedback", { code: vc, answers: ["Pflanzen brauchen Licht.", "egal"] }); feedbackCount++;
-      assert.equal(r.status, 200, r.text);
+      assert.equal(r.status, 200, r.text); assert.deepEqual(mock.state.requests.map((q) => q.kind), ["check"]);
       const msg = mock.state.requests.map((q) => q.messages.map((m) => m.content).join("\n")).join("\n");
       assert.ok(msg.includes("Erkläre die Photosynthese."), msg);
       assert.equal(/M7lc1UVf-VE|aqz-KE-bpKQ|youtu|Wie Pflanzen wachsen/i.test(msg), false, "Videos im Prompt");
@@ -539,6 +560,7 @@ async function main() {
       assert.equal(/solution|Achte auf A/.test(r.text), false, r.text);
       r = await api("GET", "/api/teacher/sheets/" + bc, undefined, { auth });
       assert.deepEqual(boxesOf(r.json), [[[B0], null], [null, [B1]]]);
+      assert.equal((await api("PUT", "/api/teacher/sheets/" + bc + "/checklist", { ai: false, tasks: [{ n: 1, points: ["Du erklärst A."] }] }, { auth })).status, 200);
       mock.reset();
       r = await api("POST", "/api/feedback", { code: bc, answers: ["A ist so.", ""] }); feedbackCount++;
       assert.equal(r.status, 200, r.text);
@@ -551,58 +573,86 @@ async function main() {
     ok("Infokästen vor und hinter Aufgaben: Titel, Text (Läufe wie das Material) und Farbe geprüft und gespeichert (before je Aufgabe, after nur bei der letzten), öffentlich und für die Lehrkraft geliefert, im Prompt ganz vorn als Zusammenhang (ohne Link-Adressen)");
 
     step = "KI-Feedback";
+    // KI-Feedback = Abgleich mit der bestätigten Checkliste (Wunsch der Lehrkraft vom 02.12.2026): je Punkt erfüllt oder nicht. Die Mock-KI
+    // hält einen Punkt für erfüllt, wenn die Antwort sein letztes bedeutungstragendes Wort enthält (expectedCheck)
     const answers = ["Die Photosynthese braucht LICHT. Zebrafink-Marker", "Die Pause.", ""];
     mock.reset();
-    r = await api("POST", "/api/feedback", { code: display, answers }); feedbackCount++;
+    r = await api("POST", "/api/feedback", { code: display, answers }); feedbackCount++;   // ältere, noch geöffnete Seite (ohne v): Altformat
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual(r.json.results, expectedResults(tasks, answers));
+    assert.deepEqual(r.json.results, oldResults(CK_MAIN, answers));
     assert.deepEqual(r.json.results, [
-      { covered: ["Photosynthese findet in den Chloroplasten statt", "Licht wird als Energiequelle benötigt"], missing: ["Sauerstoff entsteht als Nebenprodukt"] },
+      { covered: ["Du nennst das Licht."], missing: ["Du nennst die Chloroplasten.", "Du nennst den Sauerstoff."] },
       { covered: [], missing: [], note: "Zu dieser Aufgabe gibt es kein KI-Feedback." },
-      { covered: [], missing: ["Achte darauf, ob die Verdunstung durch Wärme erklärt wird", "Verrate die Lösung nicht"] },
+      { covered: [], missing: ["Du erklärst die Verdunstung durch Wärme."] },
     ]);
     assert.equal(r.json.aiGenerated, true); assert.match(r.json.digitalSourceType, /\/trainedAlgorithmicMedia$/);   // KI-Kennzeichnung (Art. 50 KI-VO)
-    assert.equal(mock.state.requests.length, 1, "eine KI-Anfrage je Blatt");
+    assert.equal(mock.state.requests.length, 1, "eine KI-Anfrage je Prüfung");
+    assert.equal(mock.state.requests[0].kind, "check");
     const sent = mock.state.requests[0].messages.map((m) => m.content).join("\n");
     assert.match(sent, /### Aufgabe 1\n/); assert.match(sent, /### Aufgabe 3\n/); assert.doesNotMatch(sent, /### Aufgabe 2\n/);
-    assert.equal(sent.includes(tasks[1].text), false, "Aufgabe ohne Auftrag an die KI geht nicht an die KI");
-    // Format: erst Aufgaben, Material und Aufträge der Lehrkraft, dann die Antworten, zuletzt der Schlusssatz
-    assert.ok(sent.includes("Aufgaben, Material und Aufträge der Lehrkraft (Nummern: 1, 3):\n\n### Aufgabe 1\n"), sent);
-    assert.ok(sent.includes("Auftrag der Lehrkraft für das Feedback:\n<<<\n" + tasks[2].solution + "\n>>>\n\nAntworten der Schülerin bzw. des Schülers:\n\n### Antwort zu Aufgabe 1\n"), sent);
-    assert.ok(sent.endsWith("\n\nGib für jede der 2 Aufgaben (Nummern: 1, 3) dein Feedback als JSON zurück."), sent);
-    assert.equal(/Musterlösung der Lehrkraft|Kernpunkte/.test(mock.state.requests[0].messages[1].content), false);
-    assert.match(mock.state.requests[0].messages[0].content, /"gut":\[.*"tipps":\[/);
+    assert.equal(sent.includes(tasks[1].text), false, "Aufgabe ohne bestätigte Punkte geht nicht an die KI");
+    // Format: erst Aufgaben, Material, Erwartungen und Checklisten der Lehrkraft, dann die Antworten, zuletzt der Schlusssatz
+    const sentUser = mock.state.requests[0].messages[1].content;
+    assert.ok(sentUser.startsWith("Aufgaben, Material und Checklisten der Lehrkraft (Nummern: 1, 3):\n\n### Aufgabe 1\n"), sentUser);
+    assert.ok(sentUser.includes("Erwartungen der Lehrkraft (nur zur Beurteilung):\n<<<\n" + tasks[2].solution + "\n>>>\nCheckliste (Punkte 1 bis 1):\n<<<\n1. Du erklärst die Verdunstung durch Wärme.\n>>>\n\n" +
+      "Antworten der Schülerin bzw. des Schülers:\n\n### Antwort zu Aufgabe 1\n"), sentUser);
+    assert.ok(sentUser.endsWith("\n\nGib für jede der 2 Aufgaben (Nummern: 1, 3) als JSON zurück, welche Punkte erfüllt sind und welche fehlen."), sentUser);
+    assert.ok(mock.state.requests[0].messages[0].content.includes('{"aufgaben":[{"nr":1,"erfuellt":[1,3],"fehlt":[2]}]}'));
     assert.deepEqual(mock.state.requests[0].response_format, { type: "json_object" });
+    assert.equal(mock.state.requests[0].temperature, 0);
+    // v:2 (aktuelle Seite): je Punkt erfüllt oder nicht
+    r = await api("POST", "/api/feedback", { code, answers, v: 2, tries: [1, 0, 1] }); feedbackCount++;
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json, { ok: true, v: 2, aiGenerated: true, digitalSourceType: r.json.digitalSourceType, results: [
+      { kind: "list", points: CK_MAIN[0], ok: [false, true, false], ai: true }, { note: NO_CK_NOTE }, { kind: "list", points: CK_MAIN[2], ok: [false], ai: true }] });
     expectErr(await api("POST", "/api/feedback", { code, answers: ["a"] }), 400, "bad_answers"); feedbackCount++;
     expectErr(await api("POST", "/api/feedback", { code, answers: ["a".repeat(8001), "", ""] }), 400, "too_long"); feedbackCount++;
     expectErr(await api("POST", "/api/feedback", { code, answers: [1, "", ""] }), 400, "bad_answers"); feedbackCount++;
+    expectErr(await api("POST", "/api/feedback", { code, answers, v: 3 }), 400, "bad_request"); feedbackCount++;
     expectErr(await api("POST", "/api/feedback", { code: "AAAAA2", answers: [] }), 404, "not_found"); feedbackCount++;
     r = await api("POST", "/api/feedback", { code: otherCode, answers: ["egal"] }); feedbackCount++;
     assert.deepEqual(r.json, { ok: true, results: [{ covered: [], missing: [], note: "Zu dieser Aufgabe gibt es kein KI-Feedback." }], aiGenerated: false });
+    r = await api("POST", "/api/feedback", { code: otherCode, answers: ["egal"], v: 2 }); feedbackCount++;
+    assert.deepEqual(r.json, { ok: true, v: 2, results: [{ note: NO_CK_NOTE }], aiGenerated: false });
     // „KI-Feedback nur zu dieser Aufgabe“: nur Aufgabe 3 geht an die KI (only, die übrigen Antworten leer), die übrigen Ergebnisse sind null
     mock.reset();
     const only3 = ["", "", "Wasser verdunstet durch Wärme."];
     r = await api("POST", "/api/feedback", { code: display, answers: only3, only: [3] }); feedbackCount++;
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual(r.json.results, [null, null, expectedResults(tasks, only3)[2]]);
+    assert.deepEqual(r.json.results, [null, null, { covered: ["Du erklärst die Verdunstung durch Wärme."], missing: [] }]);
     assert.equal(mock.state.requests.length, 1);
     const sent3 = mock.state.requests[0].messages[1].content;
-    assert.ok(sent3.startsWith("Aufgaben, Material und Aufträge der Lehrkraft (Nummern: 3):\n\n### Aufgabe 3\n"), sent3);
+    assert.ok(sent3.startsWith("Aufgaben, Material und Checklisten der Lehrkraft (Nummern: 3):\n\n### Aufgabe 3\n"), sent3);
     assert.equal(sent3.includes(tasks[0].text) || /### (Antwort zu )?Aufgabe 1\n/.test(sent3), false, "Aufgabe 1 geht nicht mit");
     expectErr(await api("POST", "/api/feedback", { code, answers: ["a", "", ""], only: [4] }), 400, "bad_answers"); feedbackCount++;
     expectErr(await api("POST", "/api/feedback", { code, answers: ["a", "", ""], only: [] }), 400, "bad_answers"); feedbackCount++;
     assert.equal(mock.state.requests.length, 1);
-    // Knopf unten nach dem Feedback zu Aufgabe 3: die übrigen Aufgaben (1 und 2) – nur Aufgabe 1 geht an die KI, Aufgabe 2 (ohne Auftrag)
+    // Knopf unten nach dem Feedback zu Aufgabe 3: die übrigen Aufgaben (1 und 2) – nur Aufgabe 1 geht an die KI, Aufgabe 2 (ohne Punkte)
     // bekommt wie beim ganzen Blatt nur den Hinweis, Aufgabe 3 null (die Seite behält ihr Feedback)
     mock.reset();
-    const rest = ["Pflanzen brauchen Licht.", "", ""];
+    const rest = ["Pflanzen brauchen Licht und Chloroplasten.", "", ""];
     r = await api("POST", "/api/feedback", { code, answers: rest, only: [1, 2] }); feedbackCount++;
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual(r.json.results, [...expectedResults(tasks, rest).slice(0, 2), null]);
+    assert.deepEqual(r.json.results, [...oldResults(CK_MAIN, rest).slice(0, 2), null]);
+    assert.deepEqual(r.json.results[0], { covered: ["Du nennst die Chloroplasten.", "Du nennst das Licht."], missing: ["Du nennst den Sauerstoff."] });
     assert.equal(mock.state.requests.length, 1);
     const sentRest = mock.state.requests[0].messages[1].content;
-    assert.ok(sentRest.startsWith("Aufgaben, Material und Aufträge der Lehrkraft (Nummern: 1):\n\n### Aufgabe 1\n"), sentRest);
+    assert.ok(sentRest.startsWith("Aufgaben, Material und Checklisten der Lehrkraft (Nummern: 1):\n\n### Aufgabe 1\n"), sentRest);
     assert.equal(sentRest.includes(tasks[1].text) || sentRest.includes(tasks[2].text), false, "nur Aufgabe 1 geht mit");
+    // Ausführlichere Hinweise (nur v:2, genau eine Aufgabe): die geprüfte Antwort und die Einfärbung je Punkt → höchstens fünf Sätze
+    mock.reset();
+    r = await api("POST", "/api/feedback", { code, answers: rest, v: 2, mode: "hint", only: [1], hint: { ok: [true, true, false] } }); feedbackCount++;
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json, { ok: true, v: 2, hint: expectedHint([true, true, false]), aiGenerated: true, digitalSourceType: r.json.digitalSourceType });
+    assert.match(r.json.digitalSourceType, /\/trainedAlgorithmicMedia$/);
+    assert.deepEqual(mock.state.requests.map((q) => q.kind), ["hint"]);
+    const sentHint = mock.state.requests[0].messages[1].content;
+    assert.ok(sentHint.includes("Einfärbung der Checkliste nach der Prüfung:\n<<<\n1. erfüllt (grün)\n2. erfüllt (grün)\n3. noch nicht erfüllt (rot)\n>>>"), sentHint);
+    assert.ok(sentHint.includes("<<<\n" + rest[0] + "\n>>>"), sentHint);
+    expectErr(await api("POST", "/api/feedback", { code, answers: rest, v: 2, mode: "hint", only: [1], hint: { ok: [true, true] } }), 409, "checklist_changed"); feedbackCount++;
+    expectErr(await api("POST", "/api/feedback", { code, answers: ["", "", ""], v: 2, mode: "hint", only: [1], hint: { ok: [true, true, false] } }), 400, "bad_answers"); feedbackCount++;
+    expectErr(await api("POST", "/api/feedback", { code, answers: rest, mode: "hint", only: [1], hint: { ok: [true, true, false] } }), 400, "bad_request"); feedbackCount++;   // ältere Seite: keine Hinweise
+    assert.equal(mock.state.requests.length, 1);
     // Verbrauch heute je KI in echter D1 (der Upsert samt json_valid/json_patch wird übersetzt; den json_patch-Zweig selbst erreicht nur
     // Groq – Unit-Test): Anfragen und Token des eigenen Dienstes, keine Grenze abfragbar
     {
@@ -613,11 +663,57 @@ async function main() {
       assert.ok(m.requests >= 2 && m.tokens > 0, JSON.stringify(m));
       assert.equal(m.day, new Date().toISOString().slice(0, 10)); assert.ok(m.resetAt > Date.now() && m.resetAt % 86400e3 === 0);
     }
-    ok("Feedback: eine KI-Anfrage im neuen Format (Auftrag der Lehrkraft), gut/tipps wie erwartet, Aufgabe ohne Auftrag mit Hinweis; Längenprüfungen; KI-Feedback je Aufgabe nur für die gewählten Aufgaben (only); Verbrauch je KI gezählt");
+    ok("KI-Feedback: eine KI-Anfrage gleicht die Antworten mit der bestätigten Checkliste ab (Altformat und v:2), Aufgabe ohne Punkte mit Hinweis; Längenprüfungen; je Aufgabe nur die gewählten Aufgaben (only); ausführlichere Hinweise; Verbrauch je KI gezählt");
 
+    step = "Lückentext";
+    {
+      let r;   // eigenes r: der Schritt „Abgabe“ braucht noch das Ergebnis des letzten Feedbacks
+      const gTasks = [
+        { text: "Setze die Hauptstadt ein.", solution: "Achte auf Synonyme.", answer: { type: "gap", mode: "free", parts: ["Die Hauptstadt von Frankreich ist ", ", sie liegt an der ", "."], gaps: [{ a: "Paris", alts: ["Lutetia"] }, { a: "Seine" }] } },
+        { text: "Setze die Farben ein.", answer: { type: "gap", mode: "bank", parts: ["Der Himmel ist ", ", das Gras ist ", "."], gaps: [{ a: "blau" }, { a: "grün" }], extra: ["rot"] } },
+      ];
+      r = await api("POST", "/api/teacher/sheets", { title: "Smoke: Lückentext", tasks: gTasks }, { auth });
+      assert.equal(r.status, 200, r.text);
+      const gc = r.json.code;
+      r = await api("GET", "/api/sheet/" + gc);
+      assert.deepEqual([r.json.sheet.aiFeedback, r.json.sheet.aiTasks], [true, [1, 2]]);   // Lückentext: KI-Feedback auch ohne Checkliste
+      assert.deepEqual(r.json.sheet.tasks[1].answer, { type: "gap", mode: "bank", parts: gTasks[1].answer.parts, bank: ["blau", "grün", "rot"] });
+      assert.equal(/Paris|Lutetia|Seine|Synonyme/.test(r.text), false, "nie die Lösungen");
+      // Eindeutiges entscheidet der Server allein (keine KI, nicht gezählt)
+      mock.reset();
+      r = await api("POST", "/api/feedback", { code: gc, answers: ["Lücke 1: lutetia\nLücke 2: Seine", "Lücke 1: blau\nLücke 2: rot"], v: 2 }); feedbackCount++;
+      assert.equal(r.status, 200, r.text);
+      assert.deepEqual(r.json, { ok: true, v: 2, results: [{ kind: "gap", ok: [true, true], ai: false }, { kind: "gap", ok: [true, false], ai: false }], aiGenerated: false });
+      // ein anderes Wort ohne Vorgaben beurteilt die KI (Mock: dieselben ersten vier Buchstaben); die 3. Prüfung sagt die richtigen Wörter vor
+      const ga = ["Lücke 1: Pariis\nLücke 2: Rhein", "Lücke 1: blau\nLücke 2: rot"];
+      r = await api("POST", "/api/feedback", { code: gc, answers: ga, v: 2, tries: [3, 3] }); feedbackCount++;
+      assert.equal(r.status, 200, r.text);
+      assert.deepEqual(r.json.results, [{ kind: "gap", ok: [true, false], ai: true, reveal: [null, "Seine"] }, { kind: "gap", ok: [true, false], ai: false, reveal: [null, "grün"] }]);
+      assert.equal(r.json.aiGenerated, true);
+      assert.equal(mock.state.requests.length, 1);
+      const gu = mock.state.requests[0].messages[1].content;
+      assert.ok(gu.includes("Lösungen der Lehrkraft:\n<<<\nLücke 1: Paris (ebenfalls richtig: Lutetia)\nLücke 2: Seine\n>>>"), gu);
+      assert.ok(gu.includes("### Antwort zu Aufgabe 1\nZu beurteilende Lücken (je Zeile „Lücke n: eingesetztes Wort“):\n<<<\nLücke 1: Pariis\nLücke 2: Rhein\n>>>"), gu);
+      assert.equal(/Farben|### Aufgabe 2/.test(gu), false, "den Lückentext mit Bausteinen entscheidet der Server allein");
+      // Altformat für ältere Seiten
+      r = await api("POST", "/api/feedback", { code: gc, answers: ["Lücke 1: Paris", "Lücke 1: blau\nLücke 2: grün"] }); feedbackCount++;
+      assert.deepEqual(r.json, { ok: true, aiGenerated: false, results: [{ covered: ["Lücke 1 stimmt."], missing: ["Lücke 2: prüfe das Wort noch einmal."] },
+        { covered: ["Lücke 1 stimmt.", "Lücke 2 stimmt."], missing: [] }] });
+      // Hinweise zum Lückentext: nach der 3. Prüfung mit den vorgesagten Wörtern
+      mock.reset();
+      r = await api("POST", "/api/feedback", { code: gc, answers: ga, v: 2, mode: "hint", only: [1], hint: { ok: [true, false] }, tries: [3, 0] }); feedbackCount++;
+      assert.equal(r.status, 200, r.text); assert.equal(r.json.hint, expectedHint([true, false]));
+      assert.ok(mock.state.requests[0].messages[1].content.includes("Bereits vorgesagt:\n<<<\nLücke 2: Seine\n>>>"));
+      r = await api("GET", "/api/teacher/sheets/" + gc + "/checklist", undefined, { auth });
+      assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: true, aiReady: true, ckTasks: [] });   // Lückentexte brauchen keine Punkte
+      assert.equal((await api("DELETE", "/api/teacher/sheets/" + gc, undefined, { auth })).status, 200);
+    }
+    ok("Lückentext: Eindeutiges (Wort der Lehrkraft, leer, anderer Baustein) entscheidet der Server ohne KI, andere Wörter ohne Vorgaben die KI; die 3. Prüfung sagt die richtigen Wörter vor; Altformat; Hinweise; nie die Lösungen öffentlich");
+
+    step = "KI-Feedback robust";
     mock.setMode("fenced");
     r = await api("POST", "/api/feedback", { code, answers }); feedbackCount++;
-    assert.deepEqual(r.json.results, expectedResults(tasks, answers));
+    assert.deepEqual(r.json.results, oldResults(CK_MAIN, answers));
     mock.setMode("badjson");
     r = await api("POST", "/api/feedback", { code, answers }); feedbackCount++;
     expectErr(r, 502, "ai_error");
@@ -645,27 +741,37 @@ async function main() {
       expectErr(await api("POST", ckPath, {}), 401, "unauthorized");
       expectErr(await api("PUT", ckPath, { tasks: [] }), 401, "unauthorized");
       r = await api("GET", ckPath, undefined, { auth });
-      assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: true, aiReady: true });
+      // aiFeedback: mit der bestätigten Checkliste (noch keine); ckTasks: Aufgaben, die Punkte haben können (Text, Tabelle, Foto)
+      assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: false, aiReady: true, ckTasks: [1, 2, 3] });
       expectErr(await api("GET", "/api/sheet/" + ck + "/checklist"), 404, "no_checklist", "Zu diesem Feibeitsblatt gibt es noch keine Checkliste.");   // zählt nicht als Fehlgriff
       mock.reset();
-      r = await api("POST", ckPath, undefined, { auth });
+      r = await api("POST", ckPath, { grade: 8 }, { auth });   // mit Jahrgangsstufe der Lerngruppe
       assert.equal(r.status, 200, r.text);
+      // Vorschlag zu jeder Text- und Tabellenaufgabe – ohne Auftrag an die KI aus der Aufgabenstellung
       assert.deepEqual(r.json, { ok: true, generated: true, final: null,
-        draft: { v: 1, ai: true, tasks: [{ n: 1, points: expectedChecklist(ckTasks[0].solution) }, { n: 2, points: [] }, { n: 3, points: expectedChecklist(ckTasks[2].solution) }] } });
-      assert.equal(mock.state.requests.length, 1);
+        draft: { v: 1, ai: true, grade: 8, tasks: [{ n: 1, points: expectedChecklist(ckTasks[0].solution) }, { n: 2, points: expectedChecklist(ckTasks[1].text) }, { n: 3, points: expectedChecklist(ckTasks[2].solution) }] } });
+      assert.equal(mock.state.requests.length, 1); assert.equal(mock.state.requests[0].kind, "checklist");
       const ckPrompt = mock.state.requests[0].messages.map((m) => m.content).join("\n");
+      assert.ok(mock.state.requests[0].messages[1].content.startsWith("Lerngruppe: Klasse 8 (Sekundarstufe I)\n\nAufgaben, Material und Erwartungen der Lehrkraft (Nummern: 1, 2, 3):"), ckPrompt);
       assert.ok(ckPrompt.includes("Die Antwort ist eine Tabelle mit den Spalten:\n<<<\nProdukt | Land\n>>>"), ckPrompt);
-      assert.equal(/Was denkst du|Antwort zu Aufgabe|Antworten der Schülerin/.test(ckPrompt), false, "nur Aufgaben mit Auftrag, nie Antworten");
+      assert.ok(ckPrompt.includes("### Aufgabe 2\nAufgabenstellung:\n<<<\nWas denkst du?\n>>>\nErwartungen der Lehrkraft: keine"), ckPrompt);
+      assert.equal(/Antwort zu Aufgabe|Antworten der Schülerin/.test(ckPrompt), false, "nie Antworten");
+      expectErr(await api("POST", ckPath, { grade: 14 }, { auth }), 400, "bad_request", "Bitte wählen Sie eine Jahrgangsstufe zwischen 1 und 13.");
       r = await api("POST", ckPath, {}, { auth });
       assert.equal(r.json.generated, false); assert.equal(mock.state.requests.length, 1, "einmal: ohne force kein zweiter KI-Aufruf");
       expectErr(await api("PUT", ckPath, { ai: true, tasks: [{ n: 1, points: Array.from({ length: 9 }, (_, i) => "Punkt " + i) }] }, { auth }), 400, "bad_request", "Aufgabe 1: höchstens 8 Punkte.");
       const points = ["Du nennst Abholzung, Verkehr und Industrie.", "Du erklärst eine Ursache genauer."];
-      r = await api("PUT", ckPath, { ai: true, tasks: [{ n: 1, points }] }, { auth });
-      assert.equal(r.status, 200, r.text); assert.deepEqual(r.json.final.tasks.map((t) => t.points), [points, [], []]);
+      r = await api("PUT", ckPath, { ai: true, grade: 8, tasks: [{ n: 1, points }] }, { auth });
+      assert.equal(r.status, 200, r.text); assert.deepEqual(r.json.final.tasks.map((t) => t.points), [points, [], []]); assert.equal(r.json.final.grade, 8);
+      r = await api("GET", ckPath, undefined, { auth });
+      assert.equal(r.json.aiFeedback, true);   // bestätigt: Grundlage des KI-Feedbacks
+      assert.deepEqual((await api("GET", "/api/sheet/" + ck)).json.sheet.aiTasks, [1]);
+      r = await api("GET", "/api/teacher/sheets", undefined, { auth });
+      assert.equal(r.json.sheets.find((x) => x.code === ck).ckOpen, 2);   // Aufgaben 2 und 3 ohne bestätigte Punkte
       r = await api("GET", "/api/sheet/" + ck.toLowerCase() + "/checklist");
       assert.equal(r.status, 200, r.text); assert.equal(r.headers.get("cache-control"), "no-store");
       assert.deepEqual(r.json, { ok: true, code: ck, title: "Smoke: Checkliste", ai: true, tasks: ckTasks.map((t, i) => ({ n: i + 1, text: t.text, points: i === 0 ? points : [] })) });
-      assert.equal(/Du beachtest|Weizen|solution|draft/.test(r.text), false, "nie Entwurf oder Auftrag an die KI");
+      assert.equal(/Du beachtest|Weizen|solution|draft|"grade"/.test(r.text), false, "nie Entwurf, Auftrag an die KI oder Jahrgangsstufe");
       r = await api("POST", ckPath, { force: true }, { auth });
       assert.equal(r.status, 200, r.text); assert.equal(r.json.generated, true); assert.deepEqual(r.json.final.tasks[0].points, points);
       assert.deepEqual((await api("GET", "/api/sheet/" + ck + "/checklist")).json.tasks[0].points, points, "neuer Vorschlag ersetzt die gespeicherte Checkliste nicht");
@@ -674,7 +780,7 @@ async function main() {
       r = await api("GET", "/api/sheet/" + ck + "/checklist"); misses++; expectErr(r, 404, "not_found", UNKNOWN_CODE_MSG);
       expectErr(await api("GET", ckPath, undefined, { auth }), 404, "not_found");
     }
-    ok("Checkliste: Vorschlag der KI einmal (nur Aufgaben mit Auftrag, keine Antworten), Speichern mit Grenzen, öffentlich nur die gespeicherte, force lässt sie stehen, mit dem Blatt gelöscht");
+    ok("Checkliste: Vorschlag der KI einmal (Text- und Tabellenaufgaben, Lerngruppe, keine Antworten), Bestätigen mit Grenzen (Grundlage des KI-Feedbacks), öffentlich nur die bestätigte, force lässt sie stehen, mit dem Blatt gelöscht");
 
     step = "Escape-Room-Blatt";
     {
@@ -876,13 +982,23 @@ async function main() {
       await s1.until((m) => m.t === "lock" && m.k === "a1");
       s1.send({ t: "unlock", k: "a0" }); await s2.until((m) => m.t === "lock" && m.k === "a0" && m.by === null); await s1.until((m) => m.t === "lock" && m.k === "a0");
       s2.send({ t: "unlock", k: "a1" }); await s1.until((m) => m.t === "lock" && m.k === "a1" && m.by === null); await s2.until((m) => m.t === "lock" && m.k === "a1");
-      // KI-Feedback: je Aufgabe nur einmal für die ganze Gruppe
+      // KI zu einer Aufgabe (Prüfung bzw. Hinweise): immer nur ein Gerät gleichzeitig (Zusage); weitere Prüfungen der Gruppe (gezählt im
+      // Browser) legt der Raum nur auf dem neuesten Stand ab (base) – sonst „stale“ samt Stand des Raums
       s1.send({ t: "claim", ks: ["f0"] }); assert.equal((await s1.next()).t, "claim"); assert.equal((await s2.next()).t, "claim");
       s2.send({ t: "claim", ks: ["f0"] }); assert.deepEqual(await s2.next(), { t: "deny", claim: true, ks: ["f0"], k: "f0", why: "claimed", by: i1.you });
-      s1.send({ t: "set", k: "f0", v: await sealLive(lk.key, { first: "Live-Marker-Zr4 Antwort der Gruppe", fb: { covered: ["Punkt eins"], missing: [] } }) });
+      const f1 = await sealLive(lk.key, { first: "Live-Marker-Zr4 Antwort der Gruppe", fb: { kind: "list", points: ["Punkt eins"], ok: [true] } });
+      s1.send({ t: "set", k: "f0", v: f1, base: 0 });
       assert.deepEqual(await s1.next(), { t: "ack", k: "f0", ver: 1 });
       await s2.until((m) => m.t === "lock" && m.k === "a0" && m.by === null); await s1.until((m) => m.t === "lock" && m.k === "a0");
-      s2.send({ t: "claim", ks: ["f0"] }); { const d = await s2.next(); assert.deepEqual({ ...d, cur: 0 }, { t: "deny", claim: true, ks: ["f0"], k: "f0", why: "set", cur: 0 }); assert.equal(d.cur.ver, 1); }
+      s2.send({ t: "claim", ks: ["f0"] });   // eine weitere Prüfung derselben Aufgabe: die Zusage gibt es wieder
+      assert.deepEqual(await s2.next(), { t: "claim", ks: ["f0"], by: i2.you, ms: 360000 }); await s1.until((m) => m.t === "claim" && m.by === i2.you);
+      s2.send({ t: "set", k: "f0", v: await sealLive(lk.key, "Live-Marker-Zr4 veraltet"), base: 0 });
+      assert.deepEqual(await s2.next(), { t: "deny", k: "f0", why: "stale", cur: { v: f1, ver: 1 } });
+      s2.send({ t: "set", k: "f0", v: await sealLive(lk.key, "Live-Marker-Zr4 Prüfung 2"), base: 1 });
+      assert.deepEqual(await s2.next(), { t: "ack", k: "f0", ver: 2 });
+      await s2.until((m) => m.t === "lock" && m.k === "a0" && m.by === null);
+      { const d = await s1.until((m) => m.t === "set" && m.k === "f0"); assert.equal(d.ver, 2); assert.equal(await openLive(lk.key, d.v), "Live-Marker-Zr4 Prüfung 2"); }
+      await s1.until((m) => m.t === "lock" && m.k === "a0" && m.by === null);
       // unbekannter Raum: Verbindung wird sofort mit 4404 geschlossen
       const s3 = liveSocket(WS + "?code=" + lc + "&room=" + (await deriveLiveKeys(lc, "smokewortqx", "4712")).room);
       assert.equal((await s3.closedP).code, 4404);
@@ -911,7 +1027,9 @@ async function main() {
       let seen = 0;
       for (const f of await filesUnder(STATE)) {
         const buf = await readFile(f).catch(() => null); if (!buf) continue;
-        for (const needle of ["Live-Marker-Zr4", "smokewortqx", "MaxMu", "LiMu"]) assert.equal(buf.includes(Buffer.from(needle)), false, needle + " im Klartext in " + f);
+        // die Kürzel als JSON-Text gesucht (so stünden sie im Klartext): vier oder fünf Buchstaben allein kommen in Base64-Chiffraten auch
+        // zufällig vor (so am 02.12.2026: „…RgiLiMuE+o3…“ in einem Umschlag)
+        for (const needle of ["Live-Marker-Zr4", "smokewortqx", '"MaxMu"', '"LiMu"']) assert.equal(buf.includes(Buffer.from(needle)), false, needle + " im Klartext in " + f);
         if (buf.includes(Buffer.from(sol.slice(0, 48)))) seen++;
       }
       assert.ok(seen > 0, "Gegenprobe: der Speicher des Raums wurde nicht gefunden");
@@ -921,7 +1039,7 @@ async function main() {
       expectErr(await api("POST", "/api/live/join", { code: lc, room: lk.room }), 404, "room_not_found"); misses++;
       const s5 = liveSocket(WS + q); assert.equal((await s5.closedP).code, 4404);
     }
-    ok("Live-Gruppenarbeit: Raum (Durable Object) aus Zugangswort + Zahlencode, zwei Geräte per WebSocket – Sperre je Aufgabe, Vorschau, Versionen, KI-Feedback und Abgabe nur einmal, alles nur verschlüsselt gespeichert, gelöscht mit dem Blatt");
+    ok("Live-Gruppenarbeit: Raum (Durable Object) aus Zugangswort + Zahlencode, zwei Geräte per WebSocket – Sperre je Aufgabe, Vorschau, Versionen, KI zu einer Aufgabe nur von einem Gerät (weitere Prüfungen auf dem neuesten Stand), Abgabe nur einmal, alles nur verschlüsselt gespeichert, gelöscht mit dem Blatt");
 
     step = "Erstversuch";
     const attempt = "0123456789abcdef";
@@ -960,69 +1078,106 @@ async function main() {
     assert.deepEqual(r.json.submissions.map((s) => s.finalEnv), [null, null]);
     ok("Erstversuch: stage first mit Kennung; die Abgabe derselben Bearbeitung ersetzt ihn; ein späterer Erstversuch bleibt wirkungslos; „feedback2“ ersetzt nichts (gone)");
 
-    step = "Finale KI-Rückmeldung";
+    step = "Finale KI-Rückmeldung entfällt";
+    {
+      // ältere, noch geöffnete Seiten fragen nach der Abgabe noch die finale KI-Rückmeldung an: 409 final_gone, nichts an die KI, nicht gezählt
+      mock.reset();
+      for (const extra of [{ final: true, attempt: "00ff11ee22dd33cc", receivedAt: Date.now() }, { final: true }])
+        expectErr(await api("POST", "/api/feedback", { code, answers: ["a", "", ""], ...extra }), 409, "final_gone", "Eine finale KI-Rückmeldung nach der Abgabe gibt es nicht mehr.");
+      assert.equal(mock.state.requests.length, 0);
+    }
+    ok("finale KI-Rückmeldung: gibt es nicht mehr (409 final_gone, nichts an die KI)");
+
+    step = "Lösungsteil (Lehrkraft)";
+    const solTasks = [
+      { text: "Erkläre die Photosynthese.", solution: "- Licht\n- Chloroplasten" },
+      { text: "Setze ein.", answer: { type: "gap", mode: "free", parts: ["Die Hauptstadt ist ", "."], gaps: [{ a: "Paris", alts: ["Lutetia"] }] } },
+      { text: "Ordne zu.", answer: { type: "map", map: "world", items: [{ id: "kaffee", label: "Kaffee", countries: [{ id: "076", name: "Brasilien" }] }] } },
+    ];
+    let solCode;
     {
       let r;   // eigenes r (siehe Checkliste)
-      r = await api("POST", "/api/teacher/sheets", { title: "Smoke: Finale Rückmeldung", tasks }, { auth });
+      r = await api("POST", "/api/teacher/sheets", { title: "Smoke: Lösungen", tasks: solTasks }, { auth });
       assert.equal(r.status, 200, r.text);
-      const fc = r.json.code, fAttempt = "00ff11ee22dd33cc", fAnswers = ["Die Photosynthese braucht Licht.", "Die Pause.\r\nUnd\u0007 das Essen.", ""];   // Aufgabe 2 mit Zeilenende und Steuerzeichen (Prüfwert ah)
-      const fPayload = { v: 1, sheetCode: fc, sheetTitle: "Smoke: Finale Rückmeldung", person: { vorname: "Fin", nachname: "Al", geburtsdatum: "--06-07", klasse: "9a" },
-        answers: fAnswers.map((a) => ({ first: a, final: a })), feedback: null, noAi: "declined", submittedAt: new Date().toISOString() };
-      const fEnv = await makeEnvelope(T.publicKey, fPayload);
-      const finalReq = (extra) => api("POST", "/api/feedback", { code: fc, answers: fAnswers, final: true, attempt: fAttempt, ...extra });
+      solCode = r.json.code;
+      const sp = "/api/teacher/sheets/" + solCode + "/solution";
+      expectErr(await api("GET", sp), 401, "unauthorized");
+      expectErr(await api("POST", sp, {}), 401, "unauthorized");
+      expectErr(await api("PUT", sp, { tasks: [] }), 401, "unauthorized");
+      r = await api("GET", sp, undefined, { auth });
+      assert.deepEqual(r.json, { ok: true, solution: null, aiReady: true, checklist: { final: false, grade: null } });
+      // erst die Checkliste bestätigen (mit Jahrgangsstufe), dann schlägt die KI den Lösungsteil vor – nur Inhalte der Lehrkraft
+      r = await api("PUT", "/api/teacher/sheets/" + solCode + "/checklist", { ai: true, grade: 10, tasks: [{ n: 1, points: ["Du nennst das Licht.", "Du nennst die Chloroplasten."] }] }, { auth });
+      assert.equal(r.status, 200, r.text);
       mock.reset();
-      expectErr(await finalReq({}), 400, "bad_request", "Die finale KI-Rückmeldung gibt es nur zur eigenen Abgabe."); feedbackCount++;
-      expectErr(await finalReq({ receivedAt: Date.now() }), 409, "final_gone", "Zu dieser Abgabe gibt es keine finale KI-Rückmeldung."); feedbackCount++;   // noch keine Abgabe
-      r = await api("POST", "/api/submit", { code: fc, envelope: fEnv, stage: "final", attempt: fAttempt }); submitCount++;
+      r = await api("POST", sp, {}, { auth });
       assert.equal(r.status, 200, r.text);
-      const fId = r.json.id, fAt = r.json.receivedAt;
-      expectErr(await finalReq({ receivedAt: fAt - 1 }), 409, "final_gone"); feedbackCount++;   // eine andere Fassung
-      assert.equal(mock.state.requests.length, 0, "abgelehnt, bevor etwas an die KI ging");
-      r = await finalReq({ receivedAt: fAt, recipients: ["custom:127.0.0.1:" + MOCK_PORT] }); feedbackCount++;
-      assert.equal(r.status, 200, r.text);
-      assert.equal(r.json.final, true); assert.equal(r.json.stored, true); assert.equal(r.json.aiGenerated, true); assert.match(r.json.digitalSourceType, /\/trainedAlgorithmicMedia$/);
-      assert.deepEqual(r.json.results, expectedResults(tasks, fAnswers));   // die Mock-KI antwortet mit gut/fehlt – dieselben Stichpunkte
-      assert.deepEqual(mock.state.requests.map((q) => q.kind), ["final"]);
-      const fSys = mock.state.requests[0].messages[0].content, fUser = mock.state.requests[0].messages[1].content;
-      assert.match(fSys, /finale Rückmeldung nach der Abgabe/); assert.match(fSys, /"gut":\[.*"fehlt":\[/); assert.doesNotMatch(fSys, /Checkliste/);
-      assert.ok(fUser.startsWith("Aufgaben, Material und Aufträge der Lehrkraft (Nummern: 1, 3):\n\n### Aufgabe 1\n"), fUser);   // alle Aufgaben mit Auftrag, Format wie immer
-      assert.ok(fUser.endsWith("\n\nGib für jede der 2 Aufgaben (Nummern: 1, 3) dein Feedback als JSON zurück."), fUser);
-      const finalResults = r.json.results;
-      expectErr(await finalReq({ receivedAt: fAt }), 409, "final_done", "Die finale KI-Rückmeldung zu dieser Abgabe gibt es schon."); feedbackCount++;
-      expectErr(await api("POST", "/api/submit", { code: fc, envelope: fEnv, stage: "final", attempt: fAttempt }), 409, "final_locked",
-        "Diese Abgabe ist schon abgeschlossen und lässt sich nicht mehr ändern.");   // zählt nicht
-      assert.equal(mock.state.requests.length, 1);
-      // so erreicht die finale Rückmeldung die Lehrkraft: der Server hat sie selbst verschlüsselt bei der Abgabe abgelegt (final_env in D1)
-      r = await api("GET", "/api/teacher/sheets/" + fc + "/submissions", undefined, { auth });
-      assert.equal(r.json.submissions.length, 1);
-      const fRow = r.json.submissions[0];
-      assert.equal(fRow.id, fId);
-      assert.deepEqual(await openEnvelope(privateKey, fRow.envelope), fPayload, "der Umschlag der Abgabe bleibt, wie er angekommen ist");
-      assert.equal(typeof fRow.finalEnv, "string");
-      const fEnvStored = JSON.parse(fRow.finalEnv);
-      assert.deepEqual(Object.keys(fEnvStored), ["v", "ek", "iv", "ct"]);
-      assert.equal(fRow.finalEnv.includes(finalResults[0].covered[0]), false, "nur verschlüsselt");
-      const fRec = await openEnvelope(privateKey, fEnvStored);
-      assert.deepEqual(Object.keys(fRec), ["kind", "v", "at", "ah", "results"]);
-      // ah = SHA-256 (hex) über JSON der beurteilten Antworten – aller Aufgaben, bereinigt wie validateAnswers (\r\n → \n, Steuerzeichen weg)
-      const ahOf = (list) => createHash("sha256").update(JSON.stringify(list), "utf8").digest("hex");
-      assert.equal(fRec.ah, ahOf(fAnswers.map((a) => a.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ""))));
-      assert.equal(fRec.ah, ahOf(["Die Photosynthese braucht Licht.", "Die Pause.\nUnd das Essen.", ""]));
-      assert.notEqual(fRec.ah, ahOf(fAnswers), "nicht die rohen Antworten");
-      assert.deepEqual([fRec.kind, fRec.v, fRec.results], ["feibeitsblatt-final", 1, finalResults]);
-      assert.ok(Math.abs(Date.parse(fRec.at) - Date.now()) < 120000 && new Date(fRec.at).toISOString() === fRec.at, fRec.at);
-      // ein „Nachreichen“ einer älteren Seite (stage „feedback2“) ersetzt nichts – auch keine erfundene Rückmeldung oder unterschobene
-      // Antworten; kept: die Rückmeldung liegt schon beim Server; zählt nicht
-      const fFb2 = { ...fPayload, answers: fAnswers.map((a) => ({ first: a, final: "Unterschoben-Marker" })), feedback2: { at: new Date().toISOString(), final: true, results: finalResults.map(() => ({ covered: ["alles richtig"], missing: [] })) } };
-      r = await api("POST", "/api/submit", { code: fc, envelope: await makeEnvelope(T.publicKey, fFb2), stage: "feedback2", attempt: fAttempt, receivedAt: fAt });
-      assert.equal(r.status, 200, r.text); assert.deepEqual(r.json, { ok: true, kept: true });
-      r = await api("GET", "/api/teacher/sheets/" + fc + "/submissions", undefined, { auth });
-      assert.deepEqual(await openEnvelope(privateKey, r.json.submissions[0].envelope), fPayload);
-      assert.equal(r.json.submissions[0].finalEnv, fRow.finalEnv);
-      expectErr(await finalReq({ receivedAt: fAt }), 409, "final_done"); feedbackCount++;
-      assert.equal((await api("DELETE", "/api/teacher/sheets/" + fc, undefined, { auth })).status, 200);
+      const e = expectedSolution([1]);
+      const draft = { v: 1, ai: true, tasks: [{ n: 1, text: e.tasks[0].text }, { n: 2, text: "" }, { n: 3, text: "" }], sachlage: e.sachlage, terms: e.terms };
+      assert.deepEqual(r.json, { ok: true, draft, final: null, generated: true });
+      assert.deepEqual(mock.state.requests.map((q) => q.kind), ["solution"]);
+      const su = mock.state.requests[0].messages[1].content;
+      assert.ok(su.startsWith("Lerngruppe: Klasse 10 (Sekundarstufe I)\n\nAufgaben, Material, Erwartungen und Checklisten der Lehrkraft:\n\n### Aufgabe 1\n"), su);
+      assert.ok(su.includes("Checkliste der Lehrkraft (die Musterlösung erfüllt alle Punkte):\n<<<\n1. Du nennst das Licht.\n2. Du nennst die Chloroplasten.\n>>>"), su);
+      assert.equal(/Paris|Lutetia|Brasilien|Antwort zu Aufgabe/.test(su), false, "keine Lösungen von Lückentext und Weltkarte, keine Antworten");
+      r = await api("POST", sp, {}, { auth });
+      assert.equal(r.json.generated, false); assert.equal(mock.state.requests.length, 1, "einmal: ohne force kein zweiter KI-Aufruf");
+      // bestätigen: Grenzen, dann gültig
+      expectErr(await api("PUT", sp, { terms: Array.from({ length: 9 }, (_, i) => ({ t: "B" + i, d: "E" })) }, { auth }), 400, "bad_request", "Höchstens 8 Fachbegriffe.");
+      expectErr(await api("PUT", sp, { tasks: [{ n: 4, text: "x" }] }, { auth }), 400, "bad_request", "Der Lösungsteil hat ein ungültiges Format.");
+      const solFinal = { v: 1, ai: true, tasks: [{ n: 1, text: "Pflanzen brauchen Licht.\nSie haben Chloroplasten." }, { n: 2, text: "" }, { n: 3, text: "" }],
+        sachlage: "Lösungsteil-Marker zur Sachlage.", terms: [{ t: "Photosynthese", d: "Aufbau von Zucker mit Licht." }] };
+      r = await api("PUT", sp, { ai: true, tasks: [{ n: 1, text: "Pflanzen brauchen Licht.\r\nSie haben Chloroplasten.  " }], sachlage: " Lösungsteil-Marker zur Sachlage. ", terms: solFinal.terms }, { auth });
+      assert.equal(r.status, 200, r.text); assert.deepEqual(r.json.final, solFinal);
+      r = await api("GET", sp, undefined, { auth });
+      assert.deepEqual([r.json.solution.draft, r.json.solution.final, r.json.checklist], [null, solFinal, { final: true, grade: 10 }]);
+      r = await api("GET", "/api/teacher/sheets", undefined, { auth });
+      assert.deepEqual([r.json.sheets.find((x) => x.code === solCode).solution, r.json.sheets.find((x) => x.code === solCode).ckOpen], [true, 0]);
+      assert.equal((await api("GET", "/api/sheet/" + solCode)).text.includes("Lösungsteil-Marker"), false, "erst nach der Abgabe");
     }
-    ok("Finale KI-Rückmeldung: nur zur eigenen Abgabe (sonst 409 final_gone, nichts an die KI), alle Aufgaben mit eigenem System-Prompt (gut/fehlt) und unveränderter Nachricht, vom Server verschlüsselt bei der Abgabe abgelegt (Umschlag der Abgabe unverändert), nur einmal (409 final_done), danach abgeschlossen (409 final_locked), „feedback2“ ersetzt nichts (kept)");
+    ok("Lösungsteil: nur mit Anmeldung; Vorschlag der KI einmal (mit der bestätigten Checkliste und der Lerngruppe, ohne Lösungen von Lückentext und Weltkarte), Bestätigen mit Grenzen, in der Übersicht; öffentlich erst nach der Abgabe");
+
+    step = "Lösungen nach der Abgabe";
+    {
+      let r;   // eigenes r (siehe Checkliste)
+      const sAttempt = "00ff11ee22dd33cc";
+      const sPayload = { v: 1, stage: "final", sheetCode: solCode, sheetTitle: "Smoke: Lösungen", person: { vorname: "Fin", nachname: "Al", geburtsdatum: "--06-07", klasse: "9a" },
+        answers: [{ first: "Licht", final: "Licht" }, { first: "Lücke 1: Paris", final: "Lücke 1: Paris" }, { first: "", final: "Kaffee → Brasilien\nZugeordnet: 1 von 1" }],
+        feedback: null, noAi: "declined", submittedAt: new Date().toISOString() };
+      const sEnv = await makeEnvelope(T.publicKey, sPayload);
+      const sol = (extra) => api("POST", "/api/solution", { code: solCode, attempt: sAttempt, ...extra });
+      expectErr(await sol({}), 400, "bad_request", "Die Lösungen gibt es nur zur eigenen Abgabe.");
+      expectErr(await sol({ receivedAt: Date.now() }), 409, "solution_gone", "Zu deiner Abgabe gibt es keine Lösungen (mehr).");   // noch keine Abgabe
+      r = await api("POST", "/api/submit", { code: solCode, envelope: sEnv, stage: "final", attempt: sAttempt }); submitCount++;
+      assert.equal(r.status, 200, r.text);
+      const sId = r.json.id, sAt = r.json.receivedAt;
+      expectErr(await sol({ receivedAt: sAt - 1 }), 409, "solution_gone");   // eine andere Fassung
+      expectErr(await sol({ receivedAt: sAt, attempt: "fedcba9876543210" }), 409, "solution_gone");
+      mock.reset();
+      r = await sol({ receivedAt: sAt });
+      assert.equal(r.status, 200, r.text); assert.equal(r.headers.get("cache-control"), "no-store");
+      assert.deepEqual(r.json, { ok: true,
+        checklist: { ai: true, tasks: [{ n: 1, points: ["Du nennst das Licht.", "Du nennst die Chloroplasten."] }, { n: 2, points: [] }, { n: 3, points: [] }] },
+        solution: { ai: true, tasks: [{ n: 1, text: "Pflanzen brauchen Licht.\nSie haben Chloroplasten." }, { n: 2, text: "" }, { n: 3, text: "" }],
+          sachlage: "Lösungsteil-Marker zur Sachlage.", terms: [{ t: "Photosynthese", d: "Aufbau von Zucker mit Licht." }] },
+        gaps: [null, ["Paris"], null], maps: [null, null, [{ label: "Kaffee", countries: ["Brasilien"] }]] });
+      assert.equal(mock.state.requests.length, 0, "ohne KI");
+      // abgeschlossen: eine neue Abgabe derselben Bearbeitung ersetzt sie nicht mehr (nicht gezählt); ein „Nachreichen“ einer älteren Seite findet nichts
+      expectErr(await api("POST", "/api/submit", { code: solCode, envelope: sEnv, stage: "final", attempt: sAttempt }), 409, "final_locked",
+        "Diese Abgabe ist schon abgeschlossen und lässt sich nicht mehr ändern.");
+      r = await api("POST", "/api/submit", { code: solCode, envelope: sEnv, stage: "feedback2", attempt: sAttempt, receivedAt: sAt });
+      assert.equal(r.status, 200, r.text); assert.deepEqual(r.json, { ok: true, gone: true });
+      r = await sol({ receivedAt: sAt });   // noch einmal herunterladen: dieselben Lösungen
+      assert.equal(r.status, 200, r.text); assert.deepEqual(r.json.gaps, [null, ["Paris"], null]);
+      r = await api("GET", "/api/teacher/sheets/" + solCode + "/submissions", undefined, { auth });
+      assert.equal(r.json.submissions.length, 1); assert.equal(r.json.submissions[0].id, sId); assert.equal(r.json.submissions[0].finalEnv, null);
+      assert.deepEqual(await openEnvelope(privateKey, r.json.submissions[0].envelope), sPayload, "der Umschlag der Abgabe bleibt, wie er angekommen ist");
+      // mit dem Blatt gelöscht (Checkliste, Lösungsteil, Abgaben)
+      assert.equal((await api("DELETE", "/api/teacher/sheets/" + solCode, undefined, { auth })).status, 200);
+      expectErr(await api("GET", "/api/teacher/sheets/" + solCode + "/solution", undefined, { auth }), 404, "not_found");
+      expectErr(await sol({ receivedAt: sAt }), 404, "not_found");
+    }
+    ok("Lösungen nach der Abgabe: nur zur eigenen Abgabe (sonst 409 solution_gone), bestätigte Checkliste, Lösungsteil, Lösungen von Lückentext und Weltkarte, nie gecacht, ohne KI; danach abgeschlossen (409 final_locked), „feedback2“ findet nichts (gone)");
 
     step = "Datenbank ohne Klartext";
     await sleep(500);

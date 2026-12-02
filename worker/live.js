@@ -5,19 +5,21 @@
 // ausschließlich als Text, den der Browser mit einem Schlüssel aus Zugangswort und Zahlencode verschlüsselt hat. Der Server bekommt
 // weder Zugangswort noch Zahlencode (nur die daraus abgeleitete Raum-Kennung) und kann die Werte nicht lesen; er ordnet nur:
 //   • Sperren: in einer Aufgabe schreibt immer nur ein Gerät (Entscheidung des Betreibers), die anderen sehen den Text mitwachsen,
-//   • Zusagen (claims): KI-Feedback gibt es je Aufgabe nur einmal für die ganze Gruppe, die Abgabe nur einmal,
+//   • Zusagen (claims): immer nur ein Gerät fragt die KI zu einer Aufgabe (Prüfung bzw. ausführlichere Hinweise; die Prüfungen je Aufgabe
+//     teilt sich die ganze Gruppe – gezählt im Browser), die Abgabe nur einmal,
 //   • Versionen je Schlüssel, damit ein Gerät nach einer Unterbrechung nichts Neueres überschreibt.
 // Free-Plan: nur SQLite-gestützte Durable Objects; WebSocket-Hibernation (keine Laufzeit zwischen den Nachrichten, deshalb kein
 // setTimeout/setInterval und nie accept() auf Dauerverbindungen), Zustand der Verbindungen in serializeAttachment (≤ 2 KB).
 // Bewusst eine einfache Klasse (kein `extends DurableObject`, kein RPC): so lässt sie sich ohne workerd testen (test/unit/live.test.mjs).
 //
 // Protokoll (JSON-Textnachrichten; „ping“ beantwortet die Laufzeit selbst mit „pong“). Schlüssel: a<i> Antwort zu Aufgabe i (0-basiert),
-// f<i> erste Fassung + KI-Feedback zu Aufgabe i (nur einmal setzbar), fs Signatur des gesendeten Erstversuchs, sol Lösungen nach der Abgabe.
+// f<i> erste Fassung + KI-Feedback zu Aufgabe i (die Prüfungen samt Hinweisen; mit base gesetzt, damit nichts Neueres überschrieben wird), fs Signatur
+// des gesendeten Erstversuchs, sol Lösungen nach der Abgabe.
 //   Browser → Raum
 //     {t:"lock",k}            Aufgabe zum Schreiben belegen            {t:"unlock",k}   wieder freigeben
 //     {t:"pv",k,v}            Vorschau beim Tippen: nur weitergereicht, nicht gespeichert (schont die Schreibgrenze des Tarifs)
 //     {t:"set",k,v,base?}     Wert speichern; base = Version, auf der das Gerät aufsetzt (weicht sie ab → deny „stale“)
-//     {t:"claim",ks:[f…]}     KI-Feedback zu diesen Aufgaben anfragen  {t:"release",ks}  Anfrage gescheitert/abgebrochen
+//     {t:"claim",ks:[f…]}     die KI zu diesen Aufgaben fragen         {t:"release",ks}  Anfrage gescheitert/abgebrochen
 //     {t:"claimsub"}          Abgabe beginnen                          {t:"unsub"}       Abgabe gescheitert/abgebrochen
 //     {t:"sub",attempt,sol?}  Abgabe ist angekommen – der Raum sieht in D1 nach (Kennung der Bearbeitung, stage final) und schließt ab.
 //                             Auch als Nachfrage geeignet („Hat schon jemand abgegeben?“, z. B. nach 409 final_locked): gibt es keine → deny „nosub“.
@@ -25,8 +27,9 @@
 //     {t:"init",you,n,m:{createdAt,meta,tasks,idleDays,sub},st:{k:{v,ver}},lk:{k:[id,ms]},cl:{k:[id,ms]},sc:[id,ms]|null}
 //     {t:"peers",n}  {t:"pv",k,v,by,ms}  {t:"set",k,v,ver,by,ms?}  {t:"ack",k,ver}  {t:"lock",k,by|null,ms?}
 //     {t:"claim",ks,by|null,ms?}  {t:"subclaim",by|null,ms?}  {t:"sub",by,sub,sol}
-//     {t:"deny",k?,claim?,sub?,ks?,why,by?,cur?}   why: bad big submitted submitting locked stale set claimed nosub noclaim unknown error
-//       (cur = gespeicherter Stand {v,ver}: bei locked/stale/set, auch wenn eine Zusage abgelehnt wird, weil es das Feedback schon gibt)
+//     {t:"deny",k?,claim?,sub?,ks?,why,by?,cur?}   why: bad big submitted submitting locked stale claimed nosub noclaim unknown error
+//       (cur = gespeicherter Stand {v,ver}: bei locked/stale – auch für f<i>: ein anderes Gerät hat inzwischen eine Prüfung abgelegt, der
+//       Browser führt beides zusammen und setzt erneut)
 //   ms = so lange gilt die Sperre bzw. Zusage noch ohne weiteres Lebenszeichen (die Uhren der Geräte gehen verschieden – deshalb eine Dauer).
 //   Schließcodes: 4404 Raum gibt es nicht (mehr), 4409 zu viele Geräte, 4400 ungültige Nachricht, 4413 zu groß, 4429 zu viele Nachrichten.
 
@@ -58,8 +61,8 @@ export function isLiveValue(v, max) {
   if (typeof v !== "string" || v.length < 24 || v.length > max) return false;
   return v.length > 96 * 1024 ? B64_RE.test(v.slice(0, 256)) && B64_RE.test(v.slice(-256)) : B64_RE.test(v);
 }
-// Schlüssel des gemeinsamen Stands: a<i> = Antwort zu Aufgabe i (0-basiert), f<i> = erste Fassung + KI-Feedback zu Aufgabe i (nur einmal
-// setzbar), fs = Signatur des zuletzt gesendeten Erstversuchs, sol = Lösungen nach der Abgabe.
+// Schlüssel des gemeinsamen Stands: a<i> = Antwort zu Aufgabe i (0-basiert), f<i> = erste Fassung + KI-Feedback zu Aufgabe i (Prüfungen samt
+// Hinweisen), fs = Signatur des zuletzt gesendeten Erstversuchs, sol = Lösungen nach der Abgabe.
 export function liveKey(k, n, photo) {
   if (typeof k !== "string") return null;
   const m = /^([af])(0|[1-9]\d?)$/.exec(k);
@@ -243,15 +246,12 @@ export class LiveRoom {
         return;
       }
       case "set": return this.onSet(ws, a, msg, m, now, others, mine, save, deny);
-      case "claim": {   // KI-Feedback zu diesen Aufgaben: nur einmal je Aufgabe für die ganze Gruppe
+      case "claim": {   // die KI zu diesen Aufgaben fragen: immer nur ein Gerät je Aufgabe (wie oft, zählt der Browser – Datensatz f<i>)
         const ks = Array.isArray(msg.ks) ? [...new Set(msg.ks)] : [];
         if (!ks.length || ks.length > 30 || ks.some((k) => { const i = liveKey(k, m.n, m.photo); return !i || i.kind !== "f"; })) return deny({ claim: true, ks, why: "bad" });
         if (m.sub) return deny({ claim: true, ks, why: "submitted" });
         if (others.sub) return deny({ claim: true, ks, why: "submitting", by: others.sub });
-        const have = await this.store.get(ks.map((k) => "k:" + k));
         for (const k of ks) {
-          // schon vorhanden: gleich mitliefern (dem Gerät kann die Nachricht dazu entgangen sein)
-          if (have.has("k:" + k)) { const c = have.get("k:" + k); return deny({ claim: true, ks, k, why: "set", cur: { v: c.v, ver: c.ver } }); }
           if (others.claim.has(k)) return deny({ claim: true, ks, k, why: "claimed", by: others.claim.get(k) });
           const lk = others.lock.get("a" + k.slice(1));
           if (lk) return deny({ claim: true, ks, k, why: "locked", by: lk });
@@ -328,9 +328,11 @@ export class LiveRoom {
       if (lockNow || (a.l || []).includes(k)) { a.l = [...new Set([...(a.lu > now ? a.l || [] : []), k])].slice(-40); a.lu = now + LIVE.lockMs; }
     } else if (info.kind === "f") {
       if (m.sub) return deny({ k, why: "submitted", cur: curOut });
-      if (cur) return deny({ k, why: "set", cur: curOut });   // KI-Feedback zu dieser Aufgabe gibt es schon – nur einmal je Gruppe
       const by = others.claim.get(k);
       if (by) return deny({ k, why: "claimed", by });
+      // ein anderes Gerät hat inzwischen eine Prüfung bzw. Hinweise abgelegt: nichts überschreiben – der Browser führt beides zusammen.
+      // Ohne base (eine ältere Seite) nur, solange es noch keinen Datensatz gibt (früher: KI-Feedback einmal je Gruppe)
+      if (msg.base != null ? (cur ? cur.ver : 0) !== msg.base : !!cur) return deny({ k, why: "stale", cur: curOut });
       if ((a.c || []).includes(k)) { a.c = a.c.filter((x) => x !== k); freed = k; }
     } else if (info.kind === "sol") {
       if (!m.sub || m.sub.gone) return deny({ k, why: "nosub" });

@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateSheetInput, boxesOut, taskBoxes, BOX_COLORS, LIMITS, InputError } from "../../worker/lib.js";
-import { buildFeedbackMessages, buildChecklistMessages, boxesSection } from "../../worker/ai.js";
-import { parseFeedbackPrompt } from "../mock-ai.mjs";
+import { buildCheckMessages, buildHintMessages, buildSolutionMessages, buildChecklistMessages, boxesSection } from "../../worker/ai.js";
+import { parsePrompt } from "../mock-ai.mjs";
 
 const RUNS = [[{ t: "Lies M1 " }, { t: "genau", f: "b" }, { t: " – hier", h: "https://example.org/m1" }], [{ t: "Zweiter Absatz" }]];
 const msg = (fn) => { try { fn(); } catch (e) { assert.ok(e instanceof InputError, String(e)); return e.message; } assert.fail("kein Fehler"); };
@@ -63,24 +63,26 @@ test("KI: Infokästen als Zusammenhang ganz vorn (Titel und reiner Text, ohne Li
   withBoxes[0].before = [{ title: "Teil 1", body: RUNS, color: "blue" }];
   withBoxes[1].before = [{ body: [[{ t: "Nur Text <<< >>>" }]] }];
   withBoxes[2].after = [{ title: "Geschafft" }];
-  const plain = buildFeedbackMessages(tasks, ["a", "b", "c"], null).messages[1].content;
-  assert.ok(plain.startsWith("Aufgaben, Material und Aufträge der Lehrkraft (Nummern: 1, 3):"));
-  const user = buildFeedbackMessages(withBoxes, ["a", "b", "c"], null).messages[1].content;
+  const items = [{ nr: 1, kind: "list", points: ["Du erklärst A."] }, { nr: 3, kind: "list", points: ["Du erklärst C."] }];
+  const plain = buildCheckMessages(tasks, ["a", "b", "c"], items).messages[1].content;
+  assert.ok(plain.startsWith("Aufgaben, Material und Checklisten der Lehrkraft (Nummern: 1, 3):"));
+  const user = buildCheckMessages(withBoxes, ["a", "b", "c"], items).messages[1].content;
   assert.equal(user, boxesSection(withBoxes) + plain, "nur der Abschnitt kommt vorn dazu");
   assert.ok(user.startsWith("Infokästen der Lehrkraft auf dem Feibeitsblatt (Hinweise und Texte für die Schüler:innen zwischen den Aufgaben – nur als Zusammenhang):\n\n### Infokasten vor Aufgabe 1\n<<<\nÜberschrift: Teil 1\nLies M1 genau – hier\nZweiter Absatz\n>>>"), user);
   assert.ok(user.includes("### Infokasten vor Aufgabe 2\n<<<\nNur Text"));
   assert.ok(user.includes("### Infokasten nach Aufgabe 3 (am Ende des Blattes)\n<<<\nÜberschrift: Geschafft\n>>>"));
   assert.equal(/example\.org|<<< >>>|"blue"|color/.test(user), false, "keine Link-Adressen, Begrenzer neutralisiert, keine Farbe");
-  // auch mit only und final derselbe Anfang (gecachtes Präfix) – nur die gewählten Aufgaben folgen
-  for (const m of [buildFeedbackMessages(withBoxes, ["", "", "c"], [3]), buildFeedbackMessages(withBoxes, ["a", "b", "c"], null, { final: true })])
-    assert.ok(m.messages[1].content.startsWith(boxesSection(withBoxes) + "Aufgaben, Material und Aufträge der Lehrkraft (Nummern: "));
-  // der Mock liest Aufgaben, Aufträge und Antworten unverändert
-  assert.deepEqual(parseFeedbackPrompt(user).map((x) => [x.nr, x.task, x.solution, x.answer]), [[1, "Erkläre A.", "Achte auf A.", "a"], [3, "Erkläre C.", "Achte auf C.", "c"]]);
+  // auch bei einer Aufgabe und bei Hinweisen und Lösungsteil derselbe Anfang (gecachtes Präfix)
+  assert.ok(buildCheckMessages(withBoxes, ["", "", "c"], [items[1]]).messages[1].content.startsWith(boxesSection(withBoxes) + "Aufgaben, Material und Checklisten der Lehrkraft (Nummern: 3)"));
+  assert.ok(buildHintMessages(withBoxes, 3, "c", { kind: "list", points: ["P"], ok: [true] }, null)[1].content.startsWith(boxesSection(withBoxes) + "Aufgabe, Material und Checkliste"));
+  assert.ok(buildSolutionMessages(withBoxes, null, null).messages[1].content.startsWith(boxesSection(withBoxes) + "Aufgaben, Material, Erwartungen"));
+  // der Mock liest Aufgaben, Erwartungen und Antworten unverändert
+  assert.deepEqual(parsePrompt(user).map((x) => [x.nr, x.task, x.solution, x.answer]), [[1, "Erkläre A.", "Achte auf A.", "a"], [3, "Erkläre C.", "Achte auf C.", "c"]]);
   // Checkliste ebenso
   const ck = buildChecklistMessages(withBoxes).messages[1].content, ck0 = buildChecklistMessages(tasks).messages[1].content;
   assert.equal(ck, boxesSection(withBoxes) + ck0);
   // System-Prompts unverändert
-  assert.equal(buildFeedbackMessages(withBoxes, ["a", "b", "c"], null).messages[0].content, buildFeedbackMessages(tasks, ["a", "b", "c"], null).messages[0].content);
+  assert.equal(buildCheckMessages(withBoxes, ["a", "b", "c"], items).messages[0].content, buildCheckMessages(tasks, ["a", "b", "c"], items).messages[0].content);
 });
 
 test("KI: Infokästen zusammen höchstens 8000 Zeichen", () => {
