@@ -55,7 +55,8 @@
     /* Infokästen der Lehrkraft (Block BOX): zarte Flächen zur Auswahl – dieselben Töne stehen als BOX_PDF_RGB in den PDF-Dateien */
     --box-red:#fbe6e3; --box-orange:#fdecd9; --box-yellow:#fbf3cc; --box-green:#e4f1df; --box-blue:#e2edf8;
     --orange:#c96a00; --orange-bg:#fff1de; --orange-cur:#ffd9a6; --orange-ink:#8a4500;   /* Ablauf-Kasten (Rand bzw. Text auf dem Kasten ≥ 3:1 bzw. ≥ 4,5:1) */
-    --tt-r:#ffc4bd; --tt-y:#fff0a0; --tt-g:#cdeec6;   /* Tippzeit-Färbung (Textmarker hinter schwarzer Schrift, ≥ 13:1) */
+    --tt-r:#ffc4bd; --tt-y:#fff0a0; --tt-g:#cdeec6;   /* Tippzeit-Färbung: Textmarker (Leerzeichen; eingefügt gelb) */
+    --tt-rf:#b3261e; --tt-yf:#7d6000; --tt-gf:#1f6b2a;   /* … Schriftfarben der Zeichen (≥ 5:1 auf --paper2 und auf --tt-y) */
     --serif:"Iowan Old Style","Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;
     --sans:"Avenir Next",Avenir,"Segoe UI","Helvetica Neue",system-ui,sans-serif;
     --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -892,12 +893,13 @@
   .dfb .fb-ok{color:var(--green)}
   .dfb .fb-miss{color:var(--red)}
   .dfb ul{margin:0; padding-left:18px}
-  /* Tippzeiten (Lehrkraft): Textmarker hinter der Schrift; Rot zusätzlich unterstrichen (nicht nur Farbe); „Färbung aus“ = #t-subs.tt-off */
-  .tt-r,.tt-y,.tt-g{color:#000; -webkit-box-decoration-break:clone; box-decoration-break:clone}
-  .tt-r{background:var(--tt-r); text-decoration:underline 2px var(--red); text-underline-offset:3px; text-decoration-skip-ink:none}
-  .tt-y{background:var(--tt-y)}
-  .tt-g{background:var(--tt-g)}
-  #t-subs.tt-off .tt-r,#t-subs.tt-off .tt-y,#t-subs.tt-off .tt-g{background:none; color:inherit; text-decoration:none}
+  /* Tippzeiten (Lehrkraft, seit dem 02.12.2026): Zeichen in Schriftfarbe (Rot zusätzlich unterstrichen – nicht nur Farbe), eingefügter Text
+     rot auf gelbem Textmarker, Leerzeichen als Textmarker in ihrer Farbe (eingefügt rot); „Färbung aus“ = #t-subs.tt-off */
+  .tt-r{color:var(--tt-rf)} .tt-y{color:var(--tt-yf)} .tt-g{color:var(--tt-gf)}
+  .tt-r,.tt-p{text-decoration:underline 2px var(--tt-rf); text-underline-offset:3px; text-decoration-skip-ink:none}
+  .tt-p{color:var(--tt-rf); background:var(--tt-y); -webkit-box-decoration-break:clone; box-decoration-break:clone}
+  .tt-sr{background:var(--tt-r)} .tt-sy{background:var(--tt-y)} .tt-sg{background:var(--tt-g)}
+  #t-subs.tt-off :is(.tt-r,.tt-y,.tt-g,.tt-p,.tt-sr,.tt-sy,.tt-sg){background:none; color:inherit; text-decoration:none}
   .ttbox{margin:4px 0 8px}
   .ttbox .legend{margin:0 0 4px}
   .tthint{font-family:var(--sans); font-size:12.5px; color:var(--muted); margin:2px 0 6px}
@@ -906,7 +908,7 @@
   .dtt{font-family:var(--sans); font-size:12.5px; color:var(--muted); margin:6px 0 0}
   .dtt .tt-high,.dtt-sum .tt-high{color:var(--red); font-weight:700}
   .dtt-sum{font-family:var(--sans); font-size:13px; margin:-4px 0 12px}
-  @media (forced-colors: active){ .tt-r,.tt-y,.tt-g{forced-color-adjust:none} }
+  @media (forced-colors: active){ :is(.tt-r,.tt-y,.tt-g,.tt-p,.tt-sr,.tt-sy,.tt-sg){forced-color-adjust:none} }
   .dfb2{margin-top:10px; padding-left:10px; border-left:3px solid var(--line)}
   .dangerzone{margin-top:34px; padding-top:20px; border-top:1px solid var(--line); display:flex; flex-direction:column; align-items:flex-start; gap:12px}
   /* Neues Feibeitsblatt: Tabelle mit Aufgabenstellung | Auftrag an die KI (intern: solution) */
@@ -1370,7 +1372,7 @@
       <p class="legal-free">Feibeitsblatt ist ein nicht kommerzielles Angebot und wird unentgeltlich bereitgestellt.</p>
       <p class="status" id="legal-status" aria-live="polite"></p>
       <div id="legal-privacy"></div>
-      <p class="fhint legal-other" id="legal-other">Bei Feibeitsblättern ohne KI-Feedback (ohne Auftrag an die KI) entfallen die Angaben zum KI-Feedback – deine Antworten gehen dann an keine KI. Bei Partner- oder Gruppenarbeit gilt es ebenso für alle in der Gruppe – mit den Besonderheiten im Abschnitt „Partner- und Gruppenarbeit live“ weiter unten; wer die Angaben einträgt, trägt die Kürzel der anderen mit ein. Was für dein Feibeitsblatt gilt, steht nach der Eingabe des Codes auf der Seite „Deine Angaben“ und im Schreibbereich unter den Aufgaben.</p>
+      <p class="fhint legal-other" id="legal-other">Bei Feibeitsblättern ohne KI-Feedback (ohne bestätigte Checkliste der Lehrkraft und ohne Lückentext) entfallen die Angaben zum KI-Feedback – deine Antworten gehen dann an keine KI. Bei Partner- oder Gruppenarbeit gilt es ebenso für alle in der Gruppe – mit den Besonderheiten im Abschnitt „Partner- und Gruppenarbeit live“ weiter unten; wer die Angaben einträgt, trägt die Kürzel der anderen mit ein. Was für dein Feibeitsblatt gilt, steht nach der Eingabe des Codes auf der Seite „Deine Angaben“ und im Schreibbereich unter den Aufgaben.</p>
       <section class="legal-esc" id="legal-escape" aria-labelledby="legal-escape-h"></section>
       <section class="legal-esc" id="legal-video" aria-labelledby="legal-video-h"></section>
       <section class="legal-esc" id="legal-photo" aria-labelledby="legal-photo-h"></section>
@@ -1490,8 +1492,8 @@
         <p class="batchhint hidden" id="t-subs-retention"></p>
         <p class="legend hidden" id="t-subs-legend"><span class="st-final">Grün</span> = Abgabe nach der Überarbeitung · <span class="st-first">Orange</span> = Erstversuch ohne Überarbeitung (nur KI-Feedback angefordert, noch nicht abgegeben)</p>
         <div class="ttbox hidden" id="t-tt">
-          <p class="legend" id="t-tt-legend">Tippzeiten in den aufgeklappten Lösungen (je Zeichen der Abstand zum vorangehenden Zeichen): <span class="tt-r">rot</span> (unterstrichen) = höchstens 15 ms oder zusammen mit anderen Zeichen in einem Zug eingegeben (z. B. Wortvorschlag, Autokorrektur, Diktat, ein übernommener Korrekturvorschlag des Browsers) · <span class="tt-y">gelb</span> = über 15 bis 70 ms · <span class="tt-g">grün</span> = mehr als 70 ms oder erstes Zeichen · ohne Färbung = Text ohne Messung (<span id="t-tt-none">z. B. ältere Stände oder nach einem Widerspruch</span>); Leerzeichen zählen nicht mit. Den Rot-Anteil nennen die Details unter jeder Aufgabe (ab 50 % mit „hoch“).</p>
-          <p class="tthint" id="t-tt-hint">Die Färbung zeigt nur, wie schnell Zeichen eingegeben wurden – nicht, wer sie verfasst hat. Rot entsteht z. B. durch Wortvorschläge, Wischen, Autokorrektur oder Diktat der Tastatur, durch einen per Rechtsklick übernommenen Korrekturvorschlag des Browsers, durch sehr schnelles Tippen oder gedrückt gehaltene Tasten, und wer sich technisch auskennt, kann die Messung verändern. Nutzen Sie die Färbung nur als Anlass für ein Gespräch über die Arbeitsweise – nicht für Noten und nicht bei einem Täuschungsverdacht. Schüler:innen können der Messung widersprechen: Die Kurzfassung des Datenschutzhinweises nennt die Messung in einem Satz, im ausführlichen Hinweis („Alle Informationen zum Datenschutz“) steht im Abschnitt „Widerspruch gegen die Tippzeit-Messung“ der Schalter „Tippzeiten für dieses Feibeitsblatt nicht messen“. Nach einem Widerspruch steht in den Details „ohne Messung (widersprochen)“ – das ist ihr Recht und kein Anlass für einen Verdacht. Bei Partner- und Gruppenarbeit wird nicht gemessen: Dort steht „ohne Messung (Live-Gruppenarbeit)“ bzw. „ohne Messung (Partner- oder Gruppenarbeit)“.</p>
+          <p class="legend" id="t-tt-legend">Tippzeiten in den aufgeklappten Lösungen (je Zeichen der Abstand zum vorangehenden Zeichen), als Schriftfarbe: <span class="tt-r">rot</span> (unterstrichen) = höchstens 15 ms oder zusammen mit anderen Zeichen in einem Zug eingegeben (z. B. Wortvorschlag, Autokorrektur, Diktat, ein übernommener Korrekturvorschlag des Browsers) · <span class="tt-y">gelb</span> = über 15 bis 70 ms · <span class="tt-g">grün</span> = mehr als 70 ms oder erstes Zeichen · <span class="tt-p">rot auf gelbem Textmarker</span> = aus der Zwischenablage eingefügt. Leerzeichen haben keine sichtbare Schrift und stehen deshalb als Textmarker in ihrer Farbe: <span class="tt-sr">&nbsp;&nbsp;&nbsp;</span> rot (auch eingefügte), <span class="tt-sy">&nbsp;&nbsp;&nbsp;</span> gelb, <span class="tt-sg">&nbsp;&nbsp;&nbsp;</span> grün. Ohne Färbung = Text ohne Messung (<span id="t-tt-none">z. B. ältere Stände oder nach einem Widerspruch</span>). Den Rot-Anteil (eingefügte Zeichen zählen mit, Leerzeichen nicht) und den eingefügten Anteil nennen die Details unter jeder Aufgabe (Rot-Anteil ab 50 % mit „hoch“).</p>
+          <p class="tthint" id="t-tt-hint">Die Färbung zeigt nur, wie schnell Zeichen eingegeben wurden und ob sie aus der Zwischenablage eingefügt wurden – nicht, wer sie verfasst hat. Einfügen ist erlaubt; eingefügt kann z. B. auch eigener Text aus Notizen oder aus einer anderen Aufgabe sein. In Lückentexten wird nichts gemessen. Rot entsteht z. B. durch Wortvorschläge, Wischen, Autokorrektur oder Diktat der Tastatur, durch einen per Rechtsklick übernommenen Korrekturvorschlag des Browsers, durch sehr schnelles Tippen oder gedrückt gehaltene Tasten, und wer sich technisch auskennt, kann die Messung verändern. Nutzen Sie die Färbung nur als Anlass für ein Gespräch über die Arbeitsweise – nicht für Noten und nicht bei einem Täuschungsverdacht. Schüler:innen können der Messung widersprechen: Die Kurzfassung des Datenschutzhinweises nennt die Messung in einem Satz, im ausführlichen Hinweis („Alle Informationen zum Datenschutz“) steht im Abschnitt „Widerspruch gegen die Tippzeit-Messung“ der Schalter „Tippzeiten für dieses Feibeitsblatt nicht messen“. Nach einem Widerspruch steht in den Details „ohne Messung (widersprochen)“ – das ist ihr Recht und kein Anlass für einen Verdacht. Bei Partner- und Gruppenarbeit wird nicht gemessen: Dort steht „ohne Messung (Live-Gruppenarbeit)“ bzw. „ohne Messung (Partner- oder Gruppenarbeit)“.</p>
           <button type="button" class="btn ghost small" id="t-tt-off" aria-pressed="false">Färbung aus</button>
         </div>
         <p class="status" id="t-subs-status" aria-live="polite"></p>
@@ -2677,11 +2679,17 @@ const LIVE_PDF_LINE = "So schaltest du dich wieder dazu: Öffne Feibeitsblatt, g
 /* TYPING:BEGIN – reine Funktionen ohne Abhängigkeiten (test/unit/typing.test.mjs liest diesen Block) */
 const TT_RED_MS = 15, TT_YELLOW_MS = 70;      // wie im Feiditor: ≤ 15 ms rot, ≤ 70 ms gelb, sonst grün
 const TT_SLOW = 71, TT_NONE = 255;            // 71 = mehr als 70 ms bzw. erstes Zeichen, 255 = ohne Messung
+/* 254 = aus der Zwischenablage eingefügt bzw. abgelegt (Wunsch der Lehrkraft vom 02.12.2026: Einfügen ist erlaubt, die Lehrkraft sieht es –
+   rote Schrift auf gelbem Textmarker, Leerzeichen darin mit rotem Textmarker). Teil der Tippzeit-Messung: nach einem Widerspruch und bei
+   Partner-/Gruppenarbeit nicht; wie alle Werte nur im Arbeitsspeicher, nie im Zwischenstand (TT_KEEP_IN_DRAFT). Ältere Lehrkraft-Seiten
+   kennen den Wert nicht und zeigen eine solche Antwort ohne Färbung (ttDecode). */
+const TT_PASTE = 254;
 const TT_HIGH_PCT = 50;                       // Rot-Anteil ab 50 % hervorheben (>=, wie im Check)
 const TT_MAX_LEN = 8100, TT_B64_MAX = 10800;  // Text wie die Kappung in loadSubs (MAX_ANSWER + 100), Base64 = 4·⌈8100/3⌉
 const TT_ENV_MAX = 400 * 1024;                // = LIMITS.envelopeBytes (worker/lib.js) – der Unit-Test vergleicht
 const TT_UNDO_MAX = 20, TT_UNDO_CHARS = 2 * TT_MAX_LEN;   // Puffer gelöschter Abschnitte für Rückgängig/Wiederholen (der neueste bleibt immer)
-const TT_SEG_MAX = 2000;                      // mehr Farbabschnitte in einer Antwort bzw. Zelle → Gelb und Grün zusammen, dann nur Rot, notfalls nichts
+const TT_SEG_MAX = 6000;                      // mehr Farbabschnitte in einer Antwort bzw. Zelle → Gelb und Grün zusammen, dann nur Rot, notfalls nichts
+                                              // (seit dem 02.12.2026 6000 statt 2000: jedes gemessene Leerzeichen ist ein eigener Abschnitt)
 /* Schalter: false = Tippzeiten nur im Arbeitsspeicher, nie im Zwischenstand (Gerät, heldDrafts, Zwischenstand-PDF) – nach Neuladen
    oder Import gilt der wiederhergestellte Text dann als „ohne Messung“. Erstversuch und Abgabe tragen sie in beiden Fällen.
    Eingecheckt false (Entscheidung des Betreibers vom 27.10.2026, Annahme: Speichern im Zwischenstand bräuchte eine Einwilligung nach
@@ -2699,6 +2707,9 @@ function tableRows(text, nCols) {
 const ttHi = (c) => c >= 0xd800 && c <= 0xdbff, ttLo = (c) => c >= 0xdc00 && c <= 0xdfff;
 // Leerraum genau wie \s bzw. trim() in JavaScript (cellText, tableRows)
 const ttWs = (c) => c === 32 || (c >= 9 && c <= 13) || c === 0xa0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) || c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x3000 || c === 0xfeff;
+// Leerzeichen (auch geschützt), seit dem 02.12.2026 gemessen wie Zeichen und in der Lehrkraft-Ansicht als Textmarker in ihrer Farbe; anderer
+// Leerraum (Zeilenumbruch, Tabulator …) bleibt ohne Messung (255)
+const ttSp = (c) => c === 32 || c === 0xa0;
 let ttSeq = 0;   // Stand-Nummern, über alle Felder eindeutig (Merker der Kodierung je Feld)
 /* Unterschied zweier Texte (gemeinsamen Anfang und gemeinsames Ende abziehen, wie inserted) → {at, del, ins}; nie mitten in einem
    Ersatzzeichen-Paar. caret (optional: Cursor nach dem Ereignis) wählt bei reinem Einfügen bzw. Löschen unter gleichwertigen Stellen
@@ -2727,17 +2738,24 @@ function ttNew(text, codes) {
   return { text, recs, undo: [], lastDel: false, ver: ++ttSeq };
 }
 /* Text des Feldes jetzt = next (Zeitpunkt now, Art des Eingabeereignisses type) → true bei Änderung. Neue Einheiten bekommen
-   alle denselben Zeitpunkt; Rückgängig/Wiederholen holt die Zeiten eines eben gelöschten Abschnitts zurück. */
-function ttApply(tt, next, now, type, caret) {
+   alle denselben Zeitpunkt; Rückgängig/Wiederholen holt die Zeiten eines eben gelöschten Abschnitts zurück, ebenso das Ablegen eines eben
+   weggezogenen Abschnitts (eigener Text, im Feld verschoben). paste = eingefügt (Zwischenablage, Ablegen von außen, Tastatur-Zwischenablage)
+   → die neuen Einheiten tragen p (Wert 254). */
+const ttCopyRec = (r) => { const o = { t: r.t }; if (r.g != null) o.g = r.g; if (r.p) o.p = true; return o; };
+function ttApply(tt, next, now, type, caret, paste) {
   next = String(next == null ? "" : next);
   // Safari löscht vor dem Bestätigen den Kompositionstext: das folgende insertFromComposition vergleicht mit dem Stand davor
   if (type === "deleteCompositionText" || next === tt.text) return false;
   const a = tt.text, d = ttDiff(a, next, caret), m = d.ins.length;
   let add = null;
   if (m && (type === "historyUndo" || type === "historyRedo")) {
-    for (let k = tt.undo.length - 1; k >= 0 && !add; k--) if (tt.undo[k].text === d.ins) add = tt.undo[k].recs.map((r) => (r.g != null ? { t: r.t, g: r.g } : { t: r.t }));
+    for (let k = tt.undo.length - 1; k >= 0 && !add; k--) if (tt.undo[k].text === d.ins) add = tt.undo[k].recs.map(ttCopyRec);
   }
-  if (!add) { add = new Array(m); for (let k = 0; k < m; k++) add[k] = { t: now }; }
+  if (m && type === "insertFromDrop" && !d.del) {   // im Feld verschoben: deleteByDrag hat den Abschnitt eben gemerkt
+    const last = tt.undo[tt.undo.length - 1];
+    if (last && last.text === d.ins) add = last.recs.map(ttCopyRec);
+  }
+  if (!add) { add = new Array(m); for (let k = 0; k < m; k++) add[k] = paste ? { t: now, p: true } : { t: now }; }
   if (d.del) {   // Gelöschtes merken; Rücktaste bzw. Entf hintereinander ergeben einen Abschnitt
     const text = a.slice(d.at, d.at + d.del), recs = tt.recs.slice(d.at, d.at + d.del), last = tt.undo[tt.undo.length - 1];
     if (tt.lastDel && !m && last && d.at + d.del === last.at) { last.text = text + last.text; last.recs = recs.concat(last.recs); last.at = d.at; }
@@ -2752,15 +2770,17 @@ function ttApply(tt, next, now, type, caret) {
   tt.text = next; tt.ver = ++ttSeq;
   return true;
 }
-/* Werte je UTF-16-Einheit (Uint8Array) oder null: Leerraum 255; eingefroren → g; unbekannt → 255; erstes Zeichen oder
-   unbekannter Vorgänger → 71; sonst Abstand zum Vorgänger im Text (aufgerundet, negativ → 71, gedeckelt bei 71) */
+/* Werte je UTF-16-Einheit (Uint8Array) oder null: eingefügt → 254 (auch Leerraum); Leerraum außer Leerzeichen 255; eingefroren → g;
+   unbekannt → 255; erstes Zeichen oder unbekannter Vorgänger → 71; sonst Abstand zum Vorgänger im Text (aufgerundet, negativ → 71,
+   gedeckelt bei 71) – Leerzeichen wie Zeichen */
 function ttCodes(tt) {
   const text = tt.text, recs = tt.recs, n = text.length;
   if (!recs || recs.length !== n) return null;
   const out = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
-    const r = recs[i];
-    if (ttWs(text.charCodeAt(i))) out[i] = TT_NONE;
+    const r = recs[i], c = text.charCodeAt(i);
+    if (r.p) out[i] = TT_PASTE;
+    else if (ttWs(c) && !ttSp(c)) out[i] = TT_NONE;
     else if (r.g != null) out[i] = r.g;
     else if (!(r.t >= 0)) out[i] = TT_NONE;
     else if (i === 0 || !(recs[i - 1].t >= 0)) out[i] = TT_SLOW;
@@ -2768,18 +2788,18 @@ function ttCodes(tt) {
   }
   return out;
 }
-const ttClass = (c) => (c === TT_NONE ? "" : c <= TT_RED_MS ? "r" : c <= TT_YELLOW_MS ? "y" : "g");
+const ttClass = (c) => (c === TT_NONE ? "" : c === TT_PASTE ? "p" : c <= TT_RED_MS ? "r" : c <= TT_YELLOW_MS ? "y" : "g");
 function ttEncode(codes) {   // → Base64 (in Blöcken wie b64)
   let s = ""; for (let i = 0; i < codes.length; i += 0x8000) s += String.fromCharCode.apply(null, codes.subarray(i, i + 0x8000));
   return btoa(s);
 }
-/* Base64 → Werte, nur wenn sie genau zum Text passen (Länge, nur 0–71 und 255), sonst null */
+/* Base64 → Werte, nur wenn sie genau zum Text passen (Länge, nur 0–71, 254 und 255), sonst null */
 function ttDecode(s, text) {
   if (typeof s !== "string" || typeof text !== "string" || text.length > TT_MAX_LEN || s.length > TT_B64_MAX || s.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(s)) return null;
   let bin; try { bin = atob(s); } catch (e) { return null; }
   if (bin.length !== text.length) return null;
   const u = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) { const c = bin.charCodeAt(i); if (c > TT_SLOW && c !== TT_NONE) return null; u[i] = c; }
+  for (let i = 0; i < bin.length; i++) { const c = bin.charCodeAt(i); if (c > TT_SLOW && c !== TT_NONE && c !== TT_PASTE) return null; u[i] = c; }
   return u;
 }
 let ttSegmenter;   // erst bei Bedarf und nur, wenn vorhanden (Firefox vor Version 125 kennt Intl.Segmenter nicht)
@@ -2811,27 +2831,25 @@ function ttGraphemes(text) {
   out.push(text.length);
   return out;
 }
-/* Anzeige: Läufe gleicher Klasse [{s, c}] (c = "r" | "y" | "g" | "" ohne Färbung), nie mitten im Graphem; Leerraum ohne Färbung,
-   aber Leerzeichen zwischen zwei Graphemen gleicher Klasse übernehmen sie (durchgehender Textmarker), \n trennt immer. Verkettet
-   ergeben sie text. Mehr als max Läufe (zu viele Elemente: sehr lange Antworten – 70 ms liegt im üblichen Tipptempo, Gelb und Grün
-   wechseln oft – oder manipulierte Daten) → stufenweise einfacher: cut 1 = Gelb und Grün zusammen als Grün, 2 = nur Rot, 3 = keine
-   Färbung (ttCutNote sagt es in der Zeile zum Rot-Anteil). → {segs, cut} */
-const TT_CUT_MAPS = [(c) => c, (c) => (c === "y" ? "g" : c), (c) => (c === "r" ? c : "")];
+/* Anzeige: Läufe gleicher Klasse [{s, c}], nie mitten im Graphem, verkettet = text. Zeichen: c = "r" | "y" | "g" (Schriftfarbe) bzw.
+   "p" (eingefügt: rote Schrift auf gelbem Textmarker); Leerzeichen: "sr" | "sy" | "sg" (Textmarker in ihrer Farbe – ein Leerzeichen hat
+   keine sichtbare Schrift; eingefügt "sr"); anderer Leerraum und Text ohne Messung "" (seit dem 02.12.2026, Wunsch der Lehrkraft; vorher
+   Textmarker für alle Zeichen). Mehr als max Läufe (zu viele Elemente: sehr lange Antworten – 70 ms liegt im üblichen Tipptempo, Gelb und
+   Grün wechseln oft – oder manipulierte Daten) → stufenweise einfacher: cut 1 = Gelb und Grün zusammen als Grün, 2 = nur Rot und
+   Eingefügtes, 3 = keine Färbung (ttCutNote sagt es in der Zeile zum Rot-Anteil). → {segs, cut} */
+const TT_CUT_MAPS = [(c) => c, (c) => (c === "y" ? "g" : c === "sy" ? "sg" : c), (c) => (c === "r" || c === "p" || c === "sr" ? c : "")];
+const TT_SPACE_CLASS = { "": "", p: "sr", r: "sr", y: "sy", g: "sg" };
 function ttSegmentsCut(text, codes, max) {
   text = String(text == null ? "" : text);
   if (!text) return { segs: [], cut: 0 };
   if (!codes || codes.length !== text.length) return { segs: [{ s: text, c: "" }], cut: 0 };
   const lim = max || TT_SEG_MAX, gs = ttGraphemes(text), n = gs.length - 1, base = new Array(n);
-  const space = (k) => text.charCodeAt(gs[k]) === 32 && gs[k + 1] - gs[k] === 1;
-  for (let k = 0; k < n; k++) base[k] = ttWs(text.charCodeAt(gs[k])) ? "" : ttClass(codes[gs[k]]);
+  for (let k = 0; k < n; k++) {
+    const c = text.charCodeAt(gs[k]), cl = ttClass(codes[gs[k]]);
+    base[k] = ttSp(c) && gs[k + 1] - gs[k] === 1 ? TT_SPACE_CLASS[cl] : ttWs(c) ? "" : cl;
+  }
   const build = (map) => {
     const cls = base.map(map);
-    for (let k = 0; k < n;) {
-      if (!space(k)) { k++; continue; }
-      let e = k; while (e < n && space(e)) e++;
-      if (k > 0 && e < n && cls[k - 1] && cls[k - 1] === cls[e]) for (let x = k; x < e; x++) cls[x] = cls[e];
-      k = e;
-    }
     const out = [];
     for (let k = 0; k < n && out.length <= lim; k++) {
       const c = cls[k], s = text.slice(gs[k], gs[k + 1]), last = out[out.length - 1];
@@ -2845,16 +2863,17 @@ function ttSegmentsCut(text, codes, max) {
 const ttSegments = (text, codes, max) => ttSegmentsCut(text, codes, max).segs;
 /* Zeile zum Rot-Anteil (Stücke wie ttSummary) + Hinweis, wenn die Färbung wegen der Länge vereinfacht ist (cut wie ttSegmentsCut) */
 const TT_CUT_NOTES = ["", "Wegen der Länge sind Gelb und Grün in der Färbung zusammengefasst (beides grün).",
-  "Wegen der Länge ist in der Färbung nur Rot markiert.", "Wegen der Länge ist diese Antwort nicht gefärbt."];
+  "Wegen der Länge sind in der Färbung nur Rot und Eingefügtes markiert.", "Wegen der Länge ist diese Antwort nicht gefärbt."];
 function ttCutNote(pieces, cut) {
   const note = TT_CUT_NOTES[cut];
   if (!note || !Array.isArray(pieces) || !pieces.length) return pieces;
   return pieces.concat([{ t: (/\.$/.test(pieces[pieces.length - 1].t) ? " " : ". ") + note, high: false }]);
 }
-/* Anteile über mehrere Texte: list = [[text, codes | null]] → {n (gemessen), r, y, g, zero (rot mit 0 ms), none (ohne Messung), pct}
-   je Graphem ohne Leerraum mit dem Wert seiner ersten Einheit; pct = Rot-Anteil in ganzen Prozent (null ohne Messung) */
+/* Anteile über mehrere Texte: list = [[text, codes | null]] → {n (gemessen), r, y, g, p (eingefügt – zählt auch als rot), zero (rot mit
+   0 ms, getippt), none (ohne Messung), pct, pPct} je Graphem ohne Leerraum mit dem Wert seiner ersten Einheit; pct = Rot-Anteil, pPct =
+   eingefügter Anteil in ganzen Prozent (null ohne Messung) */
 function ttShare(list) {
-  const o = { n: 0, r: 0, y: 0, g: 0, zero: 0, none: 0, pct: null };
+  const o = { n: 0, r: 0, y: 0, g: 0, p: 0, zero: 0, none: 0, pct: null, pPct: null };
   for (const it of Array.isArray(list) ? list : []) {
     const text = String((it && it[0]) == null ? "" : it[0]), codes = it && it[1];
     if (!text) continue;
@@ -2863,23 +2882,25 @@ function ttShare(list) {
       const i = gs[k]; if (ttWs(text.charCodeAt(i))) continue;
       const c = ok ? codes[i] : TT_NONE;
       if (c === TT_NONE) { o.none++; continue; }
-      const cl = ttClass(c); o[cl]++;
+      const cl = ttClass(c);
+      if (cl === "p") { o.p++; o.r++; continue; }   // eingefügt: rote Schrift – gehört zum Rot-Anteil
+      o[cl]++;
       if (cl === "r" && c === 0) o.zero++;
     }
   }
-  o.n = o.r + o.y + o.g; o.pct = o.n ? Math.round((100 * o.r) / o.n) : null;
+  o.n = o.r + o.y + o.g; o.pct = o.n ? Math.round((100 * o.r) / o.n) : null; o.pPct = o.n ? Math.round((100 * o.p) / o.n) : null;
   return o;
 }
 const ttHigh = (pct) => pct != null && pct >= TT_HIGH_PCT;   // auf den angezeigten (gerundeten) Wert
-/* Spiegel von cellText mit Werten: „|“ → „/“ behält den Wert, Leerraum-Folgen → ein Leerzeichen (255), Rand weg */
+/* Spiegel von cellText mit Werten: „|“ → „/“ behält den Wert, Leerraum-Folgen → ein Leerzeichen mit dem Wert ihrer ersten Einheit, Rand weg */
 function ttCellText(s, codes) {
   s = String(s == null ? "" : s);
   const ok = !!codes && codes.length === s.length, out = [];
-  let text = "", sp = false;
+  let text = "", sp = -1;
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
-    if (ttWs(c)) { sp = text.length > 0; continue; }
-    if (sp) { text += " "; out.push(TT_NONE); sp = false; }
+    if (ttWs(c)) { if (sp < 0 && text.length > 0) sp = ok ? codes[i] : TT_NONE; continue; }
+    if (sp >= 0) { text += " "; out.push(sp); sp = -1; }
     text += c === 124 ? "/" : s[i]; out.push(ok ? codes[i] : TT_NONE);
   }
   return { text, codes: Uint8Array.from(out) };
@@ -3015,12 +3036,12 @@ function ttShareParts(text, codes, table) {
   for (const cells of ttTableLines(text, codes).slice(1)) for (const c of cells) out.push([c.v, c.codes]);
   return out;
 }
-/* Rot-Anteil in Worten: „41 % (von 29 Zeichen)“, „34 % (von 150 Zeichen; 320 ohne Messung)“, ab 50 % mit „ – hoch“;
-   ohne gemessene Zeichen „ohne Messung“ bzw. „leer“ */
+/* Rot-Anteil in Worten: „41 % (von 29 Zeichen)“, „34 % (von 150 Zeichen; 320 ohne Messung)“, mit eingefügtem Text „60 % (von 50 Zeichen;
+   40 % eingefügt)“, ab 50 % mit „ – hoch“; ohne gemessene Zeichen „ohne Messung“ bzw. „leer“ */
 function ttPctText(o) {
   const k = (x) => x.toLocaleString("de-DE");
   if (!o || !o.n) return o && o.none ? "ohne Messung" : "leer";
-  return `${o.pct} % (von ${k(o.n)} Zeichen${o.none ? "; " + k(o.none) + " ohne Messung" : ""})` + (ttHigh(o.pct) ? " – hoch" : "");
+  return `${o.pct} % (von ${k(o.n)} Zeichen${o.p ? "; " + o.pPct + " % eingefügt" : ""}${o.none ? "; " + k(o.none) + " ohne Messung" : ""})` + (ttHigh(o.pct) ? " – hoch" : "");
 }
 const TT_ZERO_NOTE = "Fast alle roten Zeichen kamen zusammen mit anderen in einem Zug (z. B. Wortvorschlag, Wischen, Autokorrektur, Diktat oder ein übernommener Korrekturvorschlag des Browsers).";
 const TT_OPTOUT_NOTE = "Tippzeiten: ohne Messung (widersprochen).";
@@ -3028,14 +3049,15 @@ const TT_LIVE_NOTE = "Tippzeiten: ohne Messung (Live-Gruppenarbeit).", TT_GROUP_
 // Zweck der Färbung – derselbe Wortlaut im Datenschutzhinweis, im Hinweis der Lehrkraft (#t-tt-hint), in README und CLAUDE.md
 const TT_USE = "nur als Anlass für ein Gespräch über die Arbeitsweise – nicht für Noten und nicht bei einem Täuschungsverdacht";
 /* Zeile zum Rot-Anteil: head + Teile [{label, share}] → Stücke [{t, high}] (verkettet die Zeile; high = hervorgehoben). Ist ein Teil
-   hoch und sind dort mindestens 90 % der roten Zeichen 0 ms (im selben Zug wie andere eingegeben), folgt TT_ZERO_NOTE. */
+   hoch und sind dort mindestens 90 % der getippten roten Zeichen 0 ms (im selben Zug wie andere eingegeben), folgt TT_ZERO_NOTE –
+   eingefügte Zeichen zählen dafür nicht (die Zeile nennt sie selbst). */
 function ttSummary(head, parts) {
   const out = [{ t: head, high: false }];
   let r = 0, z = 0;
   parts.forEach((p, k) => {
     if (k) out.push({ t: " · ", high: false });
     const o = p.share, hi = !!(o && o.n && ttHigh(o.pct));
-    if (hi) { r += o.r; z += o.zero; }
+    if (hi) { r += o.r - (o.p || 0); z += o.zero; }
     out.push({ t: (p.label ? p.label + " " : "") + ttPctText(o), high: hi });
   });
   if (r && z / r >= 0.9) out.push({ t: ". " + TT_ZERO_NOTE, high: false });
@@ -4846,8 +4868,8 @@ const CHECK_HOST = !PAGES_HOST && PUBLIC_HOST && PUBLIC_HOST !== location.host ?
 const CHECK_PAGE = CHECK_HOST ? `die Checklisten-Seite (${CHECK_HOST})` : "diese Seite";
 const CHECK_PURPOSE = " Bekommst du ein Feibeitsblatt ausgedruckt, kann ein QR-Code darauf zu einer Checkliste deiner Lehrkraft führen: Dort hakst du ab, " +
   `was deine Antwort schon erfüllt. Dafür lädt ${CHECK_PAGE} nur die Checkliste vom Server – ohne Angaben zu dir; die Internetadresse deines Geräts wird dabei ` +
-  "wie beim Laden der Seite verarbeitet. Deine Häkchen bleiben auf diesem Gerät und werden nicht gesendet. Dieselbe Checkliste lädt diese Seite nach " +
-  "jeder Abgabe vom Server – ohne Angaben zu dir –, damit sie in deiner Lösungs-PDF unter den Antworten ohne KI-Rückmeldung stehen kann.";
+  "wie beim Laden der Seite verarbeitet. Deine Häkchen bleiben auf diesem Gerät und werden nicht gesendet. Nach jeder Abgabe lädt diese Seite " +
+  "die Checkliste und den Lösungsteil deiner Lehrkraft (Musterlösungen, Informationen zur Sachlage, Fachbegriffe) vom Server – ohne Angaben zu dir –, damit sie in deiner Lösungs-PDF stehen.";
 const CHECK_STAY = ` Die Häkchen einer solchen Checkliste löscht ${CHECK_PAGE} beim nächsten Aufruf in diesem Browser, wenn du sie ${DRAFT_DAYS} Tage nicht geändert ` +
   "hast; früher geht es mit „Alle Häkchen entfernen“.";
 const CHECK_GITHUB_ITEM = `Nur wenn du eine Checkliste über den QR-Code öffnest: GitHub, Inc. (USA) liefert die Checklisten-Seite (${CHECK_HOST}) aus (GitHub Pages) ` +
@@ -4938,7 +4960,7 @@ const LIVE_SHORT = "Bei Partner- und Gruppenarbeit arbeitet ihr live zusammen: W
 const LIVE_PRIV_DU = {
   livePurpose: "Bei Partner- und Gruppenarbeit arbeitest du mit deiner Gruppe live zusammen: Damit alle Geräte eurer Gruppe denselben Stand sehen und ihr gleichzeitig an verschiedenen Aufgaben schreiben könnt, " +
     "speichert der Server dieser Seite euren gemeinsamen Stand laufend – verschlüsselt.",
-  liveData: "Bei Partner- und Gruppenarbeit gehören zum gemeinsamen Stand eure Antworten (auch Fotos), das KI-Feedback mit der ersten Fassung, nach der Abgabe eure Lösungen samt finaler KI-Rückmeldung für die PDF-Datei " +
+  liveData: "Bei Partner- und Gruppenarbeit gehören zum gemeinsamen Stand eure Antworten (auch Fotos), das KI-Feedback mit der ersten Fassung, nach der Abgabe eure Lösungen samt den Musterlösungen eurer Lehrkraft für die PDF-Datei " +
     "sowie die Namenskürzel und die Klasse eurer Gruppe – die Kürzel trägt die Gruppensprecherin oder der Gruppensprecher für alle ein. Das alles wird in deinem Browser mit einem Schlüssel verschlüsselt, " +
     "der aus dem Code des Feibeitsblattes, eurem Zugangswort und eurem Zahlencode entsteht; Zugangswort und Zahlencode erhält der Server nie. Lesen und ändern kann den gemeinsamen Stand deshalb, wer alle drei kennt – " +
     "gib Zugangswort und Zahlencode nur an deine Gruppe weiter. Der Server sieht dabei die Internetadresse (IP-Adresse) deines Geräts, die Zeitpunkte, die Größe der Einträge und in welcher Aufgabe gerade geschrieben wird – " +
@@ -4956,7 +4978,7 @@ const LIVE_PRIV_DU = {
 const LIVE_PRIV_IHR = {
   livePurpose: "Bei Partner- und Gruppenarbeit arbeitet ihr live zusammen: Damit alle Geräte eurer Gruppe denselben Stand sehen und ihr gleichzeitig an verschiedenen Aufgaben schreiben könnt, " +
     "speichert der Server dieser Seite euren gemeinsamen Stand laufend – verschlüsselt.",
-  liveData: "Bei Partner- und Gruppenarbeit gehören zum gemeinsamen Stand eure Antworten (auch Fotos), das KI-Feedback mit der ersten Fassung, nach der Abgabe eure Lösungen samt finaler KI-Rückmeldung für die PDF-Datei " +
+  liveData: "Bei Partner- und Gruppenarbeit gehören zum gemeinsamen Stand eure Antworten (auch Fotos), das KI-Feedback mit der ersten Fassung, nach der Abgabe eure Lösungen samt den Musterlösungen eurer Lehrkraft für die PDF-Datei " +
     "sowie die Namenskürzel und die Klasse eurer Gruppe – die Kürzel trägt die Gruppensprecherin oder der Gruppensprecher für alle ein. Das alles wird in eurem Browser mit einem Schlüssel verschlüsselt, " +
     "der aus dem Code des Feibeitsblattes, eurem Zugangswort und eurem Zahlencode entsteht; Zugangswort und Zahlencode erhält der Server nie. Lesen und ändern kann den gemeinsamen Stand deshalb, wer alle drei kennt – " +
     "gebt Zugangswort und Zahlencode nur an eure Gruppe weiter. Der Server sieht dabei die Internetadresse (IP-Adresse) eurer Geräte, die Zeitpunkte, die Größe der Einträge und in welcher Aufgabe gerade geschrieben wird – " +
@@ -4992,8 +5014,8 @@ const PRIV_IHR = {
   draftRights: " Einen online gesicherten Zwischenstand kann auch der Betreiber nur mit eurem Zwischenstand-Code finden und löschen.",
   checkPurpose: " Bekommt ihr ein Feibeitsblatt ausgedruckt, kann ein QR-Code darauf zu einer Checkliste eurer Lehrkraft führen: Dort hakt ihr ab, " +
     `was eure Antwort schon erfüllt. Dafür lädt ${CHECK_PAGE} nur die Checkliste vom Server – ohne Angaben zu euch; die Internetadresse eures Geräts wird dabei ` +
-    "wie beim Laden der Seite verarbeitet. Eure Häkchen bleiben auf diesem Gerät und werden nicht gesendet. Dieselbe Checkliste lädt diese Seite nach " +
-    "jeder Abgabe vom Server – ohne Angaben zu euch –, damit sie in eurer Lösungs-PDF unter den Antworten ohne KI-Rückmeldung stehen kann.",
+    "wie beim Laden der Seite verarbeitet. Eure Häkchen bleiben auf diesem Gerät und werden nicht gesendet. Nach jeder Abgabe lädt diese Seite " +
+    "die Checkliste und den Lösungsteil eurer Lehrkraft (Musterlösungen, Informationen zur Sachlage, Fachbegriffe) vom Server – ohne Angaben zu euch –, damit sie in eurer Lösungs-PDF stehen.",
   checkStay: ` Die Häkchen einer solchen Checkliste löscht ${CHECK_PAGE} beim nächsten Aufruf in diesem Browser, wenn ihr sie ${DRAFT_DAYS} Tage nicht geändert ` +
     "habt; früher geht es mit „Alle Häkchen entfernen“.",
   checkGithub: `Nur wenn ihr eine Checkliste über den QR-Code öffnet: GitHub, Inc. (USA) liefert die Checklisten-Seite (${CHECK_HOST}) aus (GitHub Pages) ` +
@@ -5052,16 +5074,16 @@ const TT_SWITCH_DU = "Tippzeiten für dieses Feibeitsblatt nicht messen", TT_SWI
 const TT_OBJ_HEAD = "Widerspruch gegen die Tippzeit-Messung";   // Überschrift des eigenen Abschnitts (gleiche Ebene wie die übrigen .privh)
 // Kurzfassung: genau dieser Satz (du bzw. „ihr“ auf dem Angaben-Bildschirm einer Gruppe) – keine weiteren Tippzeit-Sätze dort
 const TT_SHORT = (g) => (g
-  ? "Beim Schreiben misst diese Seite außerdem die Tippzeiten; widersprechen könnt ihr unter „Alle Informationen zum Datenschutz“."
-  : "Beim Schreiben misst diese Seite außerdem die Tippzeiten; widersprechen kannst du unter „Alle Informationen zum Datenschutz“.");
+  ? "Beim Schreiben misst diese Seite außerdem die Tippzeiten und markiert eingefügten Text für eure Lehrkraft; widersprechen könnt ihr unter „Alle Informationen zum Datenschutz“."
+  : "Beim Schreiben misst diese Seite außerdem die Tippzeiten und markiert eingefügten Text für deine Lehrkraft; widersprechen kannst du unter „Alle Informationen zum Datenschutz“.");
 // Zugriff auf das Gerät (§ 25 TDDDG) – nur die Tatsache, im Fließtext unter „Welche Daten?“; was im Zwischenstand steht, folgt TT_KEEP_IN_DRAFT.
 // ai (Blatt mit KI-Feedback): „bis zur Abgabe“ bzw. „bis dahin“ beim Zwischenstand. Nach der Abgabe hält die Seite keine Tippzeiten mehr
 // (nach der Abgabe geht nichts mehr an die KI – nichts wird nachgereicht)
 const TT_ACCESS = (g, keep = TT_KEEP_IN_DRAFT, ai = true) => (g
-  ? "Für die Tippzeiten liest diese Seite beim Schreiben in eurem Browser die Zeitpunkte eurer Eingaben aus" +
+  ? "Für die Tippzeiten liest diese Seite beim Schreiben in eurem Browser die Zeitpunkte eurer Eingaben und ob ihr Text eingefügt habt aus" +
     (keep ? `, hält sie bis zur Abgabe im Arbeitsspeicher und speichert die Tippzeiten bis ${ai ? "zur Abgabe" : "dahin"} auch in eurem Zwischenstand in diesem Browser` : " und hält sie bis zur Abgabe im Arbeitsspeicher") +
     " (nach einem Widerspruch nicht mehr) – das ist ein Zugriff auf euer Gerät im Sinne von § 25 TDDDG."
-  : "Für die Tippzeiten liest diese Seite beim Schreiben in deinem Browser die Zeitpunkte deiner Eingaben aus" +
+  : "Für die Tippzeiten liest diese Seite beim Schreiben in deinem Browser die Zeitpunkte deiner Eingaben und ob du Text eingefügt hast aus" +
     (keep ? `, hält sie bis zur Abgabe im Arbeitsspeicher und speichert die Tippzeiten bis ${ai ? "zur Abgabe" : "dahin"} auch in deinem Zwischenstand in diesem Browser` : " und hält sie bis zur Abgabe im Arbeitsspeicher") +
     " (nach einem Widerspruch nicht mehr) – das ist ein Zugriff auf dein Gerät im Sinne von § 25 TDDDG.");
 // gemessen wird in Textfeldern und Tabellen – nie bei der Weltkarte und beim Foto (dort wird nichts getippt) und nie bei Partner- und
@@ -5069,20 +5091,20 @@ const TT_ACCESS = (g, keep = TT_KEEP_IN_DRAFT, ai = true) => (g
 const ttMeasured = (sh, group) => !group && !(sh && Array.isArray(sh.answers) && sh.tasks && sh.tasks.length && sh.tasks.every((_, i) => sh.answers[i] && NO_TYPING_KINDS.has(sh.answers[i].type)));
 const TT_PURPOSE = (g) => (g
   ? " Beim Schreiben misst diese Seite außerdem die Tippzeiten – wie viel Zeit zwischen zwei eingegebenen Zeichen vergeht –, um den Schreibprozess sichtbar zu machen: " +
-    "Eure Lehrkraft sieht eure Antworten farbig markiert und den Anteil roter Zeichen in Prozent (je Aufgabe und für die ganze Abgabe); rot sind Zeichen, die sehr schnell oder zusammen mit anderen in einem Zug entstanden sind, zum Beispiel " +
-    "durch Wortvorschläge, Autokorrektur, Diktat oder einen übernommenen Korrekturvorschlag des Browsers. So kann sie bei Auffälligkeiten mit euch über eure Arbeitsweise sprechen. " +
+    "Eure Lehrkraft sieht eure Antworten farbig markiert und den Anteil roter und eingefügter Zeichen in Prozent (je Aufgabe und für die ganze Abgabe); rot sind Zeichen, die sehr schnell oder zusammen mit anderen in einem Zug entstanden sind, zum Beispiel " +
+    "durch Wortvorschläge, Autokorrektur, Diktat oder einen übernommenen Korrekturvorschlag des Browsers. Text einzufügen ist erlaubt; was ihr aus der Zwischenablage einfügt, sieht eure Lehrkraft zusätzlich gelb markiert. So kann sie bei Auffälligkeiten mit euch über eure Arbeitsweise sprechen. " +
     `Die Färbung dient ${TT_USE}; sie ist kein Beweis, und es gibt keine automatische Entscheidung. Beim Schreiben zeigt euch die Seite die Messung nicht an.`
   : " Beim Schreiben misst diese Seite außerdem die Tippzeiten – wie viel Zeit zwischen zwei eingegebenen Zeichen vergeht –, um den Schreibprozess sichtbar zu machen: " +
-    "Deine Lehrkraft sieht deine Antworten farbig markiert und den Anteil roter Zeichen in Prozent (je Aufgabe und für die ganze Abgabe); rot sind Zeichen, die sehr schnell oder zusammen mit anderen in einem Zug entstanden sind, zum Beispiel " +
-    "durch Wortvorschläge, Autokorrektur, Diktat oder einen übernommenen Korrekturvorschlag des Browsers. So kann sie bei Auffälligkeiten mit dir über deine Arbeitsweise sprechen. " +
+    "Deine Lehrkraft sieht deine Antworten farbig markiert und den Anteil roter und eingefügter Zeichen in Prozent (je Aufgabe und für die ganze Abgabe); rot sind Zeichen, die sehr schnell oder zusammen mit anderen in einem Zug entstanden sind, zum Beispiel " +
+    "durch Wortvorschläge, Autokorrektur, Diktat oder einen übernommenen Korrekturvorschlag des Browsers. Text einzufügen ist erlaubt; was du aus der Zwischenablage einfügst, sieht deine Lehrkraft zusätzlich gelb markiert. So kann sie bei Auffälligkeiten mit dir über deine Arbeitsweise sprechen. " +
     `Die Färbung dient ${TT_USE}; sie ist kein Beweis, und es gibt keine automatische Entscheidung. Beim Schreiben zeigt dir die Seite die Messung nicht an.`);
 // Wirkung des Schalters (Erstversuch nur bei Blättern mit KI-Feedback; Zwischenstand nur mit TT_KEEP_IN_DRAFT) – per aria-describedby
 const TT_SWITCH_EFFECT = (g, withAi, keep = TT_KEEP_IN_DRAFT) => (g
-  ? "Setzt ihr den Haken, misst diese Seite bei eurem Feibeitsblatt keine Tippzeiten mehr und verwirft die schon gemessenen" + (keep ? " – auch in eurem Zwischenstand" : "") +
+  ? "Setzt ihr den Haken, misst diese Seite bei eurem Feibeitsblatt keine Tippzeiten mehr, markiert eingefügten Text nicht mehr und verwirft die schon gemessenen Tippzeiten" + (keep ? " – auch in eurem Zwischenstand" : "") +
     ". " + (withAi ? `Einen schon an eure Lehrkraft gesendeten Erstversuch ersetzt sie durch einen ohne Tippzeiten; die alte Fassung bleibt verschlüsselt noch ${BACKUP_DAYS} in der Datensicherung der Datenbank. ` : "") +
     "Bei eurer Abgabe sieht eure Lehrkraft dann „ohne Messung (widersprochen)“ – das ist euer Recht und für eure Lehrkraft kein Anlass für einen Verdacht. " +
     "Nehmt ihr den Haken wieder weg, misst die Seite erst ab dann wieder."
-  : "Setzt du den Haken, misst diese Seite bei diesem Feibeitsblatt keine Tippzeiten mehr und verwirft die schon gemessenen" + (keep ? " – auch in deinem Zwischenstand" : "") +
+  : "Setzt du den Haken, misst diese Seite bei diesem Feibeitsblatt keine Tippzeiten mehr, markiert eingefügten Text nicht mehr und verwirft die schon gemessenen Tippzeiten" + (keep ? " – auch in deinem Zwischenstand" : "") +
     ". " + (withAi ? `Einen schon an deine Lehrkraft gesendeten Erstversuch ersetzt sie durch einen ohne Tippzeiten; die alte Fassung bleibt verschlüsselt noch ${BACKUP_DAYS} in der Datensicherung der Datenbank. ` : "") +
     "Bei deiner Abgabe sieht deine Lehrkraft dann „ohne Messung (widersprochen)“ – das ist dein Recht und für deine Lehrkraft kein Anlass für einen Verdacht. " +
     "Nimmst du den Haken wieder weg, misst die Seite erst ab dann wieder.");
@@ -5200,10 +5222,10 @@ function privacyNoticeDom(p, list, opts) {
     `Bearbeiten und Abgeben – eure Angaben (die Kürzel aller in der Gruppe und die Klasse), euer Zwischenstand (auch der online gesicherte)${withAi ? ", der Erstversuch" : ""} und die Abgabe${ttOut}` +
       (withAi ? " – und das KI-Feedback, wenn ihr es anfordert: " : ": ") + "Art. 6 Abs. 1 Buchst. b DSGVO. Ihr nutzt dieses kostenlose Angebot und fordert " +
       (withAi ? "das KI-Feedback selbst an." : "es selbst an.")),
-    tt ? t(`Tippzeiten (wie viel Zeit zwischen zwei eingegebenen Zeichen vergeht; sie stehen ${ttWhere("deinem")}): ` +
+    tt ? t(`Tippzeiten (wie viel Zeit zwischen zwei eingegebenen Zeichen vergeht und ob Text eingefügt wurde; sie stehen ${ttWhere("deinem")}): ` +
       "Art. 6 Abs. 1 Buchst. f DSGVO – das berechtigte Interesse, den Schreibprozess sichtbar zu machen, damit deine Lehrkraft bei Auffälligkeiten mit dir über deine Arbeitsweise sprechen kann; " +
       `die Tippzeiten dienen ${TT_USE}. Der Messung kannst du widersprechen – mit dem Schalter „${TT_SWITCH_DU}“ (siehe „${TT_OBJ_HEAD}“).`,
-    `Tippzeiten (wie viel Zeit zwischen zwei eingegebenen Zeichen vergeht; sie stehen ${ttWhere("eurem")}): ` +
+    `Tippzeiten (wie viel Zeit zwischen zwei eingegebenen Zeichen vergeht und ob Text eingefügt wurde; sie stehen ${ttWhere("eurem")}): ` +
       "Art. 6 Abs. 1 Buchst. f DSGVO – das berechtigte Interesse, den Schreibprozess sichtbar zu machen, damit eure Lehrkraft bei Auffälligkeiten mit euch über eure Arbeitsweise sprechen kann; " +
       `die Tippzeiten dienen ${TT_USE}. Der Messung könnt ihr widersprechen – mit dem Schalter „${TT_SWITCH_IHR}“ (siehe „${TT_OBJ_HEAD}“).`) : null,
     t("Rechtschreibprüfung (LanguageTool): deine Einwilligung, Art. 6 Abs. 1 Buchst. a DSGVO. Du gibst sie mit dem Klick auf „Rechtschreibung und Grammatik prüfen“ und deiner Bestätigung im Dialog – ohne Bestätigung wird nichts gesendet. " +
@@ -5245,7 +5267,7 @@ function privacyNoticeDom(p, list, opts) {
     "Bei Partner- oder Gruppenarbeit (so wie bei euch) die Kürzel aller Mitglieder (je die ersten Buchstaben von Vor- und Nachnamen) und die Klasse, kein Geburtstag – " +
       "wer die Angaben einträgt, trägt die Kürzel der anderen mit ein, deshalb sollen alle in der Gruppe davon wissen; bei Einzelarbeit die ersten Buchstaben des Vor- und " +
       "Nachnamens, der Geburtstag (Tag und Monat, ohne Jahr) und die Klasse. Außerdem eure Antworten") +
-      (tt ? " mit ihren Tippzeiten (je eingegebenem Zeichen, wie viele Millisekunden seit dem vorangehenden Zeichen vergangen sind – längere Pausen nur als „mehr als 70 Millisekunden“, keine Uhrzeiten; nach einem Widerspruch keine)" : "") +
+      (tt ? " mit ihren Tippzeiten (je eingegebenem Zeichen, wie viele Millisekunden seit dem vorangehenden Zeichen vergangen sind – längere Pausen nur als „mehr als 70 Millisekunden“, keine Uhrzeiten –, bei eingefügtem Text nur der Vermerk „eingefügt“; nach einem Widerspruch keine)" : "") +
       (withAi ? ", die KI-Rückmeldungen, bei einer Abgabe ohne KI-Feedback ein Vermerk dazu (war das KI-Feedback nicht möglich, mit dem Grund)" : "") +
       t(" und die Zeitpunkte. Beim Aufruf verarbeitet der Server technisch die Internetadresse (IP-Adresse) deines Geräts; gespeichert wird sie nicht im Klartext, ",
         " und die Zeitpunkte. Beim Aufruf verarbeitet der Server technisch die Internetadresse (IP-Adresse) eures Geräts; gespeichert wird sie nicht im Klartext, ") +
@@ -7107,12 +7129,12 @@ const ttOff = () => S.ttOptOut || isGroup(S.person);
 const ttGroupPayload = () => (isGroup(S.person) ? { v: 1, omitted: S.live ? "live" : "group" } : null);
 function ttSync(el) {   // Textfeld oder Tabellenzelle: Messung an den aktuellen Text angleichen
   if (!el || el.tagName !== "TEXTAREA" || el.classList.contains("measure") || el._pre) return;   // Vorgaben einer Tabelle: nie gemessen
-  if (ttOff()) { el._evTs = el._evType = undefined; return; }   // widersprochen bzw. Gruppe: keine Messung (el._tt bleibt verworfen)
-  const ev = el._evTs > 0, now = ev ? el._evTs : performance.now(), type = ev ? el._evType || "" : "";
-  el._evTs = el._evType = undefined;
+  if (ttOff()) { el._evTs = el._evType = el._evPaste = undefined; return; }   // widersprochen bzw. Gruppe: keine Messung (el._tt bleibt verworfen)
+  const ev = el._evTs > 0, now = ev ? el._evTs : performance.now(), type = ev ? el._evType || "" : "", paste = ev && el._evPaste === true;
+  el._evTs = el._evType = el._evPaste = undefined;
   if (!el._tt) el._tt = ttNew(el.value, null);   // ohne Messung, nie rot
   let caret; if (ev) { try { caret = el.selectionEnd; } catch (e) { caret = undefined; } }   // nur direkt nach einem Ereignis aussagekräftig
-  ttApply(el._tt, el.value, now, type, caret);
+  ttApply(el._tt, el.value, now, type, caret, paste);
 }
 function ttSyncSafe(el) {
   try { ttSync(el); } catch (e) { try { if (el && el.tagName === "TEXTAREA") el._tt = ttNew(el.value, null); } catch (x) { /* egal */ } }
@@ -9395,13 +9417,16 @@ $("ed-cancel").addEventListener("click", async () => {
   focusSoon("code-input", 30);
 });
 
-/* ---------- Einfügen sperren (in Schichten; nur in Antwortfeldern) ----------
- * 1) paste  2) dragenter/dragover/drop  3) beforeinput (insertFrom…; große insertText-Stücke = Tastatur-Zwischenablage)
- * 4) Netz: input-Unterschied vorher/nachher. Diktat und IME (Komposition) bleiben erlaubt. */
-const PASTE_MSG = "Einfügen aus der Zwischenablage ist hier nicht erlaubt – bitte selbst tippen.";
-const BLOCK_TYPES = new Set(["insertFromPaste", "insertFromPasteAsQuotation", "insertFromDrop", "insertFromYank"]);
+/* ---------- Einfügen erkennen (Antwortfelder) ----------
+ * Seit dem 02.12.2026 (Wunsch der Lehrkraft) ist Einfügen aus der Zwischenablage erlaubt – nichts wird mehr gesperrt. Eingefügter Text
+ * gehört zur Tippzeit-Messung (Block TYPING, Wert TT_PASTE): die Lehrkraft sieht ihn rot auf gelbem Textmarker. Als eingefügt gilt
+ * 1) insertFromPaste/-PasteAsQuotation/-Drop/-Yank (ein im Feld verschobener eigener Abschnitt behält seine Zeiten, ttApply),
+ * 2) ein großes Stück auf einmal mit einer Tipp-Eingabeart (typedTooBig: z. B. ein Clip der Tastatur-Zwischenablage unter Android),
+ * 3) mehr als MAX_JUMP Zeichen ohne bekannte Eingabeart (ältere Browser), 4) eine Komposition über MAX_COMPOSED Zeichen.
+ * Diktat und IME (Komposition) zählen bis dahin als Tippen. Nach einem Widerspruch und bei Gruppen wird nichts gemerkt (ttOff). */
+const PASTE_TYPES = new Set(["insertFromPaste", "insertFromPasteAsQuotation", "insertFromDrop", "insertFromYank"]);
 const TYPING_TYPES = new Set(["insertText", "insertCompositionText", "insertFromComposition", "insertReplacementText"]);
-const MAX_JUMP = 20;            // mehr Zeichen auf einmal ohne Tipp-Eingabeart → Einfügen
+const MAX_JUMP = 20;            // mehr Zeichen auf einmal ohne Tipp-Eingabeart → eingefügt
 const MAX_COMPOSED = 2000;      // Komposition (Diktat, IME) darf lang sein
 /* Ein einzelnes insertText ist ein Tastendruck oder ein Wortvorschlag; ein ganzer Satz auf einmal kommt aus einer
    Zwischenablage (z. B. Gboard-Clip unter Android). Rechtschreibersatz (insertReplacementText): ein Wort. */
@@ -9413,51 +9438,34 @@ function typedTooBig(type, text) {
   return s.length > MAX_JUMP;
 }
 const answerOf = (t) => (t && t.nodeType === 1 && t.closest) ? t.closest("textarea.answer:not(.measure), textarea.tcell:not(.measure), input.ginput") : null;   // Textfelder, Tabellenzellen und Lücken
-function warnPaste(ta) {
-  const pe = ta._pe; if (!pe) return;
-  pe.textContent = PASTE_MSG;
-  clearTimeout(pe._t); pe._t = setTimeout(() => { pe.textContent = ""; }, 5000);
-}
 function inserted(a, b) {   // neu hinzugekommener Abschnitt (gemeinsamen Anfang/Ende abziehen)
   const n = Math.min(a.length, b.length); let p = 0, s = 0;
   while (p < n && a.charCodeAt(p) === b.charCodeAt(p)) p++;
   while (s < n - p && a.charCodeAt(a.length - 1 - s) === b.charCodeAt(b.length - 1 - s)) s++;
   return { at: p, text: b.slice(p, b.length - s) };
 }
-document.addEventListener("paste", (e) => { const ta = answerOf(e.target); if (ta) { e.preventDefault(); e.stopImmediatePropagation(); warnPaste(ta); } }, true);
-["dragenter", "dragover"].forEach((type) => document.addEventListener(type, (e) => {
-  if (!answerOf(e.target)) return;
-  e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = "none";   // Feld ist kein Ablageziel
-}, true));
-document.addEventListener("drop", (e) => { const ta = answerOf(e.target); if (ta) { e.preventDefault(); e.stopImmediatePropagation(); warnPaste(ta); } }, true);
-document.addEventListener("beforeinput", (e) => {
-  const ta = answerOf(e.target); if (!ta) return;
-  if (ta._ok === undefined) ta._ok = ta.value;
-  if (BLOCK_TYPES.has(e.inputType)) { e.preventDefault(); warnPaste(ta); return; }
-  if (e.cancelable && !e.isComposing && typeof e.data === "string" && typedTooBig(e.inputType, e.data)) { e.preventDefault(); warnPaste(ta); }
-}, true);
+/* War diese Eingabe ein Einfügen? type = inputType, prev/next = Feldinhalt davor/danach */
+function pastedInput(type, prev, next) {
+  if (PASTE_TYPES.has(type)) return true;
+  if (type === "historyUndo" || type === "historyRedo" || type === "insertCompositionText") return false;
+  const ins = inserted(prev, next).text;
+  return TYPING_TYPES.has(type) ? typedTooBig(type, ins) : ins.length > MAX_JUMP;
+}
 document.addEventListener("input", (e) => {
   const ta = answerOf(e.target); if (!ta) return;
-  if (!ttOff()) { ta._evType = e.inputType || ""; ta._evTs = performance.now(); }   // Tippzeiten (nach einem Widerspruch und bei Gruppen nicht): abgeglichen wird in answerChanged (ttSync)
-  if (e.isComposing || e.inputType === "insertCompositionText") return;   // während einer Komposition (IME, Diktat) nichts anfassen
   const t = e.inputType || "", prev = ta._ok === undefined ? "" : ta._ok;
-  if (t === "historyUndo" || t === "historyRedo") { ta._ok = ta.value; return; }
-  const ins = inserted(prev, ta.value);
-  if (BLOCK_TYPES.has(t) || (TYPING_TYPES.has(t) ? typedTooBig(t, ins.text) : ins.text.length > MAX_JUMP)) {
-    ta.value = prev;
-    try { ta.setSelectionRange(ins.at, ins.at); } catch (x) { /* egal */ }
-    e.stopImmediatePropagation();
-    warnPaste(ta); answerChanged(ta);
-    return;
-  }
+  // Tippzeiten (nach einem Widerspruch und bei Gruppen nicht): abgeglichen wird in answerChanged (ttSync)
+  if (!ttOff()) { ta._evType = t; ta._evTs = performance.now(); ta._evPaste = !e.isComposing && pastedInput(t, prev, ta.value); }
+  if (e.isComposing || t === "insertCompositionText") return;   // während einer Komposition (IME, Diktat) nichts anfassen
   ta._ok = ta.value;
 }, true);
 document.addEventListener("compositionend", (e) => {
   const ta = answerOf(e.target); if (!ta) return;
   setTimeout(() => {
     const prev = ta._ok === undefined ? "" : ta._ok;
-    if (inserted(prev, ta.value).text.length > MAX_COMPOSED) { ta.value = prev; warnPaste(ta); answerChanged(ta); }
-    else { ta._ok = ta.value; ttSyncSafe(ta); }   // Netz: eine Bestätigung ohne eigenes input-Ereignis
+    // Netz: eine Bestätigung ohne eigenes input-Ereignis; eine sehr lange Komposition gilt als eingefügt
+    if (!ttOff() && !(ta._evTs > 0) && ta.value !== prev) { ta._evType = "insertFromComposition"; ta._evTs = performance.now(); ta._evPaste = inserted(prev, ta.value).text.length > MAX_COMPOSED; }
+    ta._ok = ta.value; ttSyncSafe(ta);
   }, 0);
 }, true);
 document.addEventListener("focusin", (e) => { const ta = answerOf(e.target); if (ta && ta._ok === undefined) ta._ok = ta.value; }, true);
@@ -15353,8 +15361,8 @@ function renderPvPreview() {
   box.append(h("p", { class: "privacy" }, [h("b", { text: "Datenschutz: " }), privacyShortText(p, list, true, false, true)]),
     privacyNoticeDom(p, list, { h: "h3", withAi: true, pages: PAGES_HOST, open: true, id: "pv-privfull", ttSwitch: "preview" }),
     h("p", { class: "fhint", id: "pv-preview-note", text: (CHECK_HOST ? `Rufen die Schüler:innen die Seite über GitHub Pages auf (${CHECK_HOST}, z. B. über den Link in der Zwischenstand-PDF oder den QR-Code des analogen Arbeitsblattes), nennt der Hinweis GitHub bei den Empfängern für die ganze Seite statt nur für die Checklisten-Seite: „${GITHUB_ITEM}“ ` : "") +
-      "Bei Feibeitsblättern nur mit Weltkarten-Zuordnung entfallen der Satz zur Tippzeit-Messung in der Kurzfassung und alle Angaben dazu im ausführlichen Hinweis samt dem Abschnitt „" + TT_OBJ_HEAD + "“ – dort wird nichts gemessen. " +
-      "Bei Feibeitsblättern ohne Auftrag an die KI entfallen die Angaben zum KI-Feedback. " + PV_ESC_NOTE + " " + PV_VIDEO_NOTE + " " + PV_LIVE_NOTE + " Bei Partner- oder Gruppenarbeit stehen auf dem Angaben-Bildschirm die Kurzfassung und dieser Hinweis außerdem in der „ihr“-Form („Auf dem Server werden eure Angaben …“, „Eure Rechte“) – ohne die Sätze zur Tippzeit-Messung, denn dort wird nicht gemessen." }));
+      "Bei Feibeitsblättern nur mit Weltkarten-Zuordnung, Fotos und Lückentexten entfallen der Satz zur Tippzeit-Messung in der Kurzfassung und alle Angaben dazu im ausführlichen Hinweis samt dem Abschnitt „" + TT_OBJ_HEAD + "“ – dort wird nichts gemessen. " +
+      "Bei Feibeitsblättern ohne KI-Feedback (keine bestätigte Checkliste und kein Lückentext) entfallen die Angaben zum KI-Feedback. " + PV_ESC_NOTE + " " + PV_VIDEO_NOTE + " " + PV_LIVE_NOTE + " Bei Partner- oder Gruppenarbeit stehen auf dem Angaben-Bildschirm die Kurzfassung und dieser Hinweis außerdem in der „ihr“-Form („Auf dem Server werden eure Angaben …“, „Eure Rechte“) – ohne die Sätze zur Tippzeit-Messung, denn dort wird nicht gemessen." }));
 }
 function setPvDays(d) {   // eine per API gespeicherte Frist, die nicht in der Auswahl steht, als eigene Möglichkeit zeigen
   const sel = $("pv-days");

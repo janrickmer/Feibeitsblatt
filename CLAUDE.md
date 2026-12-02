@@ -3,7 +3,7 @@
 Schreibeditor mit Aufgabencodes (Design und Tippzeit-Messung wie im Feiditor – die Färbung sieht nur die Lehrkraft; die Kurzfassung
 des Datenschutzhinweises nennt die Messung in einem Satz, Widerspruch per Schalter im eigenen Abschnitt des ausführlichen Hinweises): Lehrkraft legt Aufgaben +
 Aufträge an die KI an (worauf es bei der Aufgabe ankommt; intern `solution`; Aufgabenstellung und Material formatierbar; vor und hinter Aufgaben
-Infokästen mit Titel, formatiertem Text und zarter Hintergrundfarbe, siehe Infokästen; bis zu 3 YouTube-Videos je Aufgabe unter dem Material, geladen erst nach Klick; Antwort als Textfeld, Tabelle, Weltkarten-Zuordnung, Foto bzw. Zeichnung (direkt auf einer weißen Fläche) oder Lückentext) → Code → Einzel- oder Partner-/Gruppenarbeit (Gruppen live an einem oder mehreren Geräten mit Zugangswort und Zahlencode, siehe Live-Gruppenarbeit) → Schüler:innen schreiben (Einfügen gesperrt), LanguageTool-Prüfung, KI-Feedback (freiwillig: die KI gleicht die
+Infokästen mit Titel, formatiertem Text und zarter Hintergrundfarbe, siehe Infokästen; bis zu 3 YouTube-Videos je Aufgabe unter dem Material, geladen erst nach Klick; Antwort als Textfeld, Tabelle, Weltkarten-Zuordnung, Foto bzw. Zeichnung (direkt auf einer weißen Fläche) oder Lückentext) → Code → Einzel- oder Partner-/Gruppenarbeit (Gruppen live an einem oder mehreren Geräten mit Zugangswort und Zahlencode, siehe Live-Gruppenarbeit) → Schüler:innen schreiben (Einfügen erlaubt – die Lehrkraft sieht eingefügten Text markiert, siehe Tippzeit-Messung), LanguageTool-Prüfung, KI-Feedback (freiwillig: die KI gleicht die
 Antwort mit der bestätigten Checkliste der Lehrkraft ab – erfüllte Punkte grün mit Haken, fehlende rot mit Sanduhr –, je Aufgabe bis zu 5-mal, beim Lückentext
 3-mal mit Vorsagen; einzeln per „KI-Feedback nur zu dieser Aufgabe“ oder zusammen; nach jeder Prüfung auf Wunsch „Ausführlichere Hinweise“; siehe KI-Feedback als
 Abgleich mit der Checkliste), überarbeiten, verschlüsselt abgeben (danach geht nichts mehr an die KI; die Lösungs-PDF enthält Antworten, Checkliste,
@@ -554,9 +554,9 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   (Widerspruch), Speichern im Browser § 25 Abs. 2 Nr. 2 TDDDG für „dein Zwischenstand, die Häkchen einer Checkliste“ (mit
   `TT_KEEP_IN_DRAFT` „– außer den Tippzeiten darin –“; **nie stillschweigend auf die Tippzeiten ausdehnen** – nach Annahme des
   Betreibers bräuchte ihr Speichern im Zwischenstand eine Einwilligung nach § 25 Abs. 1 TDDDG) – Schreibweise „Buchst.“,
-  nie „lit.“; Welche Daten („Außerdem deine Antworten mit ihren Tippzeiten (je eingegebenem Zeichen … keine Uhrzeiten; nach einem
-  Widerspruch keine)“, darunter als eigener Absatz im Fließtext `TT_ACCESS(g, keep, ai)`: „Für die Tippzeiten liest diese Seite beim
-  Schreiben in deinem Browser die Zeitpunkte deiner Eingaben aus und hält sie bis zur Abgabe im Arbeitsspeicher (nach einem Widerspruch
+  nie „lit.“; Welche Daten („Außerdem deine Antworten mit ihren Tippzeiten (je eingegebenem Zeichen … keine Uhrzeiten –, bei eingefügtem
+  Text nur der Vermerk „eingefügt“; nach einem Widerspruch keine)“, darunter als eigener Absatz im Fließtext `TT_ACCESS(g, keep, ai)`: „Für die Tippzeiten liest diese Seite beim
+  Schreiben in deinem Browser die Zeitpunkte deiner Eingaben und ob du Text eingefügt hast aus und hält sie bis zur Abgabe im Arbeitsspeicher (nach einem Widerspruch
   nicht mehr) – das ist ein Zugriff auf dein Gerät im Sinne von § 25 TDDDG.“ – mit und ohne KI-Feedback gleich (die frühere Klammer
   `TT_HELD` „(und, wenn die KI-Rückmeldung zu deiner abgegebenen Fassung noch nachgereicht wird, bis dahin)“ ist entfallen: nach der Abgabe
   hält die Seite keine Tippzeiten mehr); `ai` (Aufruf mit `withAi`) wirkt nur mit `TT_KEEP_IN_DRAFT` „…, hält sie … und speichert die
@@ -590,8 +590,9 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `section#legal-photo` „Feibeitsblätter mit Foto-Aufgaben“ (`renderLegalPhoto`, allgemeine Form). Rechtsgrundlage wie die übrigen Antworten
   (das Foto ist Teil der Bearbeitung; im Zwischenstand wie die Texte unter § 25 Abs. 2 Nr. 2 TDDDG – kein eigener Listenpunkt). **Kurzfassungen:
   genau ein neutraler Satz** – Entscheidung des Betreibers vom 27.10.2026, zweite Fassung nach Rechtsprüfung (die erste Fassung „gar
-  nicht in der Kurzfassung“ ist überholt): `TT_SHORT(g)` „Beim Schreiben misst diese Seite außerdem die Tippzeiten; widersprechen
-  kannst du unter „Alle Informationen zum Datenschutz“.“ (Angaben-Bildschirm einer Gruppe: „… widersprechen könnt ihr unter …“),
+  nicht in der Kurzfassung“ ist überholt): `TT_SHORT(g)` „Beim Schreiben misst diese Seite außerdem die Tippzeiten und markiert eingefügten
+  Text für deine Lehrkraft; widersprechen kannst du unter „Alle Informationen zum Datenschutz“.“ (seit dem 02.12.2026 mit dem Markieren –
+  Entscheidung des Betreibers „Satz erweitern“) (Angaben-Bildschirm einer Gruppe: „… widersprechen könnt ihr unter …“),
   ohne Hervorhebung, ohne Aufforderung, nur bei `ttMeasured` – am Ende von `privacyShortText` (Angaben-Bildschirm, Vorschau der
   Lehrkraft) und in `renderPrivacy` (Schreibbereich, immer „du“) vor dem Satz zum Zwischenstand. **Keine weiteren Tippzeit-Sätze in
   den Kurzfassungen oder an anderen sichtbaren Stellen** (Dialoge, Bestätigung) – Schalter, Wirkung und Geltungsbereich stehen nur im
@@ -811,7 +812,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   liest zurück); Weltkarte = je Zuordnung `Bezeichnung → Land` (`MAP_ARROW`, Reihenfolge der Zuordnung), letzte Zeile
   `Zugeordnet: x von n`; leer = `""`. **Schüler:innen:** `buildTasks` baut je Art; `S.tas[i]` hat immer dieselbe Schnittstelle
   (`value` = Textform, `_idx`, `_kind`, `_pe`, `focus()`, `readOnly`), Textfelder bleiben `textarea.answer`. `tableWidget`:
-  `textarea.tcell` (einzeilig mitwachsend, `_w` = Baustein, Einfügesperre über `answerOf`, `answerChanged(el)` nimmt Zelle
+  `textarea.tcell` (einzeilig mitwachsend, `_w` = Baustein, Einfügen erkannt über `answerOf`, `answerChanged(el)` nimmt Zelle
   oder Baustein), Enter → Zelle darunter (neue Zeile ≤ 30), „+ Zeile“, über `MAX_ANSWER` wird die Eingabe zurückgenommen;
   kein LanguageTool und kein Zähler. `mapWidget`: Karten als `button.mcard` (`aria-pressed`, `.sel`, `.done` mit `--mc`,
   `.wrong` 3 s = `MAP_WRONG_MS`), Klick aufs Land → `sha256hex(Code|id|Land)` gegen `checks`; falsch: Karte + Land `.wrong`,
@@ -892,7 +893,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   verschlüsselt mit der Abgabe, nie an eine KI), Statuszeile `.photo-stat` („Das Foto wird verkleinert …“, „Foto übernommen.“, Fehler in du-Form,
   z. B. HEIC). `preparePhoto(file, budget)`: ≤ 40 MB, `decodeImage` (EXIF-Drehung), canvas weiß hinterlegt, `imageSmoothingQuality` high,
   `toBlob("image/jpeg", q)` – das Neuzeichnen entfernt EXIF. `value` = Textform (Setter: nur `""` leert), `photo` = data:-URL, `readOnly` sperrt
-  die Knöpfe (KI-Anfrage). Keine Einfügesperre (keine `textarea`), keine Tippzeiten (`NO_TYPING_KINDS` in `ttCodesOf`/`ttB64Of`/`ttResetAll`/
+  die Knöpfe (KI-Anfrage). Kein Einfügen (keine `textarea`), keine Tippzeiten (`NO_TYPING_KINDS` in `ttCodesOf`/`ttB64Of`/`ttResetAll`/
   `ttRestore`, `ttMeasured`; im Block TYPING `TT_UNTYPED` für `ttDetail`), keine Rechtschreibprüfung, keine KI-Feedback-Box (auch nicht auf dem
   Abschlussbildschirm). `#sheet-meta` ergänzt „Bei einer Foto-Aufgabe nimmst du ein Foto auf oder wählst ein Bild aus.“. **Zwischenstand:**
   `draftRecord` legt `photos` dazu (je Foto bis ~270 000 Zeichen im localStorage, bei jedem Speichern neu geschrieben); ist der Speicher voll,
@@ -970,7 +971,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `GAP_BUILDER_HINT`/`GAP_MODE_TEXT`. `gapWidget` (`div.gapw#a-n`, `p#gh-n`, `.gapw-text` mit `input.ginput` je Lücke bzw. `button.gslot` + `.gbank`
   mit `button.gchip` (`aria-pressed`), Antippen Baustein → Lücke, gefüllte Lücke antippen legt zurück, Ziehen per Pointer Events ab `TAP_SLOP`
   mit `.gghost`, Esc hebt die Wahl auf, `_apply` für die Live-Gruppenarbeit, `_typed` an den Feldern → `liveInput` getippt). `NO_TYPING_KINDS`/`TT_UNTYPED`
-  enthalten "gap" (keine Tippzeiten), die Einfügesperre gilt über `answerOf` (`input.ginput`), `autoGrow` nur für Textfelder; Knopf „KI-Feedback nur
+  enthalten "gap" (keine Tippzeiten), Einfügen ist erlaubt (`answerOf` kennt `input.ginput`, markiert wird dort nichts – keine Tippzeiten), `autoGrow` nur für Textfelder; Knopf „KI-Feedback nur
   zu dieser Aufgabe“ auch beim Lückentext. Blatt-Editor: Option „Lückentext“ (`.bans-gap`: Radios `.bgap-mode` ohne Vorauswahl – `b-gen` verlangt die
   Wahl –, `#bg-n` Text, `#bx-n` Ablenker nur mit Bausteinen, `.bgap-stat` „n Lücken erkannt.“ bzw. die Meldung), `GAP_SOL_TEXT` unter dem (sichtbaren)
   Auftrag. Lehrkraft: `gapSpecDom` (Blattdetails: Lösungen `.gsol` „[n: Wort / Synonym]“, Ablenker), `answerDom` (`.gfill`/`.gempty`), Sicherung (Datensatz
@@ -998,12 +999,21 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `TT_UNDO_MAX` 20, `TT_UNDO_CHARS` 2 × 8100, der neueste bleibt immer). In `input` nichts Schweres: kodiert wird beim
   Speichern/Senden (`ttB64Of`, gemerkt je Stand; Tabellen `_ttTable`/`_ttKey`/`_ttRestore` je Zelle). **Format v1:** je
   UTF-16-Einheit der Textform ein Byte – 0–70 = ms (`Math.ceil`), 71 `TT_SLOW` = mehr/erstes Zeichen/unbekannter
-  Vorgänger/negativer Abstand, 255 `TT_NONE` = ohne Messung (Leerraum, Tabellenkopf/„ | “/Zeilenumbruch, wiederhergestellter Text
-  ohne Daten); jeder andere Wert oder eine andere Länge → ganze Antwort ohne Messung (`ttDecode`); Base64 (`ttEncode`,
+  Vorgänger/negativer Abstand, 254 `TT_PASTE` = eingefügt (seit dem 02.12.2026, auch Leerraum darin), 255 `TT_NONE` = ohne Messung (Leerraum
+  außer Leerzeichen – Leerzeichen und geschützte Leerzeichen, `ttSp`, werden seit dem 02.12.2026 gemessen –, Tabellenkopf/„ | “/
+  Zeilenumbruch, wiederhergestellter Text ohne Daten); jeder andere Wert oder eine andere Länge → ganze Antwort ohne Messung (`ttDecode`; ältere
+  Lehrkraft-Seiten kennen 254 nicht und zeigen solche Antworten ohne Färbung); **Einfügen** (Wunsch der Lehrkraft vom 02.12.2026; Entscheidungen
+  des Betreibers: Teil der Tippzeit-Messung – nach einem Widerspruch und in Gruppen nichts markiert, Einfügen bleibt erlaubt –, nicht im
+  Zwischenstand – nach einem Neuladen gilt auch eingefügter Text als „ohne Messung“, hingenommen –, Kurzsatz erweitert): der Capture-Listener
+  `input` merkt `_evPaste = pastedInput(type, prev, next)` (`PASTE_TYPES` insertFromPaste/-PasteAsQuotation/-Drop/-Yank, `typedTooBig` bei
+  Tipp-Eingabearten – z. B. ein Gboard-Clip –, mehr als `MAX_JUMP` 20 Zeichen ohne bekannte Art, eine Komposition über `MAX_COMPOSED` 2000),
+  `ttSync` → `ttApply(…, paste)` → Einheiten mit `p` → 254; ein im Feld verschobener eigener Abschnitt (deleteByDrag + insertFromDrop) behält seine
+  Zeiten, Rückgängig holt `p` mit zurück; das erste Zeichen danach misst den Abstand zum Einfügen; Zellen: eine Leerraum-Folge wird ein Leerzeichen mit
+  dem Wert ihrer ersten Einheit (`ttCellText`); Base64 (`ttEncode`,
   ≤ `TT_B64_MAX` 10 800). Längere Pausen nur als 71, nie Uhrzeiten (Datensparsamkeit). Klassen `ttClass` ≤ 15 rot (`TT_RED_MS`),
   ≤ 70 gelb, sonst grün; Rot-Anteil `ttShare` je Graphem (`ttGraphemes`: `Intl.Segmenter` erst bei Bedarf und mit
-  `typeof`-Prüfung, sonst Rückfall) mit dem Wert der ersten Einheit, ohne Leerraum/255, `Math.round`, ab `TT_HIGH_PCT` 50 %
-  (`>=`, `ttHigh`) „– hoch“. **Zwischenstand** (nur mit `TT_KEEP_IN_DRAFT`, eingecheckt aus; localStorage, `heldDrafts`, Zwischenstand-PDF unkomprimiert): `typing:{v:1,
+  `typeof`-Prüfung, sonst Rückfall) mit dem Wert der ersten Einheit, ohne Leerraum/255, eingefügte Zeichen zählen als rot und dazu als `p`
+  (`pPct`), `Math.round`, ab `TT_HIGH_PCT` 50 % (`>=`, `ttHigh`) „– hoch“. **Zwischenstand** (nur mit `TT_KEEP_IN_DRAFT`, eingecheckt aus; localStorage, `heldDrafts`, Zwischenstand-PDF unkomprimiert): `typing:{v:1,
   answers:[B|null], first:[B|null]|null}` im selben Datensatz wie der Text (`draftRecord` über `answersNow` + `ttDraftOut`; Speicher
   voll → einmal ohne `typing`, erst dann `heldDrafts`), gelesen per `cleanDraft`/`openEditor` → `ttCleanDraft` (nur Base64, die
   genau zum gekappten Text passt) → `ttRestore` (eingefrorenes `g`, sonst 255 – nie rot; erst nach allen Texten und `S.first`,
@@ -1028,10 +1038,11 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   zu einzelnen Aufgaben, `fbtNoFbList` – je Aufgabe ein Boolean: ohne eigenes Feedback eine Zeile ohne Bezeichnung; die Gesamtzeile ohne
   Bezeichnungen nur, wenn keine gemessene Aufgabe Feedback hat) (`{sum, per:[{first, fin, line}]}`, Zeilen als
   Stücke aus `ttSummary`/`ttPctText`/`ttShareParts` – bei Tabellen nur die Zellen), `ttDom`/`answerDom(…, codes, info)` (Spans
-  `tt-r|tt-y|tt-g` ohne title/aria; `textContent` der Zelle = Antworttext – Tests lesen ihn; `ttSegmentsCut`: mehr als `TT_SEG_MAX`
-  2000 Abschnitte → Gelb+Grün zusammen, dann nur Rot, dann keine Färbung, `ttCutNote` sagt es), `p.dtt` je Aufgabe
+  `tt-r|tt-y|tt-g` = Schriftfarbe der Zeichen, `tt-p` = eingefügt (rote Schrift auf gelbem Textmarker), `tt-sr|tt-sy|tt-sg` = Leerzeichen als Textmarker
+  in ihrer Farbe (eingefügt `tt-sr`), ohne title/aria; `textContent` der Zelle = Antworttext – Tests lesen ihn; `ttSegmentsCut`: mehr als `TT_SEG_MAX`
+  6000 Abschnitte → Gelb+Grün zusammen, dann nur Rot und Eingefügtes, dann keine Färbung, `ttCutNote` sagt es), `p.dtt` je Aufgabe
   („Tippzeiten – Rot-Anteil: erste Eingabe 41 % (von 29 Zeichen) · nach dem KI-Feedback 36 % (von 33 Zeichen)“; ohne KI-Feedback
-  ohne Bezeichnung, Erstversuch nur die erste; teilweise „(von 150 Zeichen; 320 ohne Messung)“; hoch als `span.tt-high`; bei
+  ohne Bezeichnung, Erstversuch nur die erste; teilweise „(von 150 Zeichen; 320 ohne Messung)“, mit eingefügtem Text „(von 50 Zeichen; 40 % eingefügt)“; hoch als `span.tt-high`; bei
   ≥ 90 % 0-ms-Rot `TT_ZERO_NOTE` „… (z. B. Wortvorschlag, Wischen, Autokorrektur, Diktat oder ein übernommener Korrekturvorschlag des
   Browsers).“ – ein per Rechtsklick übernommener Vorschlag der eingebauten Rechtschreibkorrektur (`spellcheck="true"`) kommt als ein
   `insertReplacementText`, also rot; so nennen ihn auch Legende, `#t-tt-hint`, `TT_PURPOSE` und README), `p.dtt-sum` je Eintrag nach `.dmeta`/`.dgroup` („Tippzeiten – Rot-Anteil über alle Aufgaben:
@@ -1049,7 +1060,9 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   und kein Anlass für einen Verdacht.“; Ursachen auch „durch einen per Rechtsklick
   übernommenen Korrekturvorschlag des Browsers“), `#t-tt-off` „Färbung aus“ (`aria-pressed` =
   aus, `T.ttOff` je Sitzung, `applyTtOff` → Klasse `tt-off` an `#t-subs`, gilt auch für neu gebaute Details; `logout` setzt
-  zurück). Farben `--tt-r/-y/-g` hinter schwarzer Schrift, Rot zusätzlich unterstrichen. **Zweck überall derselbe Wortlaut**
+  zurück). Seit dem 02.12.2026 (Wunsch der Lehrkraft) Schriftfarben `--tt-rf/-yf/-gf`
+  (≥ 5:1, Rot – auch Eingefügtes – zusätzlich unterstrichen), Textmarker `--tt-r/-y/-g` nur für Leerzeichen und (gelb) für eingefügten Text; vorher
+  Textmarker für alle Zeichen. **Zweck überall derselbe Wortlaut**
   (`TT_USE` im Block, Hinweis, README): „nur als Anlass für ein Gespräch über die Arbeitsweise – nicht für Noten und nicht bei einem
   Täuschungsverdacht“ – kein Text darf einem anderen widersprechen; LanguageTool schreibt nie ins Feld – nie als Ursache für Rot
   nennen. **Widerspruch (Art. 21 DSGVO):** Schalter = Checkbox mit Label `TT_SWITCH_DU` „Tippzeiten für dieses Feibeitsblatt nicht
@@ -1846,9 +1859,9 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   holt die Abgabe-Ansicht sie selbst (nur binnen `REPLACE_WINDOW_MS` nach der Abgabe); Fehlversuche und Gründe des KI-Feedbacks
   (`S.fbFails`, `S.fbUnavailable`) gelten je Gerät.
 - **Frontend-Regeln:** Nutzerdaten nur per `textContent`/DOM-APIs, **nie `innerHTML` mit fremden Daten**.
-  Einfügesperre in Schichten (`paste`, `drop`/`dragover`, `beforeinput` `insertFrom…`, `typedTooBig`: ein
-  `insertText` über 40 Zeichen / mehrere Wörter ab 20 Zeichen / mit Zeilenumbruch gilt als Zwischenablage (Gboard-
-  Clips), `insertReplacementText` ≤ 60, Komposition/Diktat ≤ 2000; Sprung-Fallback im `input`). Antwortfelder
+  Einfügen ist seit dem 02.12.2026 erlaubt (keine Sperre mehr, kein `PASTE_MSG`); erkannt wird es wie unter Tippzeit-Messung beschrieben
+  (`pastedInput`: `typedTooBig` – ein `insertText` über 40 Zeichen / mehrere Wörter ab 20 Zeichen / mit Zeilenumbruch gilt als Zwischenablage
+  (Gboard-Clips), `insertReplacementText` über 60, Komposition/Diktat über 2000; Sprung über `MAX_JUMP` ohne Eingabeart). Antwortfelder
   wachsen per `scrollHeight` (ResizeObserver auf `#sheet`); jede Aufgabe `#tasks .task` auf einer zart getönten Fläche `--task-bg`
   ohne Linie (Wunsch der Lehrkraft vom 04.11.2026: Schüler:innen erkannten nicht, welches Antwortfeld zu welcher Aufgabe gehört; Fläche
   um Aufgabenstellung, Material, Videos, Dateien, Antwortfeld, Rechtschreibprüfung und KI-Feedback, abgerundet, `padding` 18/20 px, mobil

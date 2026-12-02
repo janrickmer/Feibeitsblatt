@@ -311,9 +311,9 @@ test("live: Gruppen messen nie Tippzeiten – ttMeasured, Erfassung, Nutzlast (o
   assert.equal(tm({ tasks: ["a"], answers: [{ type: "map" }] }, false), false);
   // Erfassung und Abgleich: bei Gruppen kein Zeitpunkt, keine Werte
   assert.match(html, /const ttOff = \(\) => S\.ttOptOut \|\| isGroup\(S\.person\);/);
-  assert.match(body("function ttSync(el) {", "\n}\n"), /if \(ttOff\(\)\) \{ el\._evTs = el\._evType = undefined; return; \}/);
+  assert.match(body("function ttSync(el) {", "\n}\n"), /if \(ttOff\(\)\) \{ el\._evTs = el\._evType = el\._evPaste = undefined; return; \}/);
   assert.match(body("function answersNow() {", "\n}\n"), /ttOff\(\) \? texts\.map\(\(\) => null\)/);
-  assert.match(html, /if \(!ttOff\(\)\) \{ ta\._evType = e\.inputType \|\| ""; ta\._evTs = performance\.now\(\); \}/);
+  assert.match(html, /if \(!ttOff\(\)\) \{ ta\._evType = t; ta\._evTs = performance\.now\(\); ta\._evPaste = !e\.isComposing && pastedInput\(t, prev, ta\.value\); \}/);
   // Nutzlast von Erstversuch und Abgabe
   const gt = new Function("S", "isGroup", body("const ttGroupPayload = ", "\n") + "\nreturn ttGroupPayload;");
   assert.deepEqual(gt({ live: {}, person: { gruppe: [] } }, (p) => Array.isArray(p.gruppe))(), { v: 1, omitted: "live" });
