@@ -13343,6 +13343,10 @@ async function ckSave() {
   const open = (sheet.tasks || []).filter((t, i) => ["text", "table"].includes(cleanAnswer(t.answer).type) && !(parsed.tasks[i] && parsed.tasks[i].points.length)).length;
   const ent = T.sheets.find((x) => x.code === code); if (ent) ent.ckOpen = open;
   if (T.selSheet && T.sel === code) T.selSheet.ckOpen = open;
+  // KI-Feedback gibt es jetzt mit der gerade gespeicherten Checkliste (= aiFeedbackOf im Worker: Text/Tabelle mit Punkten, Lückentext
+  // immer) – sonst fehlte im PDF gleich danach der Satz zur KI-Rückmeldung, solange vorher keine Checkliste bestätigt war
+  ck.aiFeedback = (sheet.tasks || []).some((t, i) => { const ty = cleanAnswer(t.answer).type, p = ck.final.tasks && ck.final.tasks[i];
+    return ty === "gap" || (["text", "table"].includes(ty) && !!(p && Array.isArray(p.points) && p.points.length)); });
   if (!pdfToo) {   // beim Anlegen bzw. „Checkliste bearbeiten“: nur speichern – danach schlägt die KI den Lösungsteil vor (falls es noch keinen gibt)
     setStatus(st, CK.mode === "create" ? (any ? "Checkliste bestätigt." : "Gespeichert – ohne Checklistenpunkte.") : "Die Checkliste ist gespeichert.", "ok");
     soAfterCk(run);

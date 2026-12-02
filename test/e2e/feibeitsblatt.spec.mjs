@@ -2,14 +2,30 @@
 // Simuliert werden nur LanguageTool (page.route) und die KI (test/mock-ai.mjs als Anbieter „custom“, eingerichtet über
 // die Oberfläche). Die Tests bauen aufeinander auf (eine Datenbank, eine Lehrkraft) → seriell, ein Worker.
 import { test, expect as baseExpect } from "@playwright/test";
-// E2E_SOFT=1: alle Prüfungen weich (nur zum Sammeln von Abweichungen beim Anpassen der Tests)
-const expect = process.env.E2E_SOFT ? new Proxy(baseExpect, { apply: (t, th, args) => baseExpect.soft(...args) }) : baseExpect;
+// E2E_SOFT_LOG=<Datei>: Prüfungen schlagen nicht fehl, sondern schreiben ihre Abweichung in die Datei (nur zum Sammeln beim Anpassen der Tests)
+const SOFT_LOG = process.env.E2E_SOFT_LOG || "";
+const softAt = () => [...new Error().stack.matchAll(/feibeitsblatt\.spec\.mjs:(\d+)/g)].map((m) => m[1]).filter((n) => n > 40).slice(0, 2).join("<");
+function softWrap(target, at) {
+  return new Proxy(target, { get(t, k) {
+    const v = t[k];
+    if (k === "not" || k === "resolves" || k === "rejects") return softWrap(v, at);
+    if (typeof v !== "function") return v;
+    return (...args) => {
+      const log = (e) => { appendFileSync(SOFT_LOG, "--- " + at + " [" + test.info().title.slice(0, 30) + "] " + String((e && e.message) || e).replace(/\x1b\[[0-9;]*m/g, "").split("\n").slice(0, 14).join("\n    ") + "\n"); };
+      try { const r = v.apply(t, args); return r && typeof r.then === "function" ? r.catch(log) : r; } catch (e) { log(e); return undefined; }
+    };
+  } });
+}
+const expect = SOFT_LOG ? new Proxy(baseExpect, {
+  apply: (t, th, args) => softWrap(baseExpect(...args), softAt()),
+  get: (t, k) => (k === "poll" ? (...a) => softWrap(baseExpect.poll(...a), softAt()) : t[k]),
+}) : baseExpect;
 import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { readFileSync } from "node:fs";
+import { readFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { inflateSync, deflateSync } from "node:zlib";
 import { createHash, pbkdf2Sync, hkdfSync, createDecipheriv } from "node:crypto";
-import { expectedChecklist, expectedCheck, expectedHint, expectedSolution, keyWord, parsePrompt } from "../mock-ai.mjs";
+import { expectedChecklist, expectedCheck, expectedHint, expectedSolution, parsePrompt } from "../mock-ai.mjs";
 import jsQR from "jsqr";
 import { deriveTeacherKeys, makeEnvelope, openPrivateKey, openEnvelope, deriveLiveKeys, openLive } from "../smoke.mjs";
 import { makePng } from "../png.mjs";
@@ -17,7 +33,7 @@ import { escHull, b64url, overviewPdf } from "../escape-fixture.mjs";
 import { MOCK_URL, MOCK_PORT, BASE_URL } from "./env.mjs";
 import {
   PASTE_MSG, UNKNOWN_CODE_MSG, NO_SOLUTION_NOTE, GREEN, RED, openPage, closePage, confirmDialog, teacherLogin,
-  lineHeightOf, gapAfterTask, mockState, mockReset, mockMode, mockRequests, mockCount, d1Query, scanState, isYouTubeUrl, FINAL_CHECK_LABEL,
+  lineHeightOf, gapAfterTask, mockState, mockReset, mockMode, mockRequests, mockCount, d1Query, scanState, isYouTubeUrl,
   LIVE_OFF_MSG, LIVE_SETUP_FAIL, liveUnavailable, chooseGroupHost, fillGroup, startGroupHost, openGroupSheet, joinGroup, startGroupLocal,
 } from "./helpers.mjs";
 
@@ -126,17 +142,8 @@ const ckNoteOf = (oks, used, max = 5) => { const miss = oks.filter((x) => !x).le
   return !miss ? "Deine Antwort erfüllt alle Punkte der Checkliste – prima!" + (left ? " Du kannst trotzdem noch an ihr feilen." : "")
     : "Baue die rot markierten Punkte noch in deine Antwort ein. " + (left ? `Danach kannst du sie noch ${left === 1 ? "einmal" : left + "-mal"} von der KI prüfen lassen.` : "Eine weitere KI-Prüfung gibt es zu dieser Aufgabe nicht mehr."); };
 const DONE_PREP = "Deine Lösungen werden vorbereitet …";
-// Bestätigungsseite: Warten auf die finale KI-Rückmeldung (Download höchstens so lange gesperrt, wie die Lehrkraft eingestellt hat – Vorgabe 30 s)
-const DONE_WAIT_TEXT = "Deine finale KI-Rückmeldung wird gerade erstellt – bitte gedulde dich kurz.";
-const doneWaitLate = (ck) => "Das dauert länger als gedacht. Du kannst deine Lösungen jetzt herunterladen – dann steht in der PDF-Datei " +
-  (ck ? "statt der KI-Rückmeldung die Checkliste deiner Lehrkraft" : "keine KI-Rückmeldung") + ". Wenn du noch wartest, kommt die Rückmeldung vielleicht noch.";
-// Abgabe-Dialog: Satz über dem vorausgewählten Kästchen (nach ihm die Empfänger und „Möchtest du das nicht, …“)
-const FINAL_DLG = "Danach bekommst du eine finale KI-Rückmeldung: Sie nennt zu jeder Aufgabe, die die KI beurteilt, was dir gelungen ist und was gefehlt hat; der Server speichert sie verschlüsselt zu deiner Abgabe, dort kann sie nur deine Lehrkraft lesen. ";
-const FINAL_DLG_END = " Möchtest du das nicht, wähle die finale KI-Rückmeldung unten ab.";
-// Abgabe-Dialog ohne KI-Feedback, wenn das KI-Feedback nicht möglich war (Grund) bzw. noch nie versucht wurde
-// (offer: die finale KI-Rückmeldung wird angeboten – dann folgt der Satz dazu mit den Empfängern rs, sonst geht nichts an die KI)
+// Abgabe-Dialog ohne KI-Feedback, wenn das KI-Feedback nicht möglich war (Grund) – bei der Abgabe geht nichts an die KI
 const NO_FB_TAIL = " Du kannst es später noch einmal versuchen oder jetzt ohne KI-Feedback abgeben – ohne dass dir daraus ein Nachteil entsteht.\nNach der Abgabe kannst du deine Antworten nicht mehr ändern. Deine Antworten gehen verschlüsselt an deine Lehrkraft; sie sieht, dass das KI-Feedback nicht möglich war. Bei der Abgabe geht nichts an die KI.\n" + SUBMIT_AFTER;
-// (nach der Abgabe gibt es keine KI-Rückmeldung mehr – der zweite Parameter früherer Fassungen entfällt)
 const noFbDialog = (reason) => "Das KI-Feedback hat bisher nicht geklappt (" + reason + ")." + (reason === QUOTA_REASON ? NO_FB_TAIL.replace("später", "morgen") : NO_FB_TAIL);
 const ORANGE = "rgb(184, 92, 0)";   // .st-first
 // Rechtschreibprüfung: Selbstauskunft im Dialog (Altersgrenze des Anbieters) und Hinweis nach „Trifft nicht zu“
@@ -231,7 +238,7 @@ const TT_SCOPE = "Der Haken gilt für deine Bearbeitung auf diesem Gerät und f�
   "Einen Erstversuch, den du auf einem anderen Gerät gesendet hast, kann diese Seite nicht ersetzen – wende dich dafür an deine Lehrkraft (sie kann ihn löschen). " +
   "Nach der Abgabe lassen sich die Tippzeiten nur zusammen mit deiner ganzen Abgabe löschen – wende dich für einen Widerspruch dann an deine Lehrkraft oder an den Betreiber.";
 // „Welche Daten?“: Zugriff auf das Gerät im Sinne von § 25 TDDDG – nur die Tatsache (Zwischenstand nur mit TT_KEEP_IN_DRAFT); nach der
-// Abgabe hält die Seite keine Tippzeiten mehr (die finale KI-Rückmeldung speichert der Server selbst – nichts wird nachgereicht)
+// Abgabe hält die Seite keine Tippzeiten mehr (nach der Abgabe wird nichts nachgereicht)
 const TT_ACCESS = "Für die Tippzeiten liest diese Seite beim Schreiben in deinem Browser die Zeitpunkte deiner Eingaben aus" +
   (TT_KEEP ? ", hält sie bis zur Abgabe im Arbeitsspeicher und speichert die Tippzeiten bis zur Abgabe auch in deinem Zwischenstand in diesem Browser" : " und hält sie bis zur Abgabe im Arbeitsspeicher") +
   " (nach einem Widerspruch nicht mehr) – das ist ein Zugriff auf dein Gerät im Sinne von § 25 TDDDG.";
@@ -311,36 +318,13 @@ function pdfStructure(buf, info = 5) {
   return { s, count, objAt: (n) => s.slice(offs[n], s.indexOf("endobj", offs[n])) };
 }
 
-/* Finale KI-Rückmeldung, wie sie der Server selbst speichert (submissions.final_env): verschlüsselt für die Lehrkraft wie eine Abgabe
-   ({v, ek, iv, ct} – RSA-OAEP mit ihrem öffentlichen Schlüssel); der Browser ersetzt die Abgabe nie nachträglich */
+// privater Schlüssel der Lehrkraft (zum Entschlüsseln der Umschläge in D1)
 async function teacherPriv(pw = PW) {
   const teacher = JSON.parse((await d1Query("SELECT value FROM settings WHERE key='teacher'"))[0].value);
   return openPrivateKey((await deriveTeacherKeys(pw, teacher.kdf)).encKey, teacher.encPrivateKey);
 }
-// Prüfwert ah der finalen Rückmeldung: SHA-256 (hex) über JSON der beurteilten Antworten, bereinigt wie validateAnswers im Worker
-// (Zeilenenden \n, Steuerzeichen außer Tab und Zeilenumbruch weg, null → "") – so vergleicht ihn auch die Lehrkraft-Ansicht
-const finalAh = (finals) => createHash("sha256").update(JSON.stringify(finals.map((a) => String(a == null ? "" : a)
-  .replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ""))), "utf8").digest("hex");
-const FINAL_MISMATCH_NOTE = "Eine gespeicherte finale KI-Rückmeldung bezieht sich nicht auf die abgegebenen Antworten und wird deshalb nicht angezeigt.";
-// final_env entschlüsselt: genau {kind:"feibeitsblatt-final", v:1, at (ISO), ah, results} – nichts sonst (keine Antworten, Angaben,
-// Tippzeiten); envelope (Umschlag der Abgabe derselben Zeile, Text oder Objekt): ah passt genau zu ihren abgegebenen Antworten
-async function finalEnvOf(priv, finalEnv, envelope) {
-  expect(typeof finalEnv, "final_env gespeichert").toBe("string");
-  const env = JSON.parse(finalEnv);
-  expect(Object.keys(env).sort()).toEqual(["ct", "ek", "iv", "v"]);
-  const rec = await openEnvelope(priv, env);
-  expect(Object.keys(rec).sort()).toEqual(["ah", "at", "kind", "results", "v"]);
-  expect([rec.kind, rec.v]).toEqual(["feibeitsblatt-final", 1]);
-  expect(rec.at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
-  expect(rec.ah).toMatch(/^[0-9a-f]{64}$/);
-  expect(Array.isArray(rec.results)).toBe(true);
-  if (envelope !== undefined) {
-    const p = await openEnvelope(priv, typeof envelope === "string" ? JSON.parse(envelope) : envelope);
-    expect(rec.ah, "Prüfwert ah = SHA-256 der abgegebenen (bereinigten) Antworten").toBe(finalAh(p.answers.map((a) => a.final)));
-  }
-  return rec;
-}
-// Zeile(n) einer Bearbeitung in D1 (Kennung attempt): Umschlag, gespeicherte finale Rückmeldung, Zeitpunkt
+// Zeile(n) einer Bearbeitung in D1 (Kennung attempt): Umschlag, final_env (nur ältere Abgaben: finale KI-Rückmeldung) und final_at
+// (Lösungen geholt – danach ist die Abgabe abgeschlossen)
 const subRowsOf = (code, attempt) => d1Query(`SELECT id, stage, envelope, final_env, final_at FROM submissions WHERE sheet_code='${code}' AND attempt='${attempt}' ORDER BY id`);
 // stage „feedback2“ (Nachreichen älterer Seiten) sendet diese Seite nie
 const fb2Posts = async (x) => (await x.calls((e) => e.path === "/api/submit")).map((e) => JSON.parse(e.reqBody || "{}")).filter((b) => b.stage === "feedback2");
@@ -378,12 +362,11 @@ function pdfTaskText(sol, n) {
    und Musterlösung (grüner Kasten; Lückentext und Weltkarte: „Lösung“); am Ende Sachlage, Fachbegriffe (oranger Kasten) und der Anhang */
 const SOL_CK_HEAD = "Checkliste deiner Lehrkraft – das sollte eine gute Antwort enthalten:";
 const SOL_MODEL_HEAD = "Musterlösung – so hätte eine Antwort aussehen können:";
-const SOL_PDF_NONE = "Die Musterlösungen deiner Lehrkraft lagen beim Herunterladen nicht vor – diese Datei enthält deine Antworten und das Material.";
 // exp je Aufgabe: {answer?, points: [Punkte] | [], model: Text | "" , gap?: true (Kasten „Lösung“)}
-function expectSolPdf(sol, exp) {
+function expectSolPdf(sol, exp, label = "Meine Antwort (abgegebene Fassung):") {
   exp.forEach((e, i) => {
     const { text, ops } = pdfTaskText(sol, i + 1);
-    if (e.answer !== undefined) expect(text, "Aufgabe " + (i + 1)).toContain("Meine Antwort (abgegebene Fassung): " + e.answer);
+    if (e.answer !== undefined) expect(text, "Aufgabe " + (i + 1)).toContain(label + " " + e.answer.replace(/\n/g, " "));   // Zeilen der Antwort: je eine Textzeile
     if (e.points.length) expect(text, "Aufgabe " + (i + 1)).toContain(SOL_CK_HEAD + " " + e.points.map((p) => "• " + p).join(" "));
     else expect(text, "Aufgabe " + (i + 1)).not.toContain(SOL_CK_HEAD);
     if (e.model) expect(text, "Aufgabe " + (i + 1)).toContain((e.gap ? "Lösung " : SOL_MODEL_HEAD + " ") + e.model);
@@ -2371,7 +2354,7 @@ test("2b Partner- / Gruppenarbeit ohne Live-Verbindung (an einem Gerät): nach d
   await fillPerson(e.page, { vorname: "eva", nachname: "zo", geb: "--07-07", klasse: "8b" });
   for (let i = 0; i < 2; i++) await typeAt(e.page, "#a-" + (i + 1), "Meine Antwort " + (i + 1) + ".");
   await e.page.click("#submit-btn");
-  await confirmDialog(e.page, "Ohne KI-Feedback abgeben?", true, { check: "none" });   // ohne finale KI-Rückmeldung (die Seite schließt gleich)
+  await confirmDialog(e.page, "Ohne KI-Feedback abgeben?", true, { check: "none" });   // kein Kästchen (keine finale KI-Rückmeldung mehr)
   await expect(e.page.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
   await expect(e.page.locator("#done-wait")).toBeHidden();
   await expect(e.page.locator("#done-group")).toBeHidden();
@@ -3044,7 +3027,7 @@ test("3 Schüler:in B (andere Angaben) gibt ebenfalls ab – vorher schlägt ein
   } finally { await mockMode("ok"); }
   await expect(page.locator("#fb-fallback")).toContainText("Das KI-Feedback ist gerade nicht möglich");
   await expect(page.locator("#submit-btn")).toBeEnabled();
-  await expect(page.locator("#submit-hint")).toHaveText("Du kannst ohne KI-Feedback abgeben. Deine Antworten werden verschlüsselt; nur deine Lehrkraft kann sie lesen.");
+  await expect(page.locator("#submit-hint")).toHaveText("Du kannst ohne KI-Feedback abgeben. Deine Antworten werden verschlüsselt; nur deine Lehrkraft kann sie lesen. " + SUBMIT_AFTER);
   await expect(page.locator("#fb-btn")).toBeEnabled();
 
   // dritter Versuch klappt → normales Feedback, Hinweis verschwindet
@@ -3052,40 +3035,21 @@ test("3 Schüler:in B (andere Angaben) gibt ebenfalls ab – vorher schlägt ein
   await confirmDialog(page, "KI-Feedback anfordern?");
   await expect(page.locator("#t-1 .fbbox")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("#fb-fallback")).toBeHidden();
-  const exp = expectedResults(TASKS, B.first);
-  for (let n = 1; n <= 3; n++) {
-    const f = await feedbackOf(page, n);
-    expect({ covered: f.covered, missing: f.missing, ...noteOf(f) }, "Aufgabe " + n).toEqual(exp[n - 1]);
-  }
-  // B hat nach dem Feedback nichts geändert – die finale KI-Rückmeldung kommt trotzdem (zu allen Aufgaben mit Auftrag)
+  // die gescheiterten Versuche zählen nicht als Prüfung: „Prüfung 1 von 5“
+  for (let n = 1; n <= 3; n++) expect(await checkOf(page, n), "Aufgabe " + n).toMatchObject({ head: "Checkliste deiner Lehrkraft – Prüfung 1 von 5", items: ckItems(CK_MAIN[n - 1], B.first[n - 1]) });
+  // B hat nach dem Feedback nichts geändert – nach der Abgabe geht nichts mehr an die KI; die Lösungs-PDF enthält Checkliste und Musterlösung
   await page.click("#submit-btn");
   const bDlg = await confirmDialog(page, "Jetzt abgeben?", true, { check: "none" });
-  expect(bDlg).toContain(FINAL_DLG + RS_MOCK + FINAL_DLG_END);
-  expect(bDlg).not.toContain("nichts geändert");
+  expect(bDlg).toBe(SUBMIT_DLG_FB);
   await expect(page.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
-  await expect(page.locator("#done-fb .fbbox")).toHaveCount(3, { timeout: 60_000 });
-  await expect(page.locator("#done-fb-status")).toHaveText("So sieht die KI deine abgegebene Fassung:");
-  await expect(page.locator("#done-fb .fb-sum")).toHaveCount(0);
-  await expect(page.locator("#done-wait")).toBeHidden();
-  const bexp = expectedResults(TASKS, B.final);
-  for (let n = 1; n <= 3; n++) {
-    const box = page.locator("#done-fb-" + n);
-    await expect(box.locator("ul.fb-ok li")).toHaveText(bexp[n - 1].covered);
-    await expect(box.locator("ul.fb-miss li")).toHaveText(bexp[n - 1].missing);
-  }
-  expect(bexp[1].missing.length).toBeGreaterThan(0);   // Plausibilität: bei „Keine Ahnung“ fehlt etwas
-  await expect(page.locator("#done-fb-2 .fb-sub.fb-miss")).toHaveText("Das hat gefehlt");
-  expect((await s.calls((r) => r.path === "/api/feedback")).map((r) => r.status)).toEqual([502, 502, 200, 200]);
-  expect(JSON.parse((await s.calls((r) => r.path === "/api/feedback"))[3].reqBody)).toMatchObject({ answers: B.final, final: true });   // alle Antworten
-  const [bdl] = await Promise.all([page.waitForEvent("download"), page.click("#done-pdf")]);
-  const bsol = (await readFile(await bdl.path())).toString("latin1");
-  // die finale Rückmeldung zur abgegebenen Fassung (Aufgaben 1 und 2; Aufgabe 3 nur der Hinweis) – schwarz
-  expect(bsol.split("(Finale KI-R\\374ckmeldung:) Tj").length - 1).toBe(2);
-  expectFinalInPdf(bsol, bexp);
-  for (const x of ["gilt auch f", "(KI-Feedback zur ersten Fassung", "(Erste Fassung"]) expect(bsol, x).not.toContain(x);
-  expect(bsol).not.toContain("lag beim Herunterladen nicht vor");
-  // Erstversuch und Abgabe – die finale Rückmeldung speichert der Server selbst zur Abgabe (stored), nichts wird nachgereicht
-  expect(JSON.parse((await s.calls((r) => r.path === "/api/feedback"))[3].body)).toMatchObject({ ok: true, final: true, stored: true });
+  await expect(page.locator("#done-wait")).toBeHidden({ timeout: 30_000 });
+  await expect(page.locator("#done-fb")).toHaveCount(0);
+  expect((await s.calls((r) => r.path === "/api/feedback")).map((r) => r.status)).toEqual([502, 502, 200]);
+  const { buf: bbuf } = await donePdf(page);
+  const bsol = bbuf.toString("latin1");
+  expectSolPdf(bsol, B.final.map((a, i) => ({ answer: a, points: CK_MAIN[i], model: "Musterlösung der Mock-KI zu Aufgabe " + (i + 1) + "." })));
+  for (const x of ["Finale KI-R", "(KI-Feedback zur ersten Fassung", "(Erste Fassung"]) expect(bsol, x).not.toContain(x);
+  // Erstversuch und Abgabe – nichts wird nachgereicht
   expect((await s.calls((r) => r.path === "/api/submit")).map((r) => r.status)).toEqual([200, 200]);
   expect(await fb2Posts(s)).toEqual([]);
   S.sheetBodies.push(...(await s.calls((r) => r.path.startsWith("/api/sheet/"))).map((r) => r.body));
@@ -3113,11 +3077,10 @@ test("3b Schüler:in C: KI fällt zweimal aus → Abgabe ohne KI-Feedback (der D
   await expect(page.locator("#submit-btn")).toBeEnabled();
   await page.click("#submit-btn");
   await expect(page.locator("#dlg-ok")).toHaveText("Ohne KI-Feedback abgeben");
-  // auch ohne erstes KI-Feedback wird die finale KI-Rückmeldung angeboten (vorausgewählt) – C wählt sie ab
-  expect(await confirmDialog(page, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe(noFbDialog("KI nicht erreichbar", RS_MOCK));
+  // nach der Abgabe geht nichts an die KI (keine finale KI-Rückmeldung mehr)
+  expect(await confirmDialog(page, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe(noFbDialog("KI nicht erreichbar"));
   await expect(page.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
-  await expect(page.locator("#done-fb")).toBeHidden();   // abgewählt: keine finale Rückmeldung, kein Warten
-  await expect(page.locator("#done-wait")).toBeHidden();
+  await expect(page.locator("#done-wait")).toBeHidden({ timeout: 30_000 });
   await expect(page.locator("#done-pdf")).not.toHaveAttribute("aria-disabled");
   await expect(page.locator("#done-del")).toContainText("nach " + DAYS + " Tagen automatisch gelöscht");
   // Lösungs-PDF ohne KI-Inhalt: keine KI-Kennzeichnung (kein Hinweis, kein XMP, kein Subject/Keywords), Aufbau gültig
@@ -3126,8 +3089,9 @@ test("3b Schüler:in C: KI fällt zweimal aus → Abgabe ohne KI-Feedback (der D
   const stC = pdfStructure(pdfC);
   for (const w of ["/Metadata", "compositeSynthetic", "/Keywords", "/Subject"]) expect(stC.s).not.toContain(w);
   expect(pdfShownText(pdfC)).not.toContain("hat eine KI erzeugt");
-  expect(pdfShownText(pdfC)).toContain("Ohne KI-Feedback zum Überarbeiten abgegeben – das KI-Feedback war nicht möglich (KI nicht erreichbar). Die finale KI-Rückmeldung wurde beim Abgeben abgewählt.");
-  expect(pdfShownText(pdfC)).not.toContain("Finale KI-Rückmeldung:");
+  expect(pdfShownText(pdfC)).toContain("Ohne KI-Feedback zum Überarbeiten abgegeben – das KI-Feedback war nicht möglich (KI nicht erreichbar).");
+  expect(pdfShownText(pdfC)).not.toContain("Finale KI-Rückmeldung");
+  expectSolPdf(pdfC.toString("latin1"), C.first.map((x, i) => ({ answer: x, points: CK_MAIN[i], model: "Musterlösung der Mock-KI zu Aufgabe " + (i + 1) + "." })));
   const sub = await s.calls((r) => r.path === "/api/submit");
   expect(sub.map((r) => r.status)).toEqual([200]);
   expect((await s.calls((r) => r.path === "/api/feedback")).length).toBe(2);   // nur die zwei gescheiterten Versuche
@@ -3640,7 +3604,7 @@ test("3h Online-Zwischenstand: „Zwischenstand sichern (online und als PDF-Date
   await t.page.fill("#b-title", "Online sichern");
   await t.page.fill("#bq-1", "Was bedeutet Verantwortung?");
   await t.page.fill("#bq-2", "Nenne ein Beispiel aus deinem Alltag.");
-  await t.page.click("#b-gen");
+  await clickGen(t.page);
   await expect(t.page.locator("#b-result")).toBeVisible();
   const shown = (await t.page.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
   const rowsOf = () => d1Query(`SELECT id, sheet_code, saved_at, bytes, data FROM drafts WHERE sheet_code='${code}' ORDER BY saved_at, id`);
@@ -3910,15 +3874,14 @@ test("4 Lehrkraft: Anmelden → Abgaben eingeklappt (4 Spalten, sortiert) → Au
   expect(await row.locator("td").nth(4).locator(".st-first").evaluate((e) => getComputedStyle(e).color)).toBe(ORANGE);
   await row.click();
   await expect(page.locator("#t-subs-sum")).toHaveText("3 Abgaben · 1 Erstversuch ohne Überarbeitung");
-  // die Abgabenliste liefert je Eintrag finalEnv: die vom Server selbst gespeicherte finale KI-Rückmeldung (A und B – verschlüsselt, ein
-  // Umschlag wie die Abgabe), sonst null (C hat sie abgewählt, D hat nicht abgegeben)
+  // die Abgabenliste liefert je Eintrag finalEnv (finale KI-Rückmeldung älterer Abgaben) – seit dem 02.12.2026 gibt es keine mehr: null
   const listed = (await t.calls((e) => e.path === "/api/teacher/sheets/" + S.code + "/submissions" && e.method === "GET")).flatMap((e) => JSON.parse(e.body).submissions);
   expect(listed).toHaveLength(4);
   for (const x of listed) {
     expect(Object.keys(x).sort()).toEqual(["envelope", "finalEnv", "id", "receivedAt", "stage"]);
     if (x.finalEnv !== null) expect(Object.keys(JSON.parse(x.finalEnv)).sort()).toEqual(["ct", "ek", "iv", "v"]);
   }
-  expect(listed.filter((x) => x.finalEnv !== null).map((x) => x.stage)).toEqual(["final", "final"]);
+  expect(listed.filter((x) => x.finalEnv !== null)).toEqual([]);
   await expect(page.locator("#t-subs-legend")).toBeVisible();
   await expect(page.locator("#t-subs-legend")).toHaveText("Grün = Abgabe nach der Überarbeitung · Orange = Erstversuch ohne Überarbeitung (nur KI-Feedback angefordert, noch nicht abgegeben)");
 
@@ -3965,7 +3928,8 @@ test("4 Lehrkraft: Anmelden → Abgaben eingeklappt (4 Spalten, sortiert) → Au
   await expect(page.locator("#t-subs-retention")).toHaveText("Abgaben und Erstversuche werden " + DAYS + " Tage nach dem Eingang automatisch gelöscht. Notieren Sie, was Sie länger brauchen (z. B. Bewertungen), außerhalb von Feibeitsblatt.");
   const tasks = det.locator(".dtask");
   await expect(tasks).toHaveCount(3);
-  const expA = expectedResults(TASKS, A.first);
+  // je Aufgabe die Prüfungen gegen die Checkliste (A: Aufgaben 1 und 2 zweimal geprüft, Aufgabe 3 einmal) – die letzte grün/rot, der Verlauf, Hinweise
+  const lastA = [A.final[0], A.final[1], A.first[2]];
   for (let i = 0; i < 3; i++) {
     const dt = tasks.nth(i);
     await expect(dt.locator(".task-label")).toHaveText("Aufgabe " + (i + 1));
@@ -3978,44 +3942,32 @@ test("4 Lehrkraft: Anmelden → Abgaben eingeklappt (4 Spalten, sortiert) → Au
     expect(await td.nth(0).textContent()).toBe(A.first[i]);
     if (A.final[i] === A.first[i]) expect(await td.nth(1).textContent()).toBe(A.final[i] + "(unverändert)");
     else expect(await td.nth(1).textContent()).toBe(A.final[i]);
-    // angezeigtes KI-Feedback klein darunter (grün/rot)
-    const fb = dt.locator(".dfb:not(.dfb2)");
-    if (expA[i].note) await expect(fb.locator(".fb-note")).toHaveText(expA[i].note);
-    for (const c of expA[i].covered) await expect(fb.locator("ul.fb-ok")).toContainText(c);
-    for (const m of expA[i].missing) await expect(fb.locator("ul.fb-miss")).toContainText(m);
+    const fb = dt.locator(".dfb");
+    await expect(fb.locator(".fb-head")).toHaveText(new RegExp("^KI-Feedback: " + (i < 2 ? 2 : 1) + " von 5 Prüfungen \\(zuletzt am \\d\\d\\.\\d\\d\\.\\d{4}, \\d\\d:\\d\\d\\)$"));
+    await expect(fb.locator("ul.ck-list li .ck-text")).toHaveText(CK_MAIN[i]);
+    expect(await fb.locator("ul.ck-list li").evaluateAll((l) => l.map((x) => x.classList.contains("ck-ok")))).toEqual(expectedCheck(CK_MAIN[i], lastA[i]));
   }
-  const fb1 = (i) => tasks.nth(i).locator(".dfb:not(.dfb2)");
+  const fb1 = (i) => tasks.nth(i).locator(".dfb");
+  await expect(fb1(0).locator(".fb-note")).toHaveText(["Checkliste bei der letzten Prüfung:", "Verlauf: Prüfung 1: 1 von 3 erfüllt · Prüfung 2: 2 von 3 erfüllt",
+    "Ausführlichere Hinweise zu Prüfung 2 (von einer KI erzeugt): " + expectedHint([false, true, true])]);
   expect(await aiMarks(fb1(0))).toEqual(["true", "feedback", AI_SOURCE]);   // KI-Kennzeichnung auch hier
-  expect(await aiMarks(fb1(2))).toEqual([null, null, null]);                  // Aufgabe 3: nur der Hinweis ohne KI
-  expect(await fb1(0).locator("ul.fb-ok").evaluate((e) => getComputedStyle(e).color)).toBe(GREEN);
-  expect(await fb1(0).locator("ul.fb-miss").evaluate((e) => getComputedStyle(e).color)).toBe(RED);
-  await expect(fb1(0).locator("p.fb-ok")).toHaveText("Gelingt schon:");
-  await expect(fb1(0).locator("p.fb-miss")).toHaveText("Tipps zum Überarbeiten:");
+  expect(await aiMarks(fb1(2))).toEqual(["true", "feedback", AI_SOURCE]);
+  await expect(fb1(0).locator("li.ck-ok").first()).toHaveCSS("color", GREEN);
+  await expect(fb1(0).locator("li.ck-miss").first()).toHaveCSS("color", RED);
   await expect(det).not.toContainText("ngesprochen");
-  // die finale KI-Rückmeldung (vom Server verschlüsselt zur Abgabe gespeichert, finalEnv): bei allen Aufgaben mit Auftrag (Aufgabe 3 ohne Auftrag: keine)
-  const expA2 = expectedResults(TASKS, A.final);
-  await expect(det.locator(".dfinal")).toHaveCount(0);   // gewählt und angekommen: kein Vermerk
-  for (let i = 0; i < 3; i++) {
-    const f2 = tasks.nth(i).locator(".dfb2");
-    if (i === 2) { await expect(f2).toHaveCount(0); continue; }
-    await expect(f2.locator(".fb-head")).toHaveText("Finale KI-Rückmeldung");
-    await expect(f2.locator("ul.fb-ok li")).toHaveText(expA2[i].covered);
-    await expect(f2.locator("ul.fb-miss li")).toHaveText(expA2[i].missing);
-    if (expA2[i].covered.length) await expect(f2.locator("p.fb-ok")).toHaveText("Gelingt schon:");
-    if (expA2[i].missing.length) await expect(f2.locator("p.fb-miss")).toHaveText("Hat gefehlt:");
-  }
-  await expect(det).not.toContainText("Weiterlernen");
-  expect(await aiMarks(tasks.nth(0).locator(".dfb2"))).toEqual(["true", "feedback-final", AI_SOURCE]);
-  // Lösungs-PDF aus der Übersicht: dieselbe Datei, die A nach der Abgabe bekam (gleicher sichtbarer Text, Test 3); Dateiname mit Klasse,
-  // Kürzel und Abgabedatum, nie mit dem Geburtstag
+  // keine finale KI-Rückmeldung (und kein Vermerk dazu)
+  await expect(det.locator(".dfinal, .dfb2")).toHaveCount(0);
+  await expect(det).not.toContainText("Finale KI-Rückmeldung");
+  // Lösungs-PDF aus der Übersicht: dieselben Lösungen, die A nach der Abgabe bekam (Test 2) – nur „Lösungen“ statt „Meine Lösungen“ und
+  // „Abgegebene Antwort:“; Dateiname mit Klasse, Kürzel und Abgabedatum, nie mit dem Geburtstag
   await expect(det.locator(".ddel button")).toHaveText(["Lösungs-PDF herunterladen", "Diesen Eintrag löschen"]);
   const [adl] = await Promise.all([page.waitForEvent("download"), det.locator("button.dpdf").click()]);
   const [dd, mm, yy] = gotA.split(".");
   expect(adl.suggestedFilename()).toBe(`Feibeitsblatt-Loesungen-${S.shown}-8b-MaxMu-${yy}-${mm}-${dd}.pdf`);
   const aBuf = await readFile(await adl.path());
   pdfStructure(aBuf);
-  expect(aBuf.toString("latin1")).toContain("/Metadata ");   // KI-Kennzeichnung wie bei der Schülerin
-  expect(pdfShownText(aBuf)).toBe(S.solA);
+  expect(aBuf.toString("latin1")).not.toContain("/Metadata ");   // keine KI-Kennzeichnung als XMP (nur Checkliste und Lösungsteil – ein sichtbarer Satz)
+  expect(pdfShownText(aBuf)).toBe(S.solA.replace("Meine Lösungen – ", "Lösungen – ").split("Meine Antwort (abgegebene Fassung):").join("Abgegebene Antwort:"));
   expect(pdfShownText(aBuf)).not.toContain(fmtBd(A.person.geburtsdatum));
   await expect(page.locator("#t-subs-status")).toHaveText("");
 
@@ -4023,7 +3975,7 @@ test("4 Lehrkraft: Anmelden → Abgaben eingeklappt (4 Spalten, sortiert) → Au
   await mains.nth(2).click();
   const detC = page.locator("#t-subs-body tr.details").nth(2);
   await expect(detC.locator(".moodle-hint:not(.dfinal)")).toHaveText("Ohne KI-Feedback zum Überarbeiten abgegeben – das KI-Feedback war nicht möglich (KI nicht erreichbar).");
-  await expect(detC.locator(".dfinal")).toHaveText("Die finale KI-Rückmeldung wurde beim Abgeben abgewählt.");   // C hat sie abgewählt
+  await expect(detC.locator(".dfinal")).toHaveCount(0);
   await expect(detC.locator(".dmeta")).toHaveText(/^Abgegeben am \d\d\.\d\d\.\d{4}, \d\d:\d\d · ohne KI-Feedback zum Überarbeiten · automatische Löschung ab dem \d\d\.\d\d\.\d{4}$/);
   await expect(detC.locator(".dtask").nth(0).locator("table.cmp thead th")).toHaveText(["Abgegebene Fassung (ohne KI-Feedback zum Überarbeiten)"]);
   const tdC = detC.locator(".dtask").nth(0).locator("table.cmp tbody td");
@@ -4032,9 +3984,10 @@ test("4 Lehrkraft: Anmelden → Abgaben eingeklappt (4 Spalten, sortiert) → Au
   await expect(detC.locator(".dfb")).toHaveCount(0);
   const [cdl] = await Promise.all([page.waitForEvent("download"), detC.locator("button.dpdf").click()]);
   const cText = pdfShownText(await readFile(await cdl.path()));
-  expect(cText).toContain("Ohne KI-Feedback zum Überarbeiten abgegeben – das KI-Feedback war nicht möglich (KI nicht erreichbar). Die finale KI-Rückmeldung wurde beim Abgeben abgewählt.");
-  expect(cText).not.toContain("Finale KI-Rückmeldung:");
-  expect(cText).not.toContain("Checkliste");   // zu diesem Blatt hat die Lehrkraft keine Checkliste bestätigt
+  expect(cText).toContain("Ohne KI-Feedback zum Überarbeiten abgegeben – das KI-Feedback war nicht möglich (KI nicht erreichbar).");
+  expect(cText).not.toContain("Finale KI-Rückmeldung");
+  expect(cText).toContain(SOL_CK_HEAD);   // die bestätigte Checkliste und die Musterlösungen der Lehrkraft
+  expect(cText).toContain("Musterlösung der Mock-KI zu Aufgabe 1.");
   await mains.nth(2).click();
 
   // D: Erstversuch ohne Überarbeitung → Hinweis, Spalte 1 = erste Fassung, Spalte 2 „(noch nicht überarbeitet)“, Feedback dabei
@@ -4046,8 +3999,8 @@ test("4 Lehrkraft: Anmelden → Abgaben eingeklappt (4 Spalten, sortiert) → Au
   const tdD = detD.locator(".dtask").nth(0).locator("table.cmp tbody td");
   expect(await tdD.nth(0).textContent()).toBe(D.first[0]);
   expect(await tdD.nth(1).textContent()).toBe("(noch nicht überarbeitet)");
-  const expD = expectedResults(TASKS, D.first);
-  await expect(detD.locator(".dtask").nth(0).locator(".dfb ul.fb-miss li")).toHaveText(expD[0].missing);
+  await expect(detD.locator(".dtask").nth(0).locator(".dfb ul.ck-list li .ck-text")).toHaveText(CK_MAIN[0]);
+  expect(await detD.locator(".dtask").nth(0).locator(".dfb ul.ck-list li").evaluateAll((l) => l.map((x) => x.classList.contains("ck-ok")))).toEqual(expectedCheck(CK_MAIN[0], D.first[0]));
   await expect(detD.locator("button.dpdf")).toHaveCount(0);   // ein Erstversuch hat noch keine abgegebene Fassung
   await expect(detD.locator(".dfb2")).toHaveCount(0);
   await mains.nth(3).click();
@@ -4060,11 +4013,10 @@ test("4 Lehrkraft: Anmelden → Abgaben eingeklappt (4 Spalten, sortiert) → Au
   expect(await bFirst.nth(0).textContent()).toBe(B.first[0]);
   expect(await bFirst.nth(1).textContent()).toBe(B.final[0] + "(unverändert)");
   const detB = page.locator("#t-subs-body tr.details").nth(0);
-  await expect(detB.locator(".dfb2 .fb-head")).toHaveText(["Finale KI-Rückmeldung", "Finale KI-Rückmeldung"]);   // auch ohne Überarbeitung: die finale Rückmeldung
+  await expect(detB.locator(".dfb2")).toHaveCount(0);
   const [bdl] = await Promise.all([page.waitForEvent("download"), detB.locator("button.dpdf").click()]);
   const bBuf = await readFile(await bdl.path()), bText = pdfShownText(bBuf);
-  expect(bText).toContain("Finale KI-Rückmeldung:");
-  expectFinalInPdf(bBuf.toString("latin1"), expectedResults(TASKS, B.final));
+  expectSolPdf(bBuf.toString("latin1"), B.final.map((x, i) => ({ answer: x, points: CK_MAIN[i], model: "Musterlösung der Mock-KI zu Aufgabe " + (i + 1) + "." })), "Abgegebene Antwort:");
   for (const x of ["gilt auch für", "KI-Feedback zur ersten Fassung", "Erste Fassung"]) expect(bText, x).not.toContain(x);
   expect(bText).not.toContain("nicht an die Lehrkraft übermittelt");
   expect(bdl.suggestedFilename()).toMatch(/^Feibeitsblatt-Loesungen-[A-Z0-9]{3}-[A-Z0-9]{3}-7a-OezgUen-\d{4}-\d\d-\d\d\.pdf$/);   // Umlaute als ASCII
@@ -4275,15 +4227,10 @@ test("4b Lehrkraft: Feibeitsblatt als PDF-Datei sichern → wieder hochladen →
 test("5 Datenbank enthält keinen Klartext der Abgaben; /api/sheet liefert nie die Aufträge an die KI", async ({ request }) => {
   // gespeicherte Umschläge (wrangler d1 execute auf derselben lokalen D1)
   const rows = await d1Query("SELECT id, sheet_code, received_at, envelope, stage, attempt FROM submissions ORDER BY id");
-  // die vom Server gespeicherte finale KI-Rückmeldung (A und B): nur als Umschlag wie eine Abgabe – kein Klartext der Stichpunkte
-  const fins = await d1Query("SELECT id, final_env FROM submissions ORDER BY id");
-  expect(fins.map((r) => r.final_env !== null)).toEqual([true, true, false, false]);   // A, B; C hat sie abgewählt, D nicht abgegeben
-  for (const r of fins.filter((x) => x.final_env !== null)) {
-    const env = JSON.parse(r.final_env);
-    expect(Object.keys(env).sort()).toEqual(["ct", "ek", "iv", "v"]);
-    for (const k of ["ct", "ek", "iv"]) expect(env[k]).toMatch(/^[A-Za-z0-9+/]+={0,2}$/);
-    for (const f of [...SOLUTION_LINES, "covered", "missing", "feibeitsblatt-final"]) expect(r.final_env, "Klartext „" + f + "“").not.toContain(f);
-  }
+  // eine finale KI-Rückmeldung gibt es nicht mehr; abgeschlossen (final_at) sind die Abgaben, zu denen die Lösungen geholt wurden (A, B, C)
+  const fins = await d1Query("SELECT id, final_env, final_at FROM submissions ORDER BY id");
+  expect(fins.map((r) => r.final_env)).toEqual([null, null, null, null]);
+  expect(fins.map((r) => r.final_at !== null)).toEqual([true, true, true, false]);
   expect(rows).toHaveLength(4);
   expect(rows.map((r) => r.stage)).toEqual(["final", "final", "final", "first"]);   // A (Erstversuch → Abgabe, eine Zeile), B, C, D
   for (const r of rows) expect(r.attempt).toMatch(ATTEMPT);
@@ -4328,10 +4275,9 @@ test("5 Datenbank enthält keinen Klartext der Abgaben; /api/sheet liefert nie d
     expect(res.status()).toBe(200);
     const body = await res.text();
     const j = JSON.parse(body);
-    expect(Object.keys(j.sheet).sort()).toEqual(["aiFeedback", "aiProvider", "aiRecipients", "aiTasks", "code", "escape", "finalWaitSec", "privacy", "publicKey", "tasks", "title"]);
-    expect(j.sheet.finalWaitSec).toBe(30);   // Wartezeit auf die finale KI-Rückmeldung (Vorgabe; Einstellung der Lehrkraft, siehe 7r)
+    expect(Object.keys(j.sheet).sort()).toEqual(["aiFeedback", "aiProvider", "aiRecipients", "aiTasks", "code", "escape", "privacy", "publicKey", "tasks", "title"]);
     expect(j.sheet.aiFeedback).toBe(true);
-    expect(j.sheet.aiTasks).toEqual([1, 2]);   // Aufgaben mit Auftrag an die KI (nur die Nummern, nie der Auftrag)
+    expect(j.sheet.aiTasks).toEqual([1, 2, 3]);   // Aufgaben mit bestätigter Checkliste (nur die Nummern, nie die Punkte oder der Auftrag)
     expect(j.sheet.escape).toBe(null);   // kein Finale eines Escape-Rooms
     expect(j.sheet.aiRecipients).toEqual([{ id: "custom:" + j.sheet.aiProvider, label: j.sheet.aiProvider + RECIPIENT_SUFFIX, transfer: "vom Betreiber dieser Seite beim Anbieter zu prüfen" }]);
     expect(j.sheet.privacy).toEqual({ retentionDays: DAYS });   // nur die Frist (ohne updatedAt; verantwortlich ist der Betreiber, fest in index.html)
@@ -4341,6 +4287,8 @@ test("5 Datenbank enthält keinen Klartext der Abgaben; /api/sheet liefert nie d
   }
   expect(S.sheetBodies.length).toBeGreaterThanOrEqual(5);
   for (const body of S.sheetBodies) for (const line of SOLUTION_LINES) expect(body).not.toContain(line);
+  for (const body of S.sheetBodies) for (const pt of CK_MAIN.flat()) expect(body).not.toContain(pt);   // auch nie die Checkliste
+  for (const body of S.sheetBodies) expect(body).not.toContain("Musterlösung der Mock-KI");          // … und nie der Lösungsteil
 });
 
 test("6 Falscher Türcode → allgemeine Meldung; falsches Passwort → Fehler", async ({ browser }) => {
@@ -4410,314 +4358,7 @@ test("7 Alle Abgaben löschen → Tabelle leer; Feibeitsblatt löschen → Code 
   expect(await d1Query("SELECT COUNT(*) AS n FROM sheet_files")).toEqual([{ n: 0 }]);
 });
 
-test("7b Schüler:in F: nur Aufgabe 2 überarbeitet, Aufgabe 1 nur ein Leerzeichen → die finale KI-Rückmeldung beurteilt trotzdem beide Aufgaben (alle mit Auftrag) und sagt, was gefehlt hat", async ({ browser }) => {
-  // eigenes kleines Blatt mit zwei Aufgaben mit Auftrag an die KI (das Blatt der früheren Tests ist gelöscht); am Ende wieder löschen
-  const t = await openPage(browser);
-  await teacherLogin(t.page, PW);
-  await t.page.click("#t-new");
-  await t.page.fill("#b-title", "Zweite Rückmeldung");
-  for (let i = 0; i < 2; i++) { await t.page.fill("#bq-" + (i + 1), TASKS[i].text); await t.page.fill("#bs-" + (i + 1), TASKS[i].solution); }
-  await t.page.click("#b-gen");
-  await expect(t.page.locator("#b-result")).toBeVisible();
-  await expect(t.page.locator("#ck-state")).toContainText("Vorschlag der KI");   // der Vorschlag der Checkliste ist schon da (eigene KI-Anfrage)
-  const shownF = (await t.page.locator("#b-res-code").textContent()).trim();
-  const TASKS_F = TASKS.slice(0, 2);
-  const F = { first: ["Das Gewissen ist eine innere Instanz.", "Ich habe einmal gelogen."], rev2: " Die Begründung: Lügen ist unfair." };
-  const s = await openPage(browser);
-  const { page } = s;
-  await enterCode(page, shownF);
-  await fillPerson(page, { vorname: "ina", nachname: "fe", geb: "--09-09", klasse: "8a" });
-  for (let i = 0; i < 2; i++) await typeAt(page, "#a-" + (i + 1), F.first[i]);
-  await mockReset();
-  await requestFeedback(page);
-  const exp1 = expectedResults(TASKS_F, F.first);
-  // Aufgabe 1: nur ein Leerzeichen am Ende (für den Server derselbe Text), Aufgabe 2 inhaltlich überarbeitet
-  await typeAt(page, "#a-1", " ");
-  await typeAt(page, "#a-2", F.rev2);
-  const finals = [F.first[0] + " ", F.first[1] + F.rev2];
-  await page.click("#submit-btn");
-  const dlg = await confirmDialog(page, "Jetzt abgeben?", true, { check: "none" });
-  expect(dlg).toContain(FINAL_DLG + RS_MOCK + FINAL_DLG_END);
-  for (const x of ["unverändert", "erste Feedback weiter", "nur diese"]) expect(dlg).not.toContain(x);
-  await expect(page.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
-  await expect(page.locator("#done-fb .fbbox")).toHaveCount(2, { timeout: 60_000 });
-  await expect(page.locator("#done-fb-status")).toHaveText("So sieht die KI deine abgegebene Fassung:");
-  const exp2 = expectedResults(TASKS_F, finals);
-  const read = async (n) => { const box = page.locator("#done-fb-" + n); return { covered: await box.locator("ul.fb-ok li").allTextContents(), missing: await box.locator("ul.fb-miss li").allTextContents() }; };
-  // beide Aufgaben neu beurteilt (die unveränderte Aufgabe 1 auch) – ohne Hinweis „unverändert“ und ohne Zählung
-  expect(exp2[0].missing.length).toBeGreaterThan(0);   // Plausibilität: bei Aufgabe 1 fehlt etwas
-  for (let n = 1; n <= 2; n++) {
-    expect(await read(n), "Aufgabe " + n).toEqual({ covered: exp2[n - 1].covered, missing: exp2[n - 1].missing });
-    await expect(page.locator("#done-fb-" + n + " .fb-sum")).toHaveCount(0);
-  }
-  expect(exp2[1].covered.length).toBeGreaterThan(exp1[1].covered.length);   // Plausibilität: die Begründung bringt einen „gut“-Stichpunkt mehr
-  await expect(page.locator("#done-fb-2 .fb-sub.fb-ok")).toHaveText("Das gelingt dir schon");
-  await expect(page.locator("#done-fb-1 .fb-sub.fb-miss")).toHaveText("Das hat gefehlt");
-  // die finale Rückmeldung speichert der Server selbst – verschlüsselt für die Lehrkraft zur Abgabe (stored) – dann kein Hinweis darunter;
-  // der Browser reicht nichts nach (kein stage „feedback2“), die Abgabe bleibt, wie sie angekommen ist
-  await page.waitForTimeout(300);
-  await expect(page.locator("#done-fb-teacher")).toBeHidden();
-  await expect(page.locator("#done-fb-retry-note")).toBeHidden();
-  expect(await fb2Posts(s)).toEqual([]);
-  const subF = await s.calls((r) => r.path === "/api/submit");
-  expect(subF.map((r) => [r.status, JSON.parse(r.reqBody).stage])).toEqual([[200, "first"], [200, "final"]]);
-  // genau eine weitere Anfrage an die KI – mit allen abgegebenen Antworten (kein „only“), im Final-Modus
-  const fbCalls = await s.calls((r) => r.path === "/api/feedback");
-  expect(fbCalls.map((r) => r.status)).toEqual([200, 200]);
-  expect(JSON.parse(fbCalls[1].body)).toMatchObject({ ok: true, final: true, stored: true });
-  const fb2Body = JSON.parse(fbCalls[1].reqBody);
-  const codeF = shownF.replace("-", ""), subBodyF = JSON.parse(subF[1].reqBody), [rowF] = await subRowsOf(codeF, fb2Body.attempt);
-  expect(JSON.parse(rowF.envelope)).toEqual(subBodyF.envelope);
-  const recF = await finalEnvOf(await teacherPriv(), rowF.final_env, rowF.envelope);
-  expect(recF.results).toEqual(JSON.parse(fbCalls[1].body).results);
-  expect(recF.results.map((f) => f.missing)).toEqual(exp2.map((e) => e.missing));   // was gefehlt hat – so, wie die Schülerin es sah
-  // Eine ältere, noch gecachte Seite (bzw. ein manipulierter Browser) mit stage „feedback2“: der Server ersetzt nichts mehr – auch keine
-  // untergeschobenen Antworten – und zählt nichts (kept: die Rückmeldung liegt schon bei der Abgabe)
-  const pubF = JSON.parse((await s.calls((r) => r.path === "/api/sheet/" + codeF))[0].body).sheet.publicKey;
-  const forged = await makeEnvelope(pubF, { v: 1, answers: [{ first: "untergeschoben", final: "untergeschoben" }] });
-  const fake = await page.evaluate(async (b) => { const r = await fetch("/api/submit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }); return [r.status, await r.json()]; },
-    { code: codeF, envelope: forged, stage: "feedback2", attempt: fb2Body.attempt, receivedAt: fb2Body.receivedAt });
-  expect(fake).toEqual([200, { ok: true, kept: true }]);
-  // eine neue Abgabe derselben Bearbeitung ersetzt die abgeschlossene Abgabe ebenso wenig
-  const relock = await page.evaluate(async (b) => { const r = await fetch("/api/submit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }); return [r.status, (await r.json()).code]; },
-    { code: codeF, envelope: forged, stage: "final", attempt: fb2Body.attempt });
-  expect(relock).toEqual([409, "final_locked"]);
-  const rowsF = await subRowsOf(codeF, fb2Body.attempt);
-  expect(rowsF.map((r) => [r.envelope, r.final_env])).toEqual([[rowF.envelope, rowF.final_env]]);   // unverändert
-  expect(Object.keys(fb2Body).sort()).toEqual(["answers", "attempt", "code", "final", "receivedAt", "recipients"]);
-  expect(fb2Body).toMatchObject({ answers: finals, final: true });
-  const msF = (await mockRequests()).filter((r) => r.kind !== "checklist");
-  expect(msF.map((r) => r.kind)).toEqual(["feedback", "final"]);
-  const prompt2 = msF[1].messages[1].content;
-  expect(prompt2).toContain("(Nummern: 1, 2):");
-  expect(prompt2).toContain("### Aufgabe 1");
-  expect(prompt2).toContain(F.first[0]);
-  expect(msF[1].messages[0].content).toContain("finale Rückmeldung nach der Abgabe");
-  expect(msF[1].messages[0].content).not.toContain("Checkliste");
-  // ein zweites Mal gibt es die finale Rückmeldung zu dieser Abgabe nicht (der Server merkt sie sich: final_done)
-  const again = await page.evaluate(async (b) => { const r = await fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }); return [r.status, (await r.json()).code]; }, fb2Body);
-  expect(again).toEqual([409, "final_done"]);
-  // PDF: je Aufgabe die finale Rückmeldung (schwarz) – nie die erste Fassung oder das Feedback zu ihr
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#done-pdf")]);
-  const sol = (await readFile(await dl.path())).toString("latin1");
-  expect(sol.split("(Finale KI-R\\374ckmeldung:) Tj").length - 1).toBe(2);
-  for (const x of ["gilt auch f", "(KI-Feedback zur ersten Fassung", "(Erste Fassung"]) expect(sol, x).not.toContain(x);
-  expectFinalInPdf(sol, exp2);
-  await closePage(s);
-  // aufräumen: das Blatt samt Abgabe löschen (die Tests 8 und 9 legen ihre eigenen Blätter an)
-  await t.page.click("#b-res-back");
-  await expect(t.page.locator("#t-sel-code")).toHaveText(shownF);
-  await t.page.click("#t-del-sheet");
-  await confirmDialog(t.page, "Feibeitsblatt löschen?");
-  await expect(t.page.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");
-  await closePage(t);
-});
-
-test("7p Finale KI-Rückmeldung für die Lehrkraft: der Server speichert sie selbst (verschlüsselt zur Abgabe) – hat er sie nicht gespeichert (stored:false, z. B. eine zweite gleichzeitige Anfrage derselben Abgabe), ein ruhiger Hinweis unter der Rückmeldung, die PDF-Datei enthält sie trotzdem; die Uhr des Geräts spielt dafür keine Rolle; nach einem Fehlschlag ist „Rückmeldung erneut anfordern“ nach Ablauf der Frist weg (auch nach dem Ruhezustand des Geräts, beim Zurückkehren bzw. durch die regelmäßige Prüfung) – ein Hinweis sagt es", async ({ browser }) => {
-  // eigenes Blatt mit einer Aufgabe mit Auftrag an die KI; am Ende wieder löschen
-  const t = await openPage(browser);
-  await teacherLogin(t.page, PW);
-  await t.page.click("#t-new");
-  await t.page.fill("#b-title", "Rückmeldung speichern");
-  await t.page.fill("#bq-1", TASKS[0].text);
-  await t.page.fill("#bs-1", TASKS[0].solution);
-  await t.page.click("#b-gen");
-  await expect(t.page.locator("#b-result")).toBeVisible();
-  const shownP = (await t.page.locator("#b-res-code").textContent()).trim(), codeP = shownP.replace("-", "");
-  const NOT_STORED = "Die finale KI-Rückmeldung ließ sich nicht an deine Lehrkraft übermitteln. Deine Abgabe ist davon nicht betroffen.";
-  const RETRY_LATE = "Seit deiner Abgabe sind mehr als 15 Minuten vergangen – eine finale KI-Rückmeldung ist jetzt nicht mehr möglich.";
-  const priv = await teacherPriv();
-  // Schüler:in bis zur Bestätigungsseite: Feedback holen, überarbeiten, abgeben. clock: Uhr der Seite per page.clock steuerbar (läuft sonst
-  // normal weiter); routes(xp): eigene Routen vor der Abgabe
-  const toDone = async (who, { clock = false, routes } = {}) => {
-    const x = await openPage(browser), xp = x.page;
-    if (clock) { await xp.clock.install(); await xp.reload(); await expect(xp.locator("#screen-start")).toHaveClass(/active/); }
-    await enterCode(xp, shownP);
-    await fillPerson(xp, who);
-    await typeAt(xp, "#a-1", "Das Gewissen ist eine innere Instanz.");
-    await requestFeedback(xp);
-    await typeAt(xp, "#a-1", " Es meldet sich, wenn ich lüge.");
-    if (routes) await routes(xp);
-    await submit(xp, { waitFinal: false });
-    return x;
-  };
-  // die finalen Anfragen einer Seite (Antworten als JSON) und ihre Abgabe in D1
-  const finals = async (x) => (await x.calls((e) => e.path === "/api/feedback")).filter((e) => JSON.parse(e.reqBody).final === true);
-  const rowOf = async (x) => {
-    const at = JSON.parse((await finals(x))[0].reqBody).attempt, rows = await subRowsOf(codeP, at);
-    expect(rows.map((r) => r.stage)).toEqual(["final"]);
-    const sent = JSON.parse((await x.calls((e) => e.path === "/api/submit" && JSON.parse(e.reqBody).stage === "final"))[0].reqBody);
-    expect(JSON.parse(rows[0].envelope)).toEqual(sent.envelope);   // die Abgabe selbst bleibt, wie sie angekommen ist
-    return rows[0];
-  };
-  const neutral = async (xp, sel) => expect(await xp.locator(sel).evaluate((e) => getComputedStyle(e).color))
-    .toBe(await xp.locator("#done-pdf-note").evaluate((e) => getComputedStyle(e).color));   // keine Erfolgs-, keine Alarmfarbe
-
-  /* P1: gespeichert (stored:true) → kein Hinweis; in D1 liegt sie verschlüsselt neben der unveränderten Abgabe; nichts nachgereicht */
-  const p0 = await toDone({ vorname: "pat", nachname: "pr", geb: "--11-12", klasse: "9a" });
-  await expect(p0.page.locator("#done-fb-list .fbbox")).toHaveCount(1, { timeout: 60_000 });
-  await p0.page.waitForTimeout(500);
-  await expect(p0.page.locator("#done-fb-teacher")).toBeHidden();
-  const f0 = await finals(p0);
-  expect(f0.map((e) => [e.status, JSON.parse(e.body).stored])).toEqual([[200, true]]);
-  const row0 = await rowOf(p0);
-  expect((await finalEnvOf(priv, row0.final_env, row0.envelope)).results).toEqual(JSON.parse(f0[0].body).results);
-  expect(await fb2Posts(p0)).toEqual([]);
-  await closePage(p0);
-
-  /* P1b: die Antwort sagt stored:false (Attrappe per page.route – die Antwort des Servers sonst unverändert) → ruhiger Hinweis unter der
-     Rückmeldung, kein weiterer Versuch, nichts nachgereicht; die PDF-Datei enthält die Rückmeldung trotzdem */
-  const p1 = await toDone({ vorname: "pia", nachname: "pe", geb: "--01-02", klasse: "9a" }, {
-    routes: (xp) => xp.route("**/api/feedback", async (route) => {
-      if (JSON.parse(route.request().postData() || "{}").final !== true) return route.fallback();
-      const res = await route.fetch();
-      return route.fulfill({ response: res, json: { ...(await res.json()), stored: false } });
-    }),
-  });
-  await expect(p1.page.locator("#done-fb-list .fbbox")).toHaveCount(1, { timeout: 60_000 });
-  await expect(p1.page.locator("#done-fb-status")).toHaveText("So sieht die KI deine abgegebene Fassung:");
-  await expect(p1.page.locator("#done-fb-teacher")).toHaveText(NOT_STORED);
-  await expect(p1.page.locator("#done-fb-teacher")).toHaveAttribute("role", "status");
-  await p1.page.waitForTimeout(2500);
-  expect((await finals(p1)).length).toBe(1);   // kein weiterer Versuch
-  expect(await fb2Posts(p1)).toEqual([]);
-  await expect(p1.page.locator("#done-fb-retry")).toBeHidden();
-  await expect(p1.page.locator("#done-fb-retry-note")).toBeHidden();
-  await neutral(p1.page, "#done-fb-teacher");
-  expect(await p1.page.locator("#done-fb-teacher").textContent()).not.toMatch(NO_TT);
-  // der Hinweis steht unter der Rückmeldung
-  expect(await p1.page.evaluate(() => !!(document.getElementById("done-fb-list").compareDocumentPosition(document.getElementById("done-fb-teacher")) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
-  const [dl1] = await Promise.all([p1.page.waitForEvent("download"), p1.page.click("#done-pdf")]);
-  expect((await readFile(await dl1.path())).toString("latin1")).toContain("(Finale KI-R\\374ckmeldung:) Tj");
-  await closePage(p1);
-
-  /* P1c: echt beim Server – zwei gleichzeitige finale Anfragen derselben Abgabe (z. B. aus einem zweiten Tab): Die KI antwortet beiden,
-     gespeichert wird nur die erste (eine Anweisung, atomar), die zweite bekommt stored:false → derselbe Hinweis. Die Mock-KI antwortet
-     dafür erst nach 4 s; die Anfrage des „zweiten Tabs“ geht 1 s vor der der Seite los */
-  let dup = null;
-  const p1c = await toDone({ vorname: "pep", nachname: "pk", geb: "--02-03", klasse: "9a" }, {
-    routes: async (xp) => {
-      await fetch(MOCK_URL + "/__mock/mode", { method: "POST", body: JSON.stringify({ mode: "ok", delayMs: 4000 }) });
-      await xp.route("**/api/feedback", async (route) => {
-        const body = route.request().postData() || "{}";
-        if (JSON.parse(body).final !== true || dup) return route.fallback();
-        dup = xp.request.post("/api/feedback", { data: JSON.parse(body) }).then(async (r) => [r.status(), await r.json()]);
-        await new Promise((r) => setTimeout(r, 1000));
-        return route.fallback();
-      });
-    },
-  });
-  try {
-    await expect(p1c.page.locator("#done-fb-list .fbbox")).toHaveCount(1, { timeout: 60_000 });
-    await expect(p1c.page.locator("#done-fb-teacher")).toHaveText(NOT_STORED);
-    const [dupStatus, dupBody] = await dup;
-    expect([dupStatus, dupBody.ok, dupBody.final, dupBody.stored]).toEqual([200, true, true, true]);   // die erste speichert
-    const f1c = await finals(p1c);
-    expect(f1c.map((e) => [e.status, JSON.parse(e.body).stored])).toEqual([[200, false]]);
-    expect(JSON.parse(f1c[0].body).results).toEqual(dupBody.results);
-    // in D1 genau eine Rückmeldung – die der ersten Anfrage; die Abgabe unverändert
-    const row1c = await rowOf(p1c);
-    expect((await finalEnvOf(priv, row1c.final_env, row1c.envelope)).results).toEqual(dupBody.results);
-    expect(await fb2Posts(p1c)).toEqual([]);
-    await neutral(p1c.page, "#done-fb-teacher");
-  } finally { await mockMode("ok"); }
-  await closePage(p1c);
-
-  /* P2: die KI braucht länger, und die Uhr des Geräts springt währenddessen 16 Minuten weiter, ohne Zeitgeber auszulösen (z. B. Tab im
-     Hintergrund, setSystemTime): Der Download wird frei (im Hintergrund wird weiter gewartet); was zählt, ist die Uhr des Servers – die
-     Rückmeldung kommt, wird gespeichert, kein Hinweis */
-  let releaseAi, aiHeld = 0;
-  const aiGate = new Promise((r) => { releaseAi = r; });
-  const p2 = await toDone({ vorname: "pit", nachname: "po", geb: "--03-04", klasse: "9a" }, {
-    clock: true,
-    routes: (xp) => xp.route("**/api/feedback", async (route) => { aiHeld++; await aiGate; return route.continue(); }),
-  });
-  await expect.poll(() => aiHeld, { timeout: 30_000 }).toBe(1);
-  await expect(p2.page.locator("#done-wait-text")).toHaveText(DONE_WAIT_TEXT);
-  await p2.page.clock.setSystemTime((await p2.page.evaluate(() => Date.now())) + 16 * 60e3);
-  // die Wartezeit des Downloads (30 s) ist damit auch um: der Download ist frei, im Hintergrund wird weiter gewartet
-  await expect(p2.page.locator("#done-wait-text")).toHaveText(doneWaitLate(false));
-  await expect(p2.page.locator("#done-pdf")).toBeEnabled();
-  releaseAi();
-  await expect(p2.page.locator("#done-fb-list .fbbox")).toHaveCount(1, { timeout: 60_000 });
-  await p2.page.waitForTimeout(1000);
-  await expect(p2.page.locator("#done-fb-teacher")).toBeHidden();
-  await expect(p2.page.locator("#done-fb-retry-note")).toBeHidden();
-  expect((await finals(p2)).map((e) => JSON.parse(e.body).stored)).toEqual([true]);
-  expect((await rowOf(p2)).final_env).not.toBeNull();
-  expect(await fb2Posts(p2)).toEqual([]);
-  await closePage(p2);
-
-  /* P3/P4: die finale Rückmeldung scheitert zuerst (502) → „Rückmeldung erneut anfordern“, innerhalb der Frist ohne Hinweis am Knopf. Dann
-     der Ruhezustand des Geräts: Die Wanduhr springt 16 Minuten weiter, ohne dass ein Zeitgeber abläuft (Uhr angehalten, setSystemTime) –
-     ein Zeitgeber allein käme erst viel später. toRetry führt bis dahin; ai() zählt die KI-Anfragen. */
-  const toRetry = async (who) => {
-    let ai = 0;
-    const x = await toDone(who, {
-      clock: true,
-      routes: (xp) => xp.route("**/api/feedback", (route) => (++ai === 1
-        ? route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ ok: false, error: "Die KI hat gerade nicht geantwortet.", code: "ai_error" }) })
-        : route.continue())),
-    });
-    const retry = x.page.locator("#done-fb-retry"), note = x.page.locator("#done-fb-retry-note");
-    await expect(retry).toBeVisible({ timeout: 30_000 });
-    await expect(x.page.locator("#done-fb-status")).toContainText("Deine Abgabe ist davon nicht betroffen – du kannst die Rückmeldung noch einmal anfordern.");
-    await expect(retry).toHaveAttribute("aria-describedby", "done-fb-retry-note");
-    await x.page.waitForTimeout(300);
-    await expect(note).toBeHidden();   // noch innerhalb der Frist
-    const now = await x.page.evaluate(() => Date.now());
-    await x.page.clock.pauseAt(now + 5000);
-    await x.page.clock.setSystemTime(now + 16 * 60e3);
-    return { ...x, retry, note, ai: () => ai };
-  };
-  /* P3: beim Zurückkehren (visibilitychange) rechnet die Seite die Frist nach: Der Server nähme keine Anfrage mehr an – der Knopf
-     verschwindet, ein ruhiger Hinweis sagt es; kein Dialog, keine weitere Anfrage an die KI, nichts nachgereicht */
-  const p3 = await toRetry({ vorname: "pam", nachname: "pu", geb: "--05-06", klasse: "9a" });
-  const { retry, note } = p3;
-  await p3.page.waitForTimeout(300);
-  await expect(note).toBeHidden();   // ohne Ereignis und ohne Zeitgeber (angehaltene Uhr) noch nichts
-  await expect(retry).toBeVisible();
-  await p3.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await p3.page.clock.runFor(200);   // liveFill: erst einblenden, nach 80 ms füllen
-  await expect(note).toHaveText(RETRY_LATE);
-  await expect(retry).toBeHidden();
-  await expect(p3.page.locator("#done-fb-status")).toHaveText("Die KI hat gerade nicht geantwortet. Deine Abgabe ist davon nicht betroffen.");   // kein Angebot mehr
-  await p3.page.clock.resume();
-  await expect(note).toHaveAttribute("role", "status");
-  await neutral(p3.page, "#done-fb-retry-note");
-  expect(await note.textContent()).not.toMatch(NO_TT);
-  await expect(p3.page.locator("#dlg.open")).toHaveCount(0);   // kein Dialog
-  await p3.page.waitForTimeout(1000);
-  await expect(p3.page.locator("#done-fb-list .fbbox")).toHaveCount(0);
-  expect(await fb2Posts(p3)).toEqual([]);
-  expect(p3.ai()).toBe(1);
-  expect((await rowOf(p3)).final_env).toBeNull();   // beim Server liegt keine Rückmeldung (der Versuch erreichte ihn nie)
-  // die PDF-Datei gibt es trotzdem – ohne Rückmeldung (keine Checkliste hinterlegt)
-  const [dl3] = await Promise.all([p3.page.waitForEvent("download"), p3.page.click("#done-pdf")]);
-  expect(pdfShownText(await readFile(await dl3.path()))).toContain("Die finale KI-Rückmeldung lag beim Herunterladen nicht vor.");
-  await closePage(p3);
-
-  /* P4: ohne Ereignis (das Fenster blieb sichtbar und im Fokus) findet die regelmäßige Prüfung (höchstens alle 15 s) die abgelaufene Frist */
-  const p4 = await toRetry({ vorname: "pol", nachname: "pa", geb: "--07-08", klasse: "9a" });
-  await p4.page.clock.runFor(16_000);
-  await expect(p4.note).toHaveText(RETRY_LATE);
-  await expect(p4.retry).toBeHidden();
-  await expect(p4.page.locator("#done-fb-status")).not.toContainText("noch einmal anfordern");
-  await expect(p4.page.locator("#dlg.open")).toHaveCount(0);
-  expect(await fb2Posts(p4)).toEqual([]);
-  expect(p4.ai()).toBe(1);
-  await closePage(p4);
-
-  // aufräumen: das Blatt samt Abgaben löschen
-  await t.page.click("#b-res-back");
-  await expect(t.page.locator("#t-sel-code")).toHaveText(shownP);
-  await t.page.click("#t-del-sheet");
-  await confirmDialog(t.page, "Feibeitsblatt löschen?");
-  await expect(t.page.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");
-  await closePage(t);
-});
-
-test("7h Tageskontingent der KI aufgebraucht (503 ai_quota): Q bekommt sofort den Weg ohne KI-Feedback (kein automatischer Versuch, keine finale KI-Rückmeldung angeboten), R nach der Abgabe keine Wiederholung der finalen Rückmeldung; die Lehrkraft sieht den Grund", async ({ browser }) => {
+test("7h Tageskontingent der KI aufgebraucht (503 ai_quota): Q bekommt sofort den Weg ohne KI-Feedback (kein automatischer Versuch), R gibt nach dem ersten Feedback ab (danach geht nichts an die KI); die Lehrkraft sieht den Grund", async ({ browser }) => {
   const t = await openPage(browser);
   const tp = t.page;
   await teacherLogin(tp, PW);
@@ -4726,6 +4367,7 @@ test("7h Tageskontingent der KI aufgebraucht (503 ai_quota): Q bekommt sofort de
   for (let i = 0; i < 2; i++) { await tp.fill("#bq-" + (i + 1), TASKS[i].text); await tp.fill("#bs-" + (i + 1), TASKS[i].solution); }
   await clickGen(tp);
   await expect(tp.locator("#b-result")).toBeVisible();
+  await confirmChecklist(tp, { solution: false });
   const shownQ = (await tp.locator("#b-res-code").textContent()).trim();
   const quota = (route) => route.fulfill({ status: 503, contentType: "application/json",
     body: JSON.stringify({ ok: false, error: "Das KI-Kontingent für heute ist aufgebraucht. Morgen geht es wieder.", code: "ai_quota", aiCode: "DAILY_LIMIT" }) });
@@ -4746,7 +4388,7 @@ test("7h Tageskontingent der KI aufgebraucht (503 ai_quota): Q bekommt sofort de
   for (let i = 0; i < 2; i++) await typeAt(page, "#a-" + (i + 1), Q.first[i]);
   await page.route("**/api/feedback", quota);
   await page.click("#fb-btn");
-  const RS_CF_GROQ = "Deine Antworten gehen – ohne Namenskürzel, Geburtstag und Klasse – über den Server dieser Seite an den KI-Dienst „" + CF_RECIPIENT + "“. " +
+  const RS_CF_GROQ = "Nur deine Antworten zu den Aufgaben 1 und 2 gehen – ohne Namenskürzel, Geburtstag und Klasse – über den Server dieser Seite an den KI-Dienst „" + CF_RECIPIENT + "“. " +
     "Nur wenn dieser Dienst nicht antwortet, ausgelastet ist, sein Tageskontingent aufgebraucht hat oder kein brauchbares Feedback liefert, geht dieselbe Anfrage danach an „" + GROQ_RECIPIENT + "“. " +
     "Bei Cloudflare ist die KI-Verarbeitung auch außerhalb der EU möglich. Die übrigen Dienste mit Sitz in den USA verarbeiten deine Texte außerhalb der EU.";
   expect(await confirmDialog(page, "KI-Feedback anfordern?")).toContain(RS_CF_GROQ + "\n");
@@ -4776,23 +4418,21 @@ test("7h Tageskontingent der KI aufgebraucht (503 ai_quota): Q bekommt sofort de
   await expect(page.locator("#ed-steps-list li")).toHaveText(STEPS_AI);   // Kontingent erneuert: wieder „(freiwillig, empfohlen)“
   expect(JSON.parse(await page.evaluate((k) => localStorage.getItem(k), dKey))).toMatchObject({ fbUnavailable: "", fbUnavailableDay: "", fbFails: 1 });
   await page.click("#submit-btn");
-  // der Grund ist nicht mehr das Kontingent: die finale KI-Rückmeldung wird wieder angeboten
-  expect(await confirmDialog(page, "Ohne KI-Feedback abgeben?", false, { check: "none" })).toBe(noFbDialog("Anfrage nicht abgeschlossen", RS_CF_GROQ));
+  // der Grund ist nicht mehr das Kontingent
+  expect(await confirmDialog(page, "Ohne KI-Feedback abgeben?", false, { check: "none" })).toBe(noFbDialog("Anfrage nicht abgeschlossen"));
   // heute noch einmal versucht: wieder aufgebraucht – jetzt gilt der Grund wieder
   await page.click("#fb-btn");
   await confirmDialog(page, "KI-Feedback anfordern?");
   await expect(page.locator("#fb-fallback")).toHaveText(QUOTA_FALLBACK);
   await page.click("#submit-btn");
-  // Kontingent aufgebraucht: keine finale KI-Rückmeldung angeboten (kein Kästchen), nichts geht an die KI
-  expect(await confirmDialog(page, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe("Das KI-Feedback hat bisher nicht geklappt (" + QUOTA_REASON + ")." +
-    NO_FB_TAIL.replace("später", "morgen") + " Bei der Abgabe geht nichts an die KI.");
+  // Kontingent aufgebraucht: „morgen“, nichts geht an die KI
+  expect(await confirmDialog(page, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe(noFbDialog(QUOTA_REASON));
   await expect(page.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
-  await expect(page.locator("#done-fb")).toBeHidden();
-  await expect(page.locator("#done-wait")).toBeHidden();
-  expect((await s.calls((r) => r.path === "/api/feedback")).length).toBe(2);   // keine finale Anfrage
+  await expect(page.locator("#done-wait")).toBeHidden({ timeout: 30_000 });
+  expect((await s.calls((r) => r.path === "/api/feedback")).length).toBe(2);   // nach der Abgabe keine Anfrage
   await closePage(s);
 
-  // R: bekommt das erste Feedback, überarbeitet und gibt ab – die finale Rückmeldung trifft auf das aufgebrauchte Kontingent
+  // R: bekommt das erste Feedback, überarbeitet und gibt ab – danach geht nichts mehr an die KI (das aufgebrauchte Kontingent spielt keine Rolle)
   const R = { input: { vorname: "rosa", nachname: "ro", geb: "--12-12", klasse: "8a" }, first: ["Eine innere Stimme.", "Ich habe geschummelt."] };
   const s2 = await openPage(browser);
   const p2 = s2.page;
@@ -4803,13 +4443,9 @@ test("7h Tageskontingent der KI aufgebraucht (503 ai_quota): Q bekommt sofort de
   await typeAt(p2, "#a-2", " Das war unfair.");
   await p2.route("**/api/feedback", quota);
   await submit(p2);
-  await expect(p2.locator("#done-fb-status")).toHaveText("Das KI-Kontingent für heute ist aufgebraucht – eine finale KI-Rückmeldung gibt es diesmal nicht. Deine Abgabe ist davon nicht betroffen.", { timeout: 30_000 });
-  await expect(p2.locator("#done-fb-retry")).toBeHidden();
-  await expect(p2.locator("#done-wait")).toBeHidden();
-  await expect(p2.locator("#done-pdf")).toBeEnabled();   // der Download wartet nicht auf einen neuen Versuch
   await p2.waitForTimeout(500);
-  expect((await s2.calls((r) => r.path === "/api/feedback")).map((r) => r.status)).toEqual([200, 503]);
-  expect((await s2.calls((r) => r.path === "/api/submit")).length).toBe(2);   // Erstversuch + Abgabe – keine finale Rückmeldung, nichts nachgereicht
+  expect((await s2.calls((r) => r.path === "/api/feedback")).map((r) => r.status)).toEqual([200]);
+  expect((await s2.calls((r) => r.path === "/api/submit")).length).toBe(2);   // Erstversuch + Abgabe – nichts nachgereicht
   await closePage(s2);
 
   // Lehrkraft: Q mit Grund, R wie gewohnt; danach aufräumen
@@ -4820,14 +4456,14 @@ test("7h Tageskontingent der KI aufgebraucht (503 ai_quota): Q bekommt sofort de
   const notes = tp.locator("#t-subs-body tr.details .moodle-hint:not(.dfinal)");
   await expect(notes).toHaveCount(1);
   await expect(notes).toHaveText("Ohne KI-Feedback zum Überarbeiten abgegeben – das KI-Feedback war nicht möglich (" + QUOTA_REASON + ").");
-  // R: gewählt, aber keine finale Rückmeldung – Details und Lösungs-PDF aus der Übersicht sagen das (Q wurde sie nicht angeboten)
-  await expect(tp.locator("#t-subs-body tr.details .dfinal")).toHaveText(["Die finale KI-Rückmeldung wurde nicht an die Lehrkraft übermittelt."]);
+  // keine finale KI-Rückmeldung (und kein Vermerk dazu); R: Lösungs-PDF aus der Übersicht mit der bestätigten Checkliste
+  await expect(tp.locator("#t-subs-body tr.details .dfinal, #t-subs-body tr.details .dfb2")).toHaveCount(0);
   const detR = tp.locator("#t-subs-body tr.details").nth(1);
-  await expect(detR.locator(".dfb2")).toHaveCount(0);
   const [rdl] = await Promise.all([tp.waitForEvent("download"), detR.locator("button.dpdf").click()]);
   const rText = pdfShownText(await readFile(await rdl.path()));
-  expect(rText).toContain("Eine finale KI-Rückmeldung wurde nicht an die Lehrkraft übermittelt.");
-  for (const x of ["Finale KI-Rückmeldung:", "KI-Rückmeldung zur abgegebenen Fassung:", "KI-Feedback zur ersten Fassung", "Erste Fassung", "Gelingt schon:", "Tipp:", "Checkliste"]) expect(rText, x).not.toContain(x);   // dann gar keine Rückmeldung
+  expect(rText).toContain(SOL_CK_HEAD);
+  expect(rText).not.toContain(SOL_MODEL_HEAD);   // nur die Checkliste ist bestätigt, der Lösungsteil nicht
+  for (const x of ["Finale KI-Rückmeldung", "KI-Rückmeldung zur abgegebenen Fassung:", "KI-Feedback zur ersten Fassung", "Erste Fassung", "Gelingt schon:", "Tipp:"]) expect(rText, x).not.toContain(x);
   await tp.click("#t-del-sheet");
   await confirmDialog(tp, "Feibeitsblatt löschen?");
   await expect(tp.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");
@@ -4838,7 +4474,7 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   const t = await openPage(browser);
   const tp = t.page;
   await teacherLogin(tp, PW);
-  const makeSheet = async (title, rows) => {
+  const makeSheet = async (title, rows, ck = true) => {
     await tp.click("#t-new");
     await tp.fill("#b-title", title);
     for (let i = 0; i < rows.length; i++) {
@@ -4847,6 +4483,8 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
     }
     await clickGen(tp);
     await expect(tp.locator("#b-result")).toBeVisible();
+    if (ck) await confirmChecklist(tp, { solution: false });   // ohne bestätigte Checkliste gäbe es kein KI-Feedback
+    else await expect(tp.locator("#ck-save")).toBeEnabled({ timeout: 60_000 });   // Vorschlag da, bleibt unbestätigt
     return (await tp.locator("#b-res-code").textContent()).trim();
   };
   const shownG = await makeSheet("Freiwillig", TASKS.slice(0, 2));
@@ -4867,8 +4505,7 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   const toTeacherUnavailable = " Deine Antworten gehen verschlüsselt an deine Lehrkraft; sie sieht, dass das KI-Feedback nicht möglich war.";
   const draftOf = (page) => page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("feibeitsblatt:draft:")))));
   const NOT_DONE_NOTE = "Ohne KI-Feedback zum Überarbeiten abgegeben – das KI-Feedback war nicht möglich (Anfrage nicht abgeschlossen).";
-  const NOT_DONE_PDF = "Ohne KI-Feedback zum Überarbeiten abgegeben – das KI-Feedback war nicht möglich (Anfrage nicht abgeschlossen). Die finale KI-Rückmeldung wurde beim Abgeben abgewählt.";
-  const DESELECTED = "Die finale KI-Rückmeldung wurde beim Abgeben abgewählt.";
+  const NOT_DONE_PDF = NOT_DONE_NOTE;
   const busyDialogStart = "Deine Anfrage um KI-Feedback läuft noch. Gibst du jetzt ab, wird sie abgebrochen. Was schon gesendet wurde, hat der KI-Dienst bereits erhalten.";
 
   // G: Abschluss-Text, Hinweis und Datenschutz nennen die Freiwilligkeit; „Abgeben“ geht sofort – aber nicht mit lauter leeren Feldern
@@ -4876,8 +4513,9 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   const s = await student(G);
   const { page } = s;
   await expect(page.locator("#fin-text")).toHaveText(FIN_TEXT);
-  // zwei Aufgaben mit Auftrag an die KI → auch Buttons „KI-Feedback nur zu dieser Aufgabe“ (7t): der Hinweis nennt beide Wege
-  await expect(page.locator("#privacy")).toContainText("Das KI-Feedback ist freiwillig: Nur wenn du auf „KI um ein Feedback bitten“ (später „KI-Feedback zu den übrigen Aufgaben“) oder bei einer Aufgabe auf „KI-Feedback nur zu dieser Aufgabe“ klickst und das bestätigst, gehen deine Antworten zum Überarbeiten an eine KI – beim Button einer Aufgabe nur deine Antwort zu dieser Aufgabe, beim Button unten deine Antworten zu den Aufgaben, zu denen du noch kein KI-Feedback hast; du kannst auch ohne KI-Feedback abgeben, ohne dass dir daraus ein Nachteil entsteht.");
+  // zwei Aufgaben mit bestätigter Checkliste → auch Buttons „KI-Feedback nur zu dieser Aufgabe“ (7t): der Hinweis nennt beide Wege
+  await expect(page.locator("#privacy")).toContainText("Das KI-Feedback ist freiwillig: Nur wenn du auf „KI um ein Feedback bitten“ oder bei einer Aufgabe auf „KI-Feedback nur zu dieser Aufgabe“ klickst, gehen deine Antworten an eine KI – sie vergleicht sie mit der Checkliste deiner Lehrkraft (beim Button einer Aufgabe nur deine Antwort zu dieser Aufgabe); vor dem ersten KI-Feedback zu einer Aufgabe fragt diese Seite nach. " +
+    "Zu jeder Aufgabe geht das bis zu 5-mal (beim Lückentext 3-mal), und mit „Ausführlichere Hinweise erhalten“ geht die geprüfte Antwort noch einmal an die KI. Du kannst auch ohne KI-Feedback abgeben, ohne dass dir daraus ein Nachteil entsteht.");
   await expect(page.locator("#privacy")).toContainText("Gibst du ohne KI-Feedback ab, wird nur deine Abgabe gespeichert (ebenso verschlüsselt, mit dem Vermerk „ohne KI-Feedback“ und – falls das KI-Feedback nicht möglich war – dem Grund).");
   await expect(page.locator("#submit-btn")).toBeEnabled();
   await expect(page.locator("#submit-btn")).toHaveAccessibleDescription(SUBMIT_HINT_NO_FB);
@@ -4893,23 +4531,23 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   await expect(page.locator("#dlg-ok")).toHaveText("Ohne KI-Feedback abgeben");
   await expect(page.locator("#dlg-cancel")).toHaveText("Weiterschreiben");
   const dlg = await confirmDialog(page, "Ohne KI-Feedback abgeben?", false);
-  // auch ohne KI-Feedback bietet der Dialog die finale KI-Rückmeldung an (vorausgewählt, abwählbar) und nennt die Empfänger
-  expect(dlg).toBe("Achtung: Aufgabe 2 ist noch leer.\nDu hast kein KI-Feedback angefordert. Das ist in Ordnung: " + FB_VOLUNTARY + "\nNach der Abgabe kannst du deine Antworten nicht mehr ändern. Deine Antworten gehen verschlüsselt an deine Lehrkraft; sie sieht, dass du ohne KI-Feedback abgegeben hast.\n" +
-    FINAL_DLG + RS_MOCK + FINAL_DLG_END);
+  // nach der Abgabe geht nichts an die KI (keine finale KI-Rückmeldung mehr)
+  expect(dlg).toBe("Achtung: Aufgabe 2 ist noch leer.\nDu hast kein KI-Feedback angefordert. Das ist in Ordnung: " + FB_VOLUNTARY + "\nNach der Abgabe kannst du deine Antworten nicht mehr ändern. Deine Antworten gehen verschlüsselt an deine Lehrkraft; sie sieht, dass du ohne KI-Feedback abgegeben hast. An die KI wird nichts gesendet.\n" + SUBMIT_AFTER);
   await expect(page.locator("#submit-btn")).toBeFocused();
   // Umkehrbar bis zur Abgabe: der Feedback-Dialog nennt die Freiwilligkeit (hier abgebrochen)
   await page.click("#fb-btn");
-  expect(await confirmDialog(page, "Noch nicht alles beantwortet", false)).toContain(FB_VOLUNTARY);   // Aufgabe 2 ist leer
+  expect(await confirmDialog(page, "KI-Feedback zu Aufgabe 1 anfordern?", false)).toMatch(new RegExp("^Aufgabe 2 geht diesmal nicht mit \\(noch leer oder seit dem letzten KI-Feedback unverändert\\)\\.\\n" + reEsc(FB_VOLUNTARY)));   // Aufgabe 2 ist leer
   await page.click("#submit-btn");
-  await confirmDialog(page, "Ohne KI-Feedback abgeben?", true, { check: "none" });   // G wählt auch die finale KI-Rückmeldung ab: nichts an die KI
+  await confirmDialog(page, "Ohne KI-Feedback abgeben?", true, { check: "none" });   // nichts an die KI
   await expect(page.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
-  await expect(page.locator("#done-fb")).toBeHidden();
+  await expect(page.locator("#done-wait")).toBeHidden({ timeout: 30_000 });
   expect(await s.calls((r) => r.path === "/api/feedback")).toEqual([]);
-  expect((await mockState()).count).toBe(0);
+  expect((await mockState()).requests.filter((r) => r.kind !== "solution" && r.kind !== "checklist")).toEqual([]);
   const subs = await s.calls((r) => r.path === "/api/submit");
   expect(subs.map((r) => [r.status, JSON.parse(r.reqBody).stage])).toEqual([[200, "final"]]);   // kein Erstversuch
   const solG = await solutionsPdfText(page);
-  expect(solG).toContain("Ohne KI-Feedback zum Überarbeiten abgegeben. Die finale KI-Rückmeldung wurde beim Abgeben abgewählt.");
+  expect(solG).toContain("Ohne KI-Feedback zum Überarbeiten abgegeben.");
+  expect(solG).toContain(SOL_CK_HEAD);   // die bestätigte Checkliste der Lehrkraft
   expect(solG).not.toMatch(/nicht möglich|KI-Feedback zur|KI-Rückmeldung zur|Gelingt schon|Tipp:/);
   await closePage(s);
 
@@ -4923,7 +4561,7 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   await p2.route("**/api/feedback", async (route) => { await gate; await route.continue(); });
   await p2.click("#fb-btn");
   await confirmDialog(p2, "KI-Feedback anfordern?");
-  await expect(p2.locator("#fb-status")).toContainText("Die KI arbeitet");
+  await expect(p2.locator("#fb-status")).toContainText("Die KI prüft");
   // die Statuszeile steht direkt unter dem Button – nicht erst unter dem langen Datenschutzhinweis
   expect(await p2.$eval("#fb-btn", (b) => b.nextElementSibling.id)).toBe("fb-status");
   const [fbBox, stBox] = [await p2.locator("#fb-btn").boundingBox(), await p2.locator("#fb-status").boundingBox()];
@@ -4937,14 +4575,13 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   await expect(p2.locator("#t-1 .fbbox")).toBeVisible({ timeout: 60_000 });   // hinter dem Dialog angekommen …
   await p2.waitForTimeout(200);
   await expect(p2.locator("#dlg-cancel")).toBeFocused();                       // … ohne den Fokus aus dem Dialog zu holen
-  expect(await confirmDialog(p2, "Ohne KI-Feedback abgeben?")).toBe(busyDialogStart + "\nNach der Abgabe kannst du deine Antworten nicht mehr ändern." + toTeacherUnavailable + "\n" + FINAL_DLG + RS_MOCK + FINAL_DLG_END);
+  expect(await confirmDialog(p2, "Ohne KI-Feedback abgeben?")).toBe(busyDialogStart + "\nNach der Abgabe kannst du deine Antworten nicht mehr ändern." + toTeacherUnavailable + " Bei der Abgabe geht nichts mehr an die KI.\n" + SUBMIT_AFTER);
   await expect(p2.locator("#submit-status")).toHaveText("Gerade ist dein KI-Feedback angekommen – es steht jetzt unter deinen Antworten. Abgegeben wurde noch nichts: Lies es dir durch, überarbeite, wenn du möchtest, und klicke dann erneut auf „Abgeben“.");
   await expect(p2.locator("#revise-hint")).toBeFocused();   // der beim Eintreffen unterdrückte Fokuswechsel wird nachgeholt
   await expect(p2.locator("#screen-editor")).toHaveClass(/active/);
   await p2.unroute("**/api/feedback");
   await expect.poll(async () => (await s2.calls((r) => r.path === "/api/submit")).map((r) => JSON.parse(r.reqBody).stage), { timeout: 30_000 }).toEqual(["first"]);
   await submit(p2);   // jetzt normal mit KI-Feedback („Jetzt abgeben?“)
-  await expect(p2.locator("#done-fb-status")).toHaveText("So sieht die KI deine abgegebene Fassung:", { timeout: 60_000 });   // finale Rückmeldung (vor dem Schließen)
   await closePage(s2);
 
   // I: ein gescheiterter Versuch → die Abgabe ohne Feedback gilt nicht als „ohne Anfrage“; Zwischenstand-PDF und Dialog sagen es
@@ -4960,7 +4597,7 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   await expect(p4.locator("#submit-hint")).toHaveText(SUBMIT_HINT_NO_FB);
   expect(await draftPdfText(p4)).toContain("Stand: 2 von 2 Aufgaben mit Text · KI-Feedback bisher nicht geklappt (Anfrage nicht abgeschlossen)");
   await p4.click("#submit-btn");
-  expect(await confirmDialog(p4, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe(noFbDialog("Anfrage nicht abgeschlossen", RS_MOCK));
+  expect(await confirmDialog(p4, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe(noFbDialog("Anfrage nicht abgeschlossen"));
   await expect(p4.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
   expect(await solutionsPdfText(p4)).toContain(NOT_DONE_PDF);
   expect((await s4.calls((r) => r.path === "/api/submit")).map((r) => JSON.parse(r.reqBody).stage)).toEqual(["final"]);
@@ -4985,7 +4622,7 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   await mockReset();
   await p5.click("#fb-btn");
   await confirmDialog(p5, "KI-Feedback anfordern?");
-  await expect(p5.locator("#fb-status")).toContainText("Die KI arbeitet");
+  await expect(p5.locator("#fb-status")).toContainText("Die KI prüft");
   expect(await p5.$eval("#a-1", (e) => e.readOnly)).toBe(true);
   await p5.click("#submit-btn");
   expect(await confirmDialog(p5, "Ohne KI-Feedback abgeben?")).toContain("Was schon gesendet wurde, hat der KI-Dienst bereits erhalten.");
@@ -4993,7 +4630,7 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   await expect(p5.locator("#screen-editor")).toHaveClass(/active/);
   expect(await p5.$eval("#a-1", (e) => e.readOnly)).toBe(false);   // wieder schreibbar …
   await expect(p5.locator("#fb-btn")).toBeEnabled();                // … Feedback wieder möglich …
-  await expect(p5.locator("#fb-status")).toHaveText("");            // … und kein „Die KI arbeitet …“ mehr
+  await expect(p5.locator("#fb-status")).toHaveText("");            // … und kein „Die KI prüft …“ mehr
   await expect(p5.locator("#submit-btn")).toBeEnabled();
   await expect(p5.locator("#ed-steps-list li")).toHaveText(STEPS_AI);   // der Kasten steht wieder auf „Aufgaben bearbeiten“
   await expect(p5.locator("#ed-steps-list li.cur")).toHaveText(STEPS_AI[0]);
@@ -5004,7 +4641,7 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   await expect(p5.locator("#t-1 .fbbox")).toBeHidden();
   expect(JSON.parse(await p5.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("feibeitsblatt:draft:")))))).toMatchObject({ fbFails: 1, feedback: null });
   await p5.click("#submit-btn");
-  expect(await confirmDialog(p5, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe(noFbDialog("Anfrage nicht abgeschlossen", RS_MOCK));
+  expect(await confirmDialog(p5, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe(noFbDialog("Anfrage nicht abgeschlossen"));
   await expect(p5.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
   await p5.waitForTimeout(300);
   const subsJ = await s5.calls((r) => r.path === "/api/submit");
@@ -5030,15 +4667,14 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   const NO_AI_SET = "Ein KI-Dienst ist für dieses Feibeitsblatt gerade nicht eingerichtet – deine Antworten gehen an keine KI.";
   await expect(p6.locator("#privacy")).toContainText(NO_AI_SET + " Richtet deine Lehrkraft einen ein, nennt dir diese Seite ihn, bevor etwas gesendet wird.");
   await expect(p6.locator("#privacy")).not.toContainText("KI-Dienst deiner Lehrkraft");
-  await expect(p6.locator("#privacy")).not.toContainText("finale KI-Rückmeldung");   // ohne KI-Dienst nichts ankündigen, was nicht kommt
-  await expect(p6.locator("#submit-hint")).toHaveText("Du kannst auch ohne KI-Feedback abgeben. Deine Antworten werden verschlüsselt; nur deine Lehrkraft kann sie lesen.");
+  await expect(p6.locator("#submit-hint")).toHaveText(SUBMIT_HINT_NO_FB);
   await expect(p6.locator("#privfull-ed")).toContainText(NO_AI_SET);   // derselbe Inhalt wie im ausführlichen Hinweis
   await expect(p6.locator("#ed-steps-list li").nth(1)).toHaveText(STEP_FB_BLOCKED);   // schon vor dem ersten Klick erkennbar
   await expect(p6.locator("#ed-steps-list li.cur")).toHaveText(STEPS_AI[0]);
   for (let i = 0; i < 2; i++) await typeAt(p6, "#a-" + (i + 1), K.first[i]);
   await p6.click("#submit-btn");
-  // ohne Empfänger: keine finale KI-Rückmeldung angeboten (kein Kästchen)
-  expect(await confirmDialog(p6, "Ohne KI-Feedback abgeben?", false, { check: "none" })).toBe("Das KI-Feedback ist gerade nicht möglich (KI nicht eingerichtet). Du kannst es später versuchen oder jetzt ohne KI-Feedback abgeben – ohne dass dir daraus ein Nachteil entsteht.\nNach der Abgabe kannst du deine Antworten nicht mehr ändern." + toTeacherUnavailable + " Bei der Abgabe geht nichts an die KI.");
+  // ohne Empfänger: nichts geht an die KI
+  expect(await confirmDialog(p6, "Ohne KI-Feedback abgeben?", false, { check: "none" })).toBe("Das KI-Feedback ist gerade nicht möglich (KI nicht eingerichtet). Du kannst es später versuchen oder jetzt ohne KI-Feedback abgeben – ohne dass dir daraus ein Nachteil entsteht.\nNach der Abgabe kannst du deine Antworten nicht mehr ändern." + toTeacherUnavailable + " Bei der Abgabe geht nichts an die KI.\n" + SUBMIT_AFTER);
   await p6.focus("#fb-btn");
   await p6.keyboard.press("Enter");   // per Tastatur: während des Nachsehens ist der Button gesperrt – danach hat er den Fokus wieder
   await expect(p6.locator("#fb-status")).toHaveText("Deine Lehrkraft hat das KI-Feedback noch nicht eingerichtet – du kannst ohne KI-Feedback abgeben.");
@@ -5056,12 +4692,11 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   expect(sheetGets).toBe(3);
   await expect(p6.locator("#fb-fallback")).toBeHidden();   // „KI nicht eingerichtet“ gilt nicht mehr …
   await expect(p6.locator("#ed-steps-list li")).toHaveText(STEPS_AI);
-  // … die Abgabe bietet aber keine finale Rückmeldung an (der Grund „nicht eingerichtet“ bleibt bis zu einem KI-Feedback): nicht ankündigen
-  await expect(p6.locator("#submit-hint")).toHaveText("Du kannst auch ohne KI-Feedback abgeben. Deine Antworten werden verschlüsselt; nur deine Lehrkraft kann sie lesen.");
+  await expect(p6.locator("#submit-hint")).toHaveText(SUBMIT_HINT_NO_FB);
   await expect(p6.locator("#privacy")).toContainText("an den KI-Dienst „127.0.0.1:");
   expect(await s6.calls((r) => r.path === "/api/feedback")).toEqual([]);   // nichts gesendet
   await p6.click("#submit-btn");   // … die Abgabe trägt aber den Grund des gescheiterten Versuchs
-  expect(await confirmDialog(p6, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe(noFbDialog("KI nicht eingerichtet"));   // Grund „nicht eingerichtet“: keine finale Rückmeldung
+  expect(await confirmDialog(p6, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe(noFbDialog("KI nicht eingerichtet"));   // Grund „nicht eingerichtet“
   await expect(p6.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
   await expect(p6.locator("#done-wait")).toBeHidden();
   expect(await s6.calls((r) => r.path === "/api/feedback")).toEqual([]);
@@ -5081,7 +4716,7 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   });
   await p8.click("#fb-btn");
   await confirmDialog(p8, "KI-Feedback anfordern?");
-  await expect(p8.locator("#fb-status")).toContainText("Die KI arbeitet");
+  await expect(p8.locator("#fb-status")).toContainText("Die KI prüft");
   await p8.click("#submit-btn");
   await expect(p8.locator("#dlg-cancel")).toHaveText("Auf das KI-Feedback warten");
   await expect(p8.locator("#dlg-cancel")).toBeFocused();
@@ -5118,7 +4753,7 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   expect(await p9.$eval("#a-1", (e) => e.readOnly)).toBe(false);
   expect(await draftOf(p9)).toMatchObject({ fbFails: 1, fbPending: false, feedback: null });
   await p9.click("#submit-btn");
-  expect(await confirmDialog(p9, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe(noFbDialog("Anfrage nicht abgeschlossen", RS_MOCK));
+  expect(await confirmDialog(p9, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe(noFbDialog("Anfrage nicht abgeschlossen"));
   await expect(p9.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
   expect(await solutionsPdfText(p9)).toContain(NOT_DONE_PDF);
   await closePage(s9);
@@ -5133,7 +4768,7 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   await p10.route("**/api/feedback", async (route) => { await gateP; await route.continue(); });
   await p10.click("#fb-btn");
   await confirmDialog(p10, "KI-Feedback anfordern?");
-  await expect(p10.locator("#fb-status")).toContainText("Die KI arbeitet");
+  await expect(p10.locator("#fb-status")).toContainText("Die KI prüft");
   await p10.click("#submit-btn");
   await expect(p10.locator("#dlg.open")).toBeVisible();
   releaseP();
@@ -5146,7 +4781,6 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   await p10.unroute("**/api/feedback");
   await expect.poll(async () => (await s10.calls((r) => r.path === "/api/submit")).map((r) => JSON.parse(r.reqBody).stage), { timeout: 30_000 }).toEqual(["first"]);
   await submit(p10);
-  await expect(p10.locator("#done-fb-status")).toHaveText("So sieht die KI deine abgegebene Fassung:", { timeout: 60_000 });   // finale Rückmeldung (vor dem Schließen)
   await closePage(s10);
 
   // L: schließt den Tab, während die KI-Anfrage läuft (die KI hat die Antworten schon) → beim nächsten Öffnen zählt das als
@@ -5176,7 +4810,7 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   await expect(p7.locator("#a-1")).toHaveValue(L.first[0]);
   expect(await draftOf(p7)).toMatchObject({ fbPending: false, fbFails: 1, feedback: null });   // einmal gezählt und gespeichert
   await p7.click("#submit-btn");
-  expect(await confirmDialog(p7, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe(noFbDialog("Anfrage nicht abgeschlossen", RS_MOCK));
+  expect(await confirmDialog(p7, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe(noFbDialog("Anfrage nicht abgeschlossen"));
   await expect(p7.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
   expect(await solutionsPdfText(p7)).toContain(NOT_DONE_PDF);
   await closePage(s7);
@@ -5200,7 +4834,7 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   await tp.click("#t-expand-all");
   const det = (k) => tp.locator("#t-subs-body tr.details").nth(k);
   await expect(det(0).locator(".moodle-hint:not(.dfinal)")).toHaveText("Ohne KI-Feedback zum Überarbeiten abgegeben.");
-  await expect(det(0).locator(".dfinal")).toHaveText(DESELECTED);
+  await expect(det(0).locator(".dfinal")).toHaveCount(0);   // keine finale KI-Rückmeldung (mehr) – kein Vermerk
   await expect(det(0).locator(".dmeta")).toHaveText(/ · ohne KI-Feedback zum Überarbeiten · automatische Löschung ab dem \d\d\.\d\d\.\d{4}$/);
   await expect(det(0).locator(".dtask").nth(0).locator("table.cmp.one thead th")).toHaveText(["Abgegebene Fassung (ohne KI-Feedback zum Überarbeiten)"]);
   await expect(det(0).locator(".dtask").nth(0).locator("table.cmp tbody td")).toHaveText([G.first[0]]);
@@ -5208,11 +4842,11 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   await expect(det(0).locator(".dfb")).toHaveCount(0);
   await expect(det(1).locator(".moodle-hint")).toHaveCount(0);
   await expect(det(1).locator(".dtask").nth(0).locator("table.cmp thead th")).toHaveCount(2);
-  await expect(det(1).locator(".dfb:not(.dfb2)")).toHaveCount(2);   // erstes KI-Feedback …
-  await expect(det(1).locator(".dfb2 .fb-head")).toHaveText(["Finale KI-Rückmeldung", "Finale KI-Rückmeldung"]);   // … und die finale Rückmeldung
+  await expect(det(1).locator(".dfb:not(.dfb2)")).toHaveCount(2);   // KI-Feedback (Prüfungen gegen die Checkliste)
+  await expect(det(1).locator(".dfb2")).toHaveCount(0);
   for (const k of [2, 3, 5, 6, 7]) {
     await expect(det(k).locator(".moodle-hint:not(.dfinal)")).toHaveText(NOT_DONE_NOTE);
-    await expect(det(k).locator(".dfinal")).toHaveText(DESELECTED);
+    await expect(det(k).locator(".dfinal")).toHaveCount(0);
     await expect(det(k).locator("table.cmp.one")).toHaveCount(2);
   }
   await expect(det(3).locator(".dtask").nth(1).locator("table.cmp tbody td")).toHaveText([J.first[1] + " Nachtrag."]);
@@ -5221,11 +4855,12 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   await expect(det(8).locator(".dtask").nth(0).locator("table.cmp.one tbody td")).toHaveText([old.answers[0].final]);
   await expect(det(9).locator(".moodle-hint")).toHaveCount(0);
   await expect(det(9).locator(".dfb:not(.dfb2)")).toHaveCount(2);
-  await expect(det(9).locator(".dfb2")).toHaveCount(2);
+  await expect(det(9).locator(".dfb2")).toHaveCount(0);
   await expect(tp.locator("#t-subs-body")).not.toContainText("selbst gewählt");
 
   // Blatt ohne Auftrag an die KI: kein Feedback-Button, Datenschutz ohne KI-Dienst, schlichter Abgabe-Dialog, keine Kennzeichnung
-  const shownN = await makeSheet("Ohne Auftrag", [{ text: "Wie fühlst du dich, wenn du etwas falsch gemacht hast?", solution: "" }]);
+  // (Ohne Auftrag schlägt die KI die Checkliste aus der Aufgabenstellung vor – unbestätigt gibt es kein KI-Feedback)
+  const shownN = await makeSheet("Ohne Auftrag", [{ text: "Wie fühlst du dich, wenn du etwas falsch gemacht hast?", solution: "" }], false);
   const s3 = await openPage(browser);
   const p3 = s3.page;
   await enterCode(p3, shownN);
@@ -5245,13 +4880,13 @@ test("7f Freiwilliges KI-Feedback: G gibt ohne KI ab (nichts an die KI, kein Ers
   await expect(p3.locator("#privfull-ed")).not.toContainText("kurz unverschlüsselt");   // keine Verarbeitung für eine KI
   await expect(p3.locator("#privfull-ed")).toContainText("Dein Zwischenstand liegt bis zur Abgabe unverschlüsselt in diesem Browser");
   await expect(p3.locator("#privfull-ed")).toContainText("Deine Häkchen bleiben auf diesem Gerät und werden nicht gesendet.");   // auch ohne KI: die Checklisten-Seite
-  await expect(p3.locator("#submit-hint")).toHaveText("Deine Antworten werden verschlüsselt; nur deine Lehrkraft kann sie lesen.");
+  await expect(p3.locator("#submit-hint")).toHaveText("Deine Antworten werden verschlüsselt; nur deine Lehrkraft kann sie lesen. " + SUBMIT_AFTER);
   await typeAt(p3, "#a-1", "Ich schäme mich dann.");
   const draftN = await draftPdfText(p3);
   expect(draftN).toContain("Stand: 1 von 1 Aufgabe mit Text");
   expect(draftN).not.toContain("KI-Feedback");   // kein Hinweis zum KI-Feedback, das es hier nicht gibt
   await p3.click("#submit-btn");
-  expect(await confirmDialog(p3, "Jetzt abgeben?", true, { check: "none" })).toBe("Nach der Abgabe kannst du deine Antworten nicht mehr ändern. Deine Antworten gehen verschlüsselt an deine Lehrkraft; nur sie kann sie lesen.");
+  expect(await confirmDialog(p3, "Jetzt abgeben?", true, { check: "none" })).toBe("Nach der Abgabe kannst du deine Antworten nicht mehr ändern. Deine Antworten gehen verschlüsselt an deine Lehrkraft; nur sie kann sie lesen.\n" + SUBMIT_AFTER);
   await expect(p3.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
   expect(await solutionsPdfText(p3)).not.toContain("Ohne KI-Feedback");
   expect(await s3.calls((r) => r.path === "/api/feedback")).toEqual([]);
@@ -5443,6 +5078,7 @@ test("7c Antwortarten: Lehrkraft legt Weltkarten-Zuordnung (mit Kartenbild) und 
   await clickGen(tp);
   await expect(tp.locator("#b-result")).toBeVisible();
   await expect(tp.locator("#b-res-img")).toHaveText("Das Bild ist gespeichert.", { timeout: 30_000 });
+  await confirmChecklist(tp, { solution: false });   // Tabelle und Text: KI-Feedback erst mit bestätigter Checkliste (Weltkarte: keine)
   const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
   // Gespeichert: Antwortarten vollständig für die Lehrkraft; öffentlich nie die Länder, nur Prüfwerte
   const pub = await (await request.get("/api/sheet/" + code)).json();
@@ -5568,7 +5204,7 @@ test("7c Antwortarten: Lehrkraft legt Weltkarten-Zuordnung (mit Kartenbild) und 
   await page.click("#a-1 .mapw-clear");
   await confirmDialog(page, "Alle Zuordnungen löschen?", false);
   await expect(page.locator("#mp-1")).toHaveText("4 von 4 Karten zugeordnet");
-  // KI-Feedback: die Weltkarte geht nicht an die KI, die Tabelle mit ihren Spalten
+  // KI-Feedback: die Weltkarte geht nicht an die KI (nicht einmal an den Server), die Tabelle mit ihren Spalten
   const mapText = "Kaffee → Brasilien\nTee → Indien\nAuto → Deutschland\nKakao → Elfenbeinküste\nZugeordnet: 4 von 4";
   const tableText = "Produkt | Land\nWeizen | Kanada\nReis | China\nTee |";
   await mockReset();
@@ -5576,11 +5212,13 @@ test("7c Antwortarten: Lehrkraft legt Weltkarten-Zuordnung (mit Kartenbild) und 
   await confirmDialog(page, "KI-Feedback anfordern?");
   await expect(page.locator("#t-2 .fbbox")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("#t-1 .fbbox")).toBeHidden();   // kein KI-Feedback zur Weltkarte
-  const prompt = (await mockRequests("feedback"))[0].messages.map((m) => m.content).join("\n");
+  const prompt = (await mockRequests("check"))[0].messages.map((m) => m.content).join("\n");
   expect(prompt).toContain("### Antwort zu Aufgabe 2\nAntwort als Tabelle mit den Spalten: Produkt, Land\n<<<\n" + tableText + "\n>>>");
   expect(prompt).not.toMatch(/Brasilien|Kaffee|Aufgabe 1\b/);
   const fbCall = (await s.calls((r) => r.path === "/api/feedback"))[0];
-  expect(JSON.parse(fbCall.reqBody).answers).toEqual([mapText, tableText, "Weil sich Länder spezialisieren."]);
+  expect(JSON.parse(fbCall.reqBody).answers).toEqual(["", tableText, "Weil sich Länder spezialisieren."]);
+  expect(JSON.parse(fbCall.reqBody).only).toEqual([2, 3]);
+  expect(mapText).toContain("Brasilien");
   await submit(page);
   await closePage(s);
 
@@ -5593,7 +5231,9 @@ test("7c Antwortarten: Lehrkraft legt Weltkarten-Zuordnung (mit Kartenbild) und 
   await tp.locator("#t-subs-body tr.main").first().click();
   const det = tp.locator("#t-subs-body tr.details").first();
   await expect(det.locator(".dtask").nth(0).locator(".task-label").first()).toHaveText("Aufgabe 1 · Weltkarten-Zuordnung");
-  const finalCell = (k) => det.locator(".dtask").nth(k).locator("table.cmp > tbody > tr > td").nth(1);   // Spalte „Eingabe nach dem KI-Feedback“
+  // abgegebene Fassung: Spalte „Eingabe nach dem KI-Feedback“ bzw. – Weltkarte, nie mit KI-Feedback – die einzige Spalte
+  const finalCell = (k) => det.locator(".dtask").nth(k).locator("table.cmp > tbody > tr > td").last();
+  await expect(det.locator(".dtask").nth(0).locator("table.cmp > thead th")).toHaveText(["Abgegebene Fassung (ohne KI-Feedback zum Überarbeiten)"]);
   await expect(finalCell(0).locator(".mapans-list li")).toHaveText(["Kaffee → zugeordnet zu Brasilien", "Tee → zugeordnet zu Indien", "Auto → zugeordnet zu Deutschland", "Kakao → zugeordnet zu Elfenbeinküste"]);
   await expect(finalCell(0).locator(".mapans-sum")).toHaveText("Zugeordnet: 4 von 4");
   await expect(det.locator(".dtask").nth(1).locator(".task-label").first()).toHaveText("Aufgabe 2 · Tabelle");
@@ -5645,6 +5285,7 @@ test("7s Antwortart Foto: Lehrkraft legt eine Foto-Aufgabe an (ohne Auftrag an d
   await tp.fill("#bs-2", "- Farben\n- Licht");
   await clickGen(tp);
   await expect(tp.locator("#b-result")).toBeVisible();
+  await confirmChecklist(tp, { solution: false });   // KI-Feedback zur Textaufgabe (die Punkte zur Foto-Aufgabe stehen nur in der Lösungs-PDF)
   const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
   const pub = await (await request.get("/api/sheet/" + code)).json();
   expect(pub.sheet.tasks.map((x) => x.answer)).toEqual([{ type: "photo" }, { type: "text" }]);
@@ -5706,15 +5347,15 @@ test("7s Antwortart Foto: Lehrkraft legt eine Foto-Aufgabe an (ohne Auftrag an d
   await w.locator("input.photo-file").nth(1).setInputFiles({ name: "notiz.txt", mimeType: "text/plain", buffer: Buffer.from("kein Bild") });
   await expect(w.locator(".photo-stat")).toHaveText("Das ist kein Bild. Bitte nimm ein Foto auf oder wähle ein Bild aus.");
   await expect(w.locator(".photo-view img")).toHaveAttribute("src", photo2);
-  // KI-Feedback: das Foto geht nie an den Server oder die KI – nur die Textform „[Foto]“, und die Foto-Aufgabe nicht in den Prompt
+  // KI-Feedback: das Foto geht nie an den Server oder die KI – nicht einmal die Textform „[Foto]“, und die Foto-Aufgabe nicht in den Prompt
   await mockReset();
   await page.click("#fb-btn");
-  await confirmDialog(page, "KI-Feedback anfordern?");
+  await confirmDialog(page, "KI-Feedback zu Aufgabe 2 anfordern?");
   await expect(page.locator("#t-2 .fbbox")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("#t-1 .fbbox")).toBeHidden();   // kein KI-Feedback zum Foto
   const fbCall = (await s.calls((r) => r.path === "/api/feedback"))[0];
-  expect(JSON.parse(fbCall.reqBody).answers).toEqual(["[Foto]", "Es zeigt den Himmel mit Licht."]);
-  const prompt = (await mockRequests("feedback"))[0].messages.map((m) => m.content).join("\n");
+  expect(JSON.parse(fbCall.reqBody).answers).toEqual(["", "Es zeigt den Himmel mit Licht."]);
+  const prompt = (await mockRequests("check"))[0].messages.map((m) => m.content).join("\n");
   expect(prompt).not.toMatch(/Kunstwerk so|\[Foto\]|### Aufgabe 1\b|base64/);
   // Erstversuch (nach dem KI-Feedback): erste Fassung ohne Foto – das Foto kommt erst mit der Abgabe
   await expect.poll(async () => (await s.calls((e) => e.path === "/api/submit" && JSON.parse(e.reqBody || "{}").stage === "first" && e.status === 200)).length, { timeout: 30_000 }).toBe(1);
@@ -5722,16 +5363,16 @@ test("7s Antwortart Foto: Lehrkraft legt eine Foto-Aufgabe an (ohne Auftrag an d
   const firstRow = (await d1Query(`SELECT stage, envelope FROM submissions WHERE sheet_code='${code}'`))[0];
   expect(firstRow.stage).toBe("first");
   const firstP = await openEnvelope(priv, JSON.parse(firstRow.envelope));
-  expect(firstP.answers).toEqual([{ first: "[Foto]", final: null }, { first: "Es zeigt den Himmel mit Licht.", final: null }]);
+  expect(firstP.answers).toEqual([{ first: null, final: null }, { first: "Es zeigt den Himmel mit Licht.", final: null }]);   // nur Aufgaben mit KI-Feedback
   await submit(page);
-  // Abgabe in D1: verschlüsselt (kein Base64 des Fotos im Klartext), entschlüsselt mit dem Foto in answers[0].photo; final_env passt (ah)
+  // Abgabe in D1: verschlüsselt (kein Base64 des Fotos im Klartext), entschlüsselt mit dem Foto in answers[0].photo
   const row = (await d1Query(`SELECT stage, envelope, final_env FROM submissions WHERE sheet_code='${code}'`))[0];
   expect(row.stage).toBe("final");
   expect(row.envelope).not.toContain(photo2.slice(23, 120));
   const fin = await openEnvelope(priv, JSON.parse(row.envelope));
   expect(fin.answers[0]).toEqual({ first: "[Foto]", final: "[Foto]", photo: photo2 });
   expect(fin.answers[1]).toEqual({ first: "Es zeigt den Himmel mit Licht.", final: "Es zeigt den Himmel mit Licht." });
-  await finalEnvOf(priv, row.final_env, row.envelope);
+  expect(row.final_env).toBeNull();   // keine finale KI-Rückmeldung
   // Lösungs-PDF: das Foto ist eingebettet (JPEG, /DCTDecode), Aufbau gültig, XMP zuletzt
   const [sdl] = await Promise.all([page.waitForEvent("download"), page.click("#done-pdf")]);
   const sol = await readFile(await sdl.path());
@@ -5742,7 +5383,7 @@ test("7s Antwortart Foto: Lehrkraft legt eine Foto-Aufgabe an (ohne Auftrag an d
   const xmp = /\/Metadata (\d+) 0 R/.exec(st.objAt(1));
   if (xmp) expect(Number(xmp[1])).toBe(st.count - 1);
   const solTask = pdfTaskText(sol.toString("latin1"), 1).text;
-  expect(solTask).toContain("Meine Lösung (abgegebene Fassung):");
+  expect(solTask).toContain("Meine Antwort (abgegebene Fassung):");
   expect(solTask).not.toMatch(/\[Foto|\(kein Foto\)|KI-Rückmeldung|kein KI-Feedback/);   // statt der Textform das Foto, keine KI-Hinweise
   expect(await draftOf()).toBeNull();   // nach der Abgabe kein Zwischenstand (samt Foto) mehr auf dem Gerät
   await closePage(s);
@@ -5771,17 +5412,12 @@ test("7s Antwortart Foto: Lehrkraft legt eine Foto-Aufgabe an (ohne Auftrag an d
   expect(jpg.toString("base64")).toBe(photo2.slice(23));
   const [adl] = await Promise.all([tp.waitForEvent("download"), det.locator("button.dpdf").click()]);
   expect(pdfStructure(await readFile(await adl.path())).s).toContain("/Filter /DCTDecode");
-  // analoges Arbeitsblatt: bei der Foto-Aufgabe ein Rahmen zum Zeichnen oder Einkleben statt Schreiblinien
-  await tp.click("#t-analog");
-  await expect(tp.locator("#tv-analog")).toBeVisible();
+  // analoges Arbeitsblatt (Checkliste bestätigt: gleich das PDF): bei der Foto-Aufgabe ein Rahmen zum Zeichnen oder Einkleben statt Schreiblinien
   await expect(tp.locator("#ck-intro1")).toContainText("bei einer Foto-Aufgabe einen Rahmen zum Zeichnen oder Einkleben");
-  await expect(tp.locator("#ck-save")).toHaveText("Speichern und PDF herunterladen");
-  const [ndl] = await Promise.all([tp.waitForEvent("download"), tp.click("#ck-save")]);
+  const [ndl] = await Promise.all([tp.waitForEvent("download"), tp.click("#t-analog")]);
   const analog = pdfStreams(await readFile(await ndl.path())).map((x) => pdfPieces(x.data.toString("latin1")).map((q) => q.t).join(" ")).join(" ");
   expect(analog).toContain("Hier kannst du zeichnen oder ein Foto einkleben.");
   expect(analog.match(/Hier kannst du zeichnen/g)).toHaveLength(1);   // nur bei der Foto-Aufgabe
-  await tp.click("#ck-back");
-  await expect(tp.locator("#tv-overview")).toBeVisible();
   // Sichern und wieder laden: die Antwortart reist mit (ohne Auftrag an die KI)
   const [xdl] = await Promise.all([tp.waitForEvent("download"), tp.click("#t-export")]);
   const xpdf = await readFile(await xdl.path());
@@ -5922,6 +5558,11 @@ test("7e Formatierte Aufgabenstellung: Lehrkraft setzt ein Wort fett und fügt e
   await tp.fill("#bs-3", "Achte auf das Wort Verdunstung.");
   await clickGen(tp);
   await expect(tp.locator("#b-result")).toBeVisible();
+  await confirmChecklist(tp, { solution: false });
+  // auch der Vorschlag der Checkliste bekommt die Aufgabenstellung nur als reinen Text
+  const ckPrompt = (await mockRequests("checklist")).at(-1).messages.map((m) => m.content).join("\n");
+  expect(ckPrompt).toContain(PLAIN1);
+  expect(ckPrompt).not.toContain("/api/health");
   const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
   const [row] = await d1Query(`SELECT tasks FROM sheets WHERE code='${code}'`);
   expect(JSON.parse(row.tasks).map((x) => [x.text, x.textFmt])).toEqual([[PLAIN1, FMT1], ["Beschreibe einen Regentag.", FMT2], [TEXT3, undefined]]);
@@ -5953,7 +5594,7 @@ test("7e Formatierte Aufgabenstellung: Lehrkraft setzt ein Wort fett und fügt e
   for (let i = 1; i <= 3; i++) await typeAt(page, "#a-" + i, "Wasser verdunstet in der Sonne.");
   await mockReset();
   await requestFeedback(page);
-  const prompt = (await mockRequests("feedback"))[0].messages.map((m) => m.content).join("\n");
+  const prompt = (await mockRequests("check"))[0].messages.map((m) => m.content).join("\n");
   expect(prompt).toContain("### Aufgabe 1\nAufgabenstellung:\n<<<\n" + PLAIN1 + "\n>>>");
   expect(prompt).toContain("### Aufgabe 3\nAufgabenstellung:\n<<<\n" + TEXT3 + "\n>>>");
   expect(prompt).not.toContain("/api/health");
@@ -6145,7 +5786,7 @@ test("7i Löschfrist: Kürzen fragt nach und löscht ältere Einträge sofort (d
   await closePage(t);
 });
 
-test("7j Während die Abgabe gesendet wird: KI-Feedback und „Abbrechen“ sind gesperrt, ein währenddessen geöffneter Dialog schließt sich mit der Bestätigung; ein Nachsehen der Empfänger verwandelt keinen offenen Abgabe-Dialog; erstes Feedback, aber beim Weiterschreiben kein Empfänger → keine finale Rückmeldung, nichts gesendet", async ({ browser }) => {
+test("7j Während die Abgabe gesendet wird: KI-Feedback und „Abbrechen“ sind gesperrt, ein währenddessen geöffneter Dialog schließt sich mit der Bestätigung; ein Nachsehen der Empfänger verwandelt keinen offenen Abgabe-Dialog; erstes Feedback, aber beim Weiterschreiben kein Empfänger → Abgabe wie gewohnt, nichts an die KI", async ({ browser }) => {
   const t = await openPage(browser);
   const tp = t.page;
   await teacherLogin(tp, PW);
@@ -6155,6 +5796,7 @@ test("7j Während die Abgabe gesendet wird: KI-Feedback und „Abbrechen“ sind
   await tp.fill("#bs-1", TASKS[0].solution);
   await clickGen(tp);
   await expect(tp.locator("#b-result")).toBeVisible();
+  await confirmChecklist(tp, { solution: false });
   const shown = (await tp.locator("#b-res-code").textContent()).trim();
 
   const s = await openPage(browser);
@@ -6166,7 +5808,7 @@ test("7j Während die Abgabe gesendet wird: KI-Feedback und „Abbrechen“ sind
   const held = new Promise((r) => { release = r; });
   await page.route("**/api/submit", async (route) => { await held; await route.continue(); });   // die Abgabe hängt (langsames Netz)
   await page.click("#submit-btn");
-  await confirmDialog(page, "Ohne KI-Feedback abgeben?", true, { check: "none" });   // ohne finale KI-Rückmeldung: gar nichts an die KI
+  await confirmDialog(page, "Ohne KI-Feedback abgeben?", true, { check: "none" });   // gar nichts an die KI
   await expect(page.locator("#submit-status")).toHaveText("Deine Abgabe wird verschlüsselt und gesendet …");
   await expect(page.locator("#fb-btn")).toBeDisabled();   // kein KI-Feedback nach „ohne KI-Feedback abgegeben“
   await page.click("#ed-cancel");   // „Abbrechen“ fragt nicht erst – die Abgabe käme trotzdem an
@@ -6219,16 +5861,14 @@ test("7j Während die Abgabe gesendet wird: KI-Feedback und „Abbrechen“ sind
   await expect(p2.locator("#dlg-ok")).toHaveText("Ohne KI-Feedback abgeben");
   await expect(p2.locator("#dlg-text")).toHaveText(asked);
   await expect(p2.locator("#fb-status")).toHaveText("");
-  expect(await confirmDialog(p2, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe(asked);   // beim Öffnen kein Empfänger: keine finale Rückmeldung angeboten
+  expect(await confirmDialog(p2, "Ohne KI-Feedback abgeben?", true, { check: "none" })).toBe(asked);
   await expect(p2.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
   expect(await s2.calls((r) => r.path === "/api/feedback")).toEqual([]);
   expect((await s2.calls((r) => r.path === "/api/submit")).map((r) => [r.status, JSON.parse(r.reqBody).stage])).toEqual([[200, "final"]]);
   await closePage(s2);
 
   // Erstes KI-Feedback geholt und überarbeitet; beim Weiterschreiben kennt die Seite keinen KI-Dienst mehr (z. B. inzwischen
-  // entfernt): Hinweis und Abgabe-Dialog sagen, dass es keine finale Rückmeldung gibt (kein Kästchen) – nichts geht noch einmal an
-  // den Server, die Bestätigungsseite wartet auf nichts
-  const FB2_NO_AI = "Eine finale KI-Rückmeldung gibt es diesmal nicht – ein KI-Dienst ist für dieses Feibeitsblatt gerade nicht eingerichtet";
+  // entfernt): die Abgabe geht wie gewohnt – nach der Abgabe geht ohnehin nichts an die KI
   await mockMode("ok");
   await mockReset();
   const s3 = await openPage(browser);
@@ -6243,7 +5883,7 @@ test("7j Während die Abgabe gesendet wird: KI-Feedback und „Abbrechen“ sind
   await enterCode(p3, shown);
   await fillPerson(p3, { vorname: "tom", nachname: "to", geb: "--06-06", klasse: "7b" });
   await typeAt(p3, "#a-1", "Das Gewissen ist eine innere Stimme.");
-  await requestFeedback(p3);
+  await requestFeedback(p3, null, "KI-Feedback zu Aufgabe 1 anfordern?");
   await expect.poll(async () => (await s3.calls((r) => r.path === "/api/submit")).map((r) => JSON.parse(r.reqBody).stage), { timeout: 30_000 }).toEqual(["first"]);
   await typeAt(p3, "#a-1", " Es meldet sich nach einer Tat.");
   await p3.waitForTimeout(700);
@@ -6252,20 +5892,20 @@ test("7j Während die Abgabe gesendet wird: KI-Feedback und „Abbrechen“ sind
   await p3.click("#resume-btn");
   await expect(p3.locator("#screen-editor")).toHaveClass(/active/);
   await expect(p3.locator("#t-1 .fbbox")).toBeVisible();
-  await expect(p3.locator("#submit-hint")).toHaveText("Abgegeben werden beide Fassungen: deine Antworten vor dem KI-Feedback und deine überarbeiteten Antworten. Alles wird verschlüsselt; nur deine Lehrkraft kann es lesen. " + FB2_NO_AI + ".");
+  await expect(p3.locator("#submit-hint")).toHaveText(SUBMIT_HINT_FB);
   await p3.click("#submit-btn");
-  expect(await confirmDialog(p3, "Jetzt abgeben?", true, { check: "none" })).toBe("Nach der Abgabe kannst du deine Antworten nicht mehr ändern. Abgegeben werden deine erste Fassung (vor dem KI-Feedback) und deine überarbeitete Fassung.\n" + FB2_NO_AI + "; an die KI wird nichts gesendet.");
+  expect(await confirmDialog(p3, "Jetzt abgeben?", true, { check: "none" })).toBe(SUBMIT_DLG_FB);
   await expect(p3.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
-  await expect(p3.locator("#done-fb")).toBeHidden();
-  await expect(p3.locator("#done-wait")).toBeHidden();
+  await expect(p3.locator("#done-wait")).toBeHidden({ timeout: 30_000 });
   await expect(p3.locator("#done-pdf")).toBeEnabled();
   await p3.waitForTimeout(300);
   expect((await s3.calls((r) => r.path === "/api/feedback")).length).toBe(1);   // nur das erste Feedback
   expect((await s3.calls((r) => r.path === "/api/submit")).map((r) => JSON.parse(r.reqBody).stage)).toEqual(["first", "final"]);
-  expect((await mockRequests()).filter((r) => r.kind !== "checklist").map((r) => r.kind)).toEqual(["feedback"]);
+  expect((await mockRequests()).filter((r) => r.kind !== "checklist" && r.kind !== "solution").map((r) => r.kind)).toEqual(["check"]);
   const [dl3] = await Promise.all([p3.waitForEvent("download"), p3.click("#done-pdf")]);
   const sol3 = pdfShownText(await readFile(await dl3.path()));
-  for (const x of ["Finale KI-Rückmeldung", "finale KI-Rückmeldung", "KI-Feedback zur ersten Fassung", "Checkliste"]) expect(sol3, x).not.toContain(x);   // nicht angeboten: kein Vermerk
+  for (const x of ["Finale KI-Rückmeldung", "finale KI-Rückmeldung", "KI-Feedback zur ersten Fassung"]) expect(sol3, x).not.toContain(x);
+  expect(sol3).toContain(SOL_CK_HEAD);   // die bestätigte Checkliste
   await closePage(s3);
 
   await tp.click("#b-res-back");
@@ -6278,7 +5918,7 @@ test("7j Während die Abgabe gesendet wird: KI-Feedback und „Abbrechen“ sind
   await expect(det(0).locator(".moodle-hint")).toHaveText("Ohne KI-Feedback zum Überarbeiten abgegeben – das KI-Feedback war nicht möglich (KI nicht eingerichtet).");
   await expect(det(0).locator(".dfinal")).toHaveCount(0);   // nicht angeboten
   await expect(det(1).locator(".moodle-hint:not(.dfinal)")).toHaveText("Ohne KI-Feedback zum Überarbeiten abgegeben.");
-  await expect(det(1).locator(".dfinal")).toHaveText("Die finale KI-Rückmeldung wurde beim Abgeben abgewählt.");
+  await expect(det(1).locator(".dfinal")).toHaveCount(0);
   await expect(det(2).locator(".moodle-hint")).toHaveCount(0);
   await expect(det(2).locator(".dtask").nth(0).locator("table.cmp tbody td")).toHaveText(["Das Gewissen ist eine innere Stimme.", "Das Gewissen ist eine innere Stimme. Es meldet sich nach einer Tat."]);
   await tp.click("#t-del-sheet");
@@ -6392,21 +6032,21 @@ test("7k Analoges Arbeitsblatt: KI schlägt die Checkliste beim Anlegen einmal v
   const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
   const CHECK_URL = "https://feibeitsblatt.janrickmer.de/#checkliste=" + code;
   await expect(tp.locator("#b-ck")).toBeVisible();
-  await expect(tp.locator("#b-ck > h2")).toHaveText("Checkliste für die Schüler:innen");
+  await expect(tp.locator("#b-ck > h2")).toHaveText("Checkliste und Lösungsteil");
   await expect(tp.locator("#b-ck-slot #ck-box")).toHaveCount(1);   // derselbe Editor, hier im Ergebnis des Blatt-Editors
   await expect(tp.locator("#ck-save")).toHaveText("Checkliste bestätigen");
   await expect(tp.locator("#ck-sheet")).toBeHidden();   // die Kopfzeile der Ansicht „Analoges Arbeitsblatt“ steht hier nicht
-  const draft1 = expectedChecklist(SOL1), draft2 = expectedChecklist(SOL2);
+  const draft1 = expectedChecklist(SOL1), draft2 = expectedChecklist(SOL2), draft4 = expectedChecklist("Was hat dir heute gefallen?");
   expect(draft1).toEqual(["Du beachtest: Verdunstung über dem Meer", "Du beachtest: Kondensation zu Wolken", "Du beachtest: Niederschlag als Regen"]);
   await expect(tp.locator("#ck-1")).toHaveValue(draft1.join("\n"));
   await expect(tp.locator("#ck-2")).toHaveValue(draft2.join("\n"));
-  await expect(tp.locator("#ck-3")).toHaveValue("");
-  await expect(tp.locator("#ck-4")).toHaveValue("");
-  await expect(tp.locator("#ck-state")).toHaveText("Vorschlag der KI – noch nicht gespeichert. Bitte prüfen und ändern Sie die Punkte; erst mit „Checkliste bestätigen“ gilt die Checkliste (Lösungs-PDF der Schüler:innen, QR-Code).");
+  await expect(tp.locator("#ck-3")).toHaveCount(0);   // Weltkarte: keine Checkliste
+  await expect(tp.locator("#ck-list .cktask").nth(2).locator(".fhint")).toHaveText("Weltkarten-Zuordnung: Die Schüler:innen prüfen ihre Zuordnungen direkt auf der Karte – eine Checkliste gibt es hier nicht.");
+  await expect(tp.locator("#ck-4")).toHaveValue(draft4.join("\n"));   // ohne Auftrag: aus der Aufgabenstellung
+  await expect(tp.locator("#ck-state")).toHaveText("Vorschlag der KI – noch nicht gespeichert. Bitte prüfen und ändern Sie die Punkte; erst mit „Checkliste bestätigen“ gilt die Checkliste (KI-Feedback, Lösungs-PDF der Schüler:innen, QR-Code).");
   await expect(tp.locator("#ck-status")).toHaveText("Die KI hat eine Checkliste vorgeschlagen.");
   await expect(tp.locator("#ck-hint-1")).toHaveText("Höchstens 8 Punkte, je höchstens 160 Zeichen.");
-  await expect(tp.locator("#ck-hint-3")).toHaveText("Ohne Auftrag an die KI – Punkte können Sie selbst eintragen. Höchstens 8 Punkte, je höchstens 160 Zeichen.");
-  await expect(tp.locator("#ck-hint-4")).toHaveText("Ohne Auftrag an die KI – Punkte können Sie selbst eintragen. Höchstens 8 Punkte, je höchstens 160 Zeichen.");
+  await expect(tp.locator("#ck-hint-4")).toHaveText("Höchstens 8 Punkte, je höchstens 160 Zeichen.");
   await expect(tp.locator("#ck-1")).toHaveAccessibleName("Punkte der Checkliste zu Aufgabe 1 – eine Zeile je Punkt");
   await expect(tp.locator("#ck-4")).toHaveAccessibleName("Punkte der Checkliste zu Aufgabe 4 – eine Zeile je Punkt");
   await expect(tp.locator("#ck-open")).toBeHidden();   // noch nichts gespeichert
@@ -6416,9 +6056,10 @@ test("7k Analoges Arbeitsblatt: KI schlägt die Checkliste beim Anlegen einmal v
   const sys = mock.requests[0].messages.filter((m) => m.role === "system").map((m) => m.content).join("\n");
   const user = mock.requests[0].messages.filter((m) => m.role === "user").map((m) => m.content).join("\n");
   expect(sys).toContain("Checkliste");
-  expect(user).toContain("Auftrag der Lehrkraft für das Feedback:\n<<<\n" + SOL1 + "\n>>>");
+  expect(user).toContain("Erwartungen der Lehrkraft:\n<<<\n" + SOL1 + "\n>>>");
   expect(user).toContain("Produkt | Land | Menge");
-  expect(user).not.toMatch(/### Aufgabe 3|### Aufgabe 4|### Antwort|Brasilien|Indien|Kaffee/);
+  expect(user).toContain("(Nummern: 1, 2, 4):");   // Text- und Tabellenaufgaben (auch ohne Auftrag), nie die Weltkarte
+  expect(user).not.toMatch(/### Aufgabe 3|### Antwort|Brasilien|Indien|Kaffee/);
   const posts = () => t.calls((r) => r.method === "POST" && r.path === `/api/teacher/sheets/${code}/checklist`);
   expect(await posts()).toHaveLength(1);
   // nicht bestätigt (unverändert: ohne Rückfrage) zur Übersicht; „Analoges Arbeitsblatt“ öffnet dann den Editor mit dem Entwurf – ohne
@@ -6427,7 +6068,7 @@ test("7k Analoges Arbeitsblatt: KI schlägt die Checkliste beim Anlegen einmal v
   await expect(tp.locator("#t-sel-code")).toHaveText(shown);
   await expect(tp.locator("#t-sel-tasks .si")).toHaveCount(4);
   await expect(tp.locator("#t-analog")).toHaveText("Notfall-Feibeitsblatt (analog) als PDF herunterladen");
-  await expect(tp.locator("#t-ck-edit")).toHaveText("Checkliste bearbeiten");
+  await expect(tp.locator("#t-ck-edit")).toHaveText("Checkliste und Lösungsteil bearbeiten");
   await tp.click("#t-analog");
   await expect(tp.locator("#tv-analog")).toBeVisible();
   await expect(tp.locator("#ck-home #ck-box")).toHaveCount(1);
@@ -6436,7 +6077,7 @@ test("7k Analoges Arbeitsblatt: KI schlägt die Checkliste beim Anlegen einmal v
   await expect(tp.locator("#ck-save")).toHaveText("Speichern und PDF herunterladen");
   await expect(tp.locator("#ck-sheet")).toHaveText(`${TITLE_A} · Code ${shown}`);
   await expect(tp.locator("#ck-1")).toHaveValue(draft1.join("\n"));
-  await expect(tp.locator("#ck-state")).toHaveText("Vorschlag der KI – noch nicht gespeichert. Bitte prüfen und ändern Sie die Punkte; erst mit „Speichern und PDF herunterladen“ gilt die Checkliste (Lösungs-PDF der Schüler:innen, QR-Code).");
+  await expect(tp.locator("#ck-state")).toHaveText("Vorschlag der KI – noch nicht gespeichert. Bitte prüfen und ändern Sie die Punkte; erst mit „Speichern und PDF herunterladen“ gilt die Checkliste (KI-Feedback, Lösungs-PDF der Schüler:innen, QR-Code).");
   await expect(tp.locator("#ck-status")).toHaveText("");
   expect(await posts()).toHaveLength(1);
   expect((await mockState()).requests).toHaveLength(1);
@@ -6472,12 +6113,12 @@ test("7k Analoges Arbeitsblatt: KI schlägt die Checkliste beim Anlegen einmal v
   await expect(tp.locator("#ck-status")).toHaveText(/^Gespeichert\. Das PDF \(\d+ KB\) wird heruntergeladen\.$/, { timeout: 30_000 });
   expect(dl.suggestedFilename()).toBe(`Notfall-Feibeitsblatt-Wasser und Welt - analog-${shown}.pdf`);
   const put = (await t.calls((r) => r.method === "PUT" && r.path === `/api/teacher/sheets/${code}/checklist`))[0];
-  expect(JSON.parse(put.reqBody)).toEqual({ ai: true, tasks: [{ n: 1, points: final1 }, { n: 2, points: draft2 }, { n: 3, points: [] }, { n: 4, points: final4 }] });
+  expect(JSON.parse(put.reqBody)).toEqual({ ai: true, tasks: [{ n: 1, points: final1 }, { n: 2, points: draft2 }, { n: 3, points: [] }, { n: 4, points: final4 }], grade: 8 });
   const [ckRow] = await d1Query(`SELECT draft, final FROM sheet_checklists WHERE sheet_code='${code}'`);
   expect(ckRow.draft).toBeNull();
   expect(JSON.parse(ckRow.final).tasks.map((x) => x.points)).toEqual([final1, draft2, [], final4]);
   await expect(tp.locator("#ck-2")).toHaveValue(draft2.join("\n"));   // so, wie gespeichert (ohne Doppeltes)
-  await expect(tp.locator("#ck-state")).toHaveText(/^Gespeicherte Checkliste vom \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr – sie steht in der Lösungs-PDF der Schüler:innen unter jeder Antwort ohne KI-Rückmeldung, und ist über den QR-Code sichtbar\.$/);
+  await expect(tp.locator("#ck-state")).toHaveText(/^Gespeicherte Checkliste vom \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr – sie ist die Grundlage des KI-Feedbacks und steht in der Lösungs-PDF der Schüler:innen; über den QR-Code ist sie sichtbar\.$/);
   await expect(tp.locator("#ck-open")).toBeVisible();
   await expect(tp.locator("#ck-open")).toHaveAttribute("href", CHECK_URL);   // genau das Ziel des QR-Codes
   await expect(tp.locator("#ck-open")).toHaveAttribute("rel", "noopener noreferrer");
@@ -6618,9 +6259,10 @@ test("7k Analoges Arbeitsblatt: KI schlägt die Checkliste beim Anlegen einmal v
   await expect(tp.locator("#ck-state")).toContainText("Gespeicherte Checkliste vom");
   await expect(tp.locator("#ck-1")).toHaveValue(final1.join("\n"));
   await expect(tp.locator("#ck-status")).toHaveText("");
-  expect(await posts()).toHaveLength(1);
+  expect(await posts()).toHaveLength(1);   // die Checkliste fragt die KI nicht noch einmal …
+  await expect(tp.locator("#so-status")).toHaveText("Die KI hat einen Lösungsteil vorgeschlagen.", { timeout: 60_000 });   // … den Lösungsteil (bisher keiner) schon
   mock = await mockState();
-  expect(mock.requests).toHaveLength(1);
+  expect(mock.requests.map((r) => r.kind)).toEqual(["checklist", "solution"]);
   // Tageskontingent aufgebraucht (Antwort vom Server vorgegeben): der Grund steht nur einmal da, der Editor bleibt stehen
   const QUOTA = "Das kostenlose Tageskontingent von Cloudflare Workers AI ist aufgebraucht (es gilt für das ganze Cloudflare-Konto). Ab 0:00 Uhr UTC (1:00 Uhr MEZ bzw. 2:00 Uhr MESZ) geht es wieder.";
   const ckRoute = `**/api/teacher/sheets/${code}/checklist`;
@@ -6640,11 +6282,11 @@ test("7k Analoges Arbeitsblatt: KI schlägt die Checkliste beim Anlegen einmal v
   await expect(tp.locator("#ck-1")).toHaveValue(draft1.join("\n"));
   await expect(tp.locator("#ck-state")).toContainText("Vorschlag der KI – noch nicht gespeichert");
   await expect(tp.locator("#ck-regen")).toBeFocused();
-  expect((await mockState()).requests).toHaveLength(2);
+  expect((await mockState()).requests.map((r) => r.kind)).toEqual(["checklist", "solution", "checklist"]);
   const pubCk = await (await request.get(`/api/sheet/${code}/checklist`)).json();
   expect(pubCk.tasks.map((x) => x.points)).toEqual([final1, draft2, [], final4]);
   // Ohne Punkte: „Checkliste bearbeiten“ speichert ohne Rückfrage (kein PDF) eine leere Checkliste; das PDF hat dann keinen QR-Code
-  for (let n = 1; n <= 4; n++) await tp.fill("#ck-" + n, "");
+  for (const n of [1, 2, 4]) await tp.fill("#ck-" + n, "");   // Aufgabe 3 (Weltkarte) hat keine Punkte
   const noPdf = [], onNoPdf = (d) => noPdf.push(d);
   tp.on("download", onNoPdf);
   await tp.click("#ck-save");
@@ -6690,8 +6332,8 @@ test("7k Analoges Arbeitsblatt: KI schlägt die Checkliste beim Anlegen einmal v
   await tp.unroute(ckRoute);
   expect((await (await request.get(`/api/sheet/${code}/checklist`)).json()).tasks[0].points).toEqual(["Während des Speicherns zurück"]);
 
-  // Antworten des Servers vorgegeben: ein Blatt ganz ohne Auftrag an die KI (der Hinweis sagt, warum im PDF kein Satz zur KI-Rückmeldung
-  // steht) und eine Tabelle mit vielen Spalten (der Kopf wird kleiner – bis 7 pt –, statt Wörter mitten im Wort zu trennen; erst darunter mit „-“)
+  // Antworten des Servers vorgegeben: ein Blatt ohne KI-Feedback und ohne Aufgaben mit Checkliste (der Hinweis sagt es; im PDF kein Satz zur
+  // KI-Rückmeldung) und eine Tabelle mit vielen Spalten (der Kopf wird kleiner – bis 7 pt –, statt Wörter mitten im Wort zu trennen; erst darunter mit „-“)
   const wideCols = ["Land", "Hauptstadt", "Besonderheit", "Einwohnerzahl (geschätzt, 2024)", "Fläche", "Sprache", "Währung", "Donaudampfschifffahrtskapitän"];
   const sheetRoute = `**/api/teacher/sheets/${code}`;
   await tp.route(sheetRoute, async (route) => {
@@ -6702,14 +6344,14 @@ test("7k Analoges Arbeitsblatt: KI schlägt die Checkliste beim Anlegen einmal v
   await tp.route(ckRoute, async (route) => {
     if (route.request().method() !== "GET") return route.continue();
     const res = await route.fetch(), json = await res.json();
-    return route.fulfill({ response: res, json: Object.assign(json, { aiFeedback: false }) });
+    return route.fulfill({ response: res, json: Object.assign(json, { aiFeedback: false, ckTasks: [] }) });
   });
   await tp.locator("#t-sheets-body tr", { hasText: shown }).click();
   await expect(tp.locator("#t-sel-tasks .si")).toHaveCount(4);
   await tp.click("#t-ck-edit");
   await expect(tp.locator("#ck-1")).toHaveValue("Während des Speicherns zurück");
-  // „Checkliste bearbeiten“ macht kein PDF: der Hinweis nennt nur, dass die KI nichts vorschlägt
-  await expect(tp.locator("#ck-aiwarn")).toHaveText("Zu keiner Aufgabe dieses Blattes gibt es einen Auftrag an die KI – die KI schlägt deshalb keine Checkliste vor; tragen Sie die Punkte selbst ein.");
+  // „Checkliste bearbeiten“ macht kein PDF: der Hinweis nennt nur, dass es keine Checkliste gibt
+  await expect(tp.locator("#ck-aiwarn")).toHaveText("Dieses Feibeitsblatt hat keine Text-, Tabellen- oder Foto-Aufgabe – eine Checkliste gibt es dazu nicht.");
   await expect(tp.locator("#ck-regen")).toBeHidden();
   expect(lateDownload).toBe(false);   // nach dem Verlassen kam kein PDF
   tp.off("download", onDownload);
@@ -6740,7 +6382,7 @@ test("7k Analoges Arbeitsblatt: KI schlägt die Checkliste beim Anlegen einmal v
   await tp2.click("#t-analog");
   await expect(tp2.locator("#ck-save")).toHaveText("Speichern und PDF herunterladen");
   await expect(tp2.locator("#ck-1")).toHaveValue("Während des Speicherns zurück");
-  for (let n = 1; n <= 4; n++) await tp2.fill("#ck-" + n, "");
+  for (const n of [1, 2, 4]) await tp2.fill("#ck-" + n, "");
   await tp2.click("#ck-save");
   expect(await confirmDialog(tp2, "Ohne Checkliste herunterladen?", false)).toBe("Ohne Checklistenpunkte enthält das PDF keinen QR-Code zur Checkliste. Trotzdem herunterladen?");
   expect((await t2.calls((r) => r.method === "PUT")).length).toBe(0);   // abgebrochen: nichts gespeichert
@@ -6958,6 +6600,7 @@ test("7q YouTube-Videos: Lehrkraft bettet unter dem Material Videos ein (Link, S
   await expect(tp.locator("#b-result")).toBeVisible();
   await expect(tp.locator("#b-res-img")).toHaveText("Die PDF-Datei ist gespeichert.", { timeout: 30_000 });
   await expect(tp.locator("#b-res-vid")).toBeHidden();   // der Server hat alle Videos übernommen
+  await confirmChecklist(tp);   // KI-Feedback erst mit bestätigter Checkliste
   const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
   const posted = (await t.calls((r) => r.method === "POST" && r.path === "/api/teacher/sheets")).at(-1);
   expect(JSON.parse(posted.reqBody).tasks.map((x) => x.videos)).toEqual(STORED);
@@ -7120,7 +6763,7 @@ test("7q YouTube-Videos: Lehrkraft bettet unter dem Material Videos ein (Link, S
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockReset();
   await requestFeedback(page);
-  const prompt = (await mockRequests("feedback"))[0].messages.map((m) => m.content).join("\n");
+  const prompt = (await mockRequests("check"))[0].messages.map((m) => m.content).join("\n");
   expect(prompt).toContain(MAT1);   // Gegenprobe: das Material geht mit
   expect(prompt).not.toMatch(/youtube|youtu\.be|M7lc1UVf-VE|aqz-KE-bpKQ|dQw4w9WgXcQ|Mikroskop|nocookie/i);
   await expect(fig(1, 1).locator(".yt-frame iframe")).toHaveCount(1);   // das Feedback lässt das Video stehen
@@ -7206,11 +6849,8 @@ test("7q YouTube-Videos: Lehrkraft bettet unter dem Material Videos ein (Link, S
   // Analoges Arbeitsblatt: je Video ein QR-Code zum Link auf youtube.com, rechts „Video auf YouTube (Google)“ und der Titel, darunter die
   // Adresse in Courier (anklickbar); am Ende der QR-Code zur Checkliste
   const CHECK_URL = "https://feibeitsblatt.janrickmer.de/#checkliste=" + code;
-  await tp.click("#t-analog");
-  await expect(tp.locator("#tv-analog")).toBeVisible();
-  await expect(tp.locator("#ck-1")).toHaveValue(expectedChecklist(SOL1).join("\n"));
-  const [adl] = await Promise.all([tp.waitForEvent("download"), tp.click("#ck-save")]);
-  await expect(tp.locator("#ck-status")).toHaveText(/^Gespeichert\. Das PDF \(\d+ KB\) wird heruntergeladen\.$/, { timeout: 30_000 });
+  const [adl] = await Promise.all([tp.waitForEvent("download"), tp.click("#t-analog")]);   // Checkliste bestätigt: das PDF direkt
+  await expect(tp.locator("#t-export-status")).toHaveText(/^Das analoge Arbeitsblatt \(\d+ KB\) wird heruntergeladen – mit der Checkliste, die Sie bestätigt haben\.$/, { timeout: 30_000 });
   const abuf = await readFile(await adl.path());
   if (process.env.ANALOG_PDF_OUT) { await mkdir(process.env.ANALOG_PDF_OUT, { recursive: true }); await writeFile(join(process.env.ANALOG_PDF_OUT, "7q-analog-videos.pdf"), abuf); }
   const ast = pdfStructure(abuf, 7);   // Info bleibt Objekt 7, Courier danach
@@ -7238,7 +6878,6 @@ test("7q YouTube-Videos: Lehrkraft bettet unter dem Material Videos ein (Link, S
   expect(abuf.toString("latin1") + AP.all).not.toMatch(/youtube-nocookie|ytimg/);
   expect(AP.images).toHaveLength(0);   // kein Vorschaubild
   expect(atext).not.toMatch(/Chloroplasten|Gasaustausch|Du beachtest/);
-  await tp.click("#ck-back");   // gespeichert → ohne Rückfrage
   await expect(tp.locator("#tv-overview")).toBeVisible();
 
   // „Als Vorlage verwenden“: der Editor zeigt die Videos; nichts geändert → zurück ohne Rückfrage; gespeichert → neues Blatt mit denselben Videos
@@ -7339,6 +6978,7 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
   await tp.fill("#br-2", "2");
   await clickGen(tp);
   await expect(tp.locator("#b-result")).toBeVisible();
+  await confirmChecklist(tp, { solution: false });
   const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
   const rowsOf = () => d1Query(`SELECT id, stage, attempt, envelope FROM submissions WHERE sheet_code='${code}' ORDER BY id`);
 
@@ -7422,7 +7062,7 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
   await expect(page.locator("#ed-steps-list li[aria-current]")).toHaveCount(1);
   const fb1 = await s.calls((e) => e.path === "/api/feedback");
   expect(fb1).toHaveLength(1);
-  expect(Object.keys(JSON.parse(fb1[0].reqBody)).sort()).toEqual(["answers", "code", "recipients"]);
+  expect(Object.keys(JSON.parse(fb1[0].reqBody)).sort()).toEqual(["answers", "code", "only", "recipients", "tries", "v"]);
   expect(JSON.parse(fb1[0].reqBody).answers).toEqual([A1b, A2]);
   expect(fb1[0].reqBody).not.toContain("typing");
 
@@ -7494,27 +7134,18 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
   expect(codesOf(fin.typing.answers[0].final)).toEqual([...EXP1, ...W, ...E]);
   expect(fin.typing.answers[1].first).toBe("=");   // Tabelle unverändert: gleiche Werte, gleicher Text
   expect(codesOf(fin.typing.answers[1].final)).toEqual(EXP2);
-  // die finale KI-Rückmeldung bekommt wieder nur Texte
-  await expect.poll(async () => (await s.calls((e) => e.path === "/api/feedback")).length, { timeout: 30_000 }).toBe(2);
-  const fb2 = (await s.calls((e) => e.path === "/api/feedback"))[1];
-  expect(Object.keys(JSON.parse(fb2.reqBody)).sort()).toEqual(["answers", "attempt", "code", "final", "receivedAt", "recipients"]);
-  expect(fb2.reqBody).not.toContain("typing");
-  // … und der Server speichert sie selbst verschlüsselt zur Abgabe (final_env): nur {kind, v, at, results} – keine Tippzeiten, keine
-  // Antworten, keine Angaben; die Abgabe (samt Tippzeiten) bleibt genau, wie sie angekommen ist, nichts wird nachgereicht
-  await expect(page.locator("#done-fb-list .fbbox")).not.toHaveCount(0, { timeout: 30_000 });
-  expect(JSON.parse(fb2.body)).toMatchObject({ ok: true, final: true, stored: true });
+  // nach der Abgabe geht nichts mehr an die KI; die Bestätigungsseite holt nur die Lösungen der Lehrkraft (Kennung und Eingang, nie Tippzeiten)
+  await expect(page.locator("#done-wait")).toBeHidden({ timeout: 30_000 });
+  expect((await s.calls((e) => e.path === "/api/feedback")).length).toBe(1);
+  const solReq = (await s.calls((e) => e.path === "/api/solution"))[0];
+  expect(Object.keys(JSON.parse(solReq.reqBody)).sort()).toEqual(["attempt", "code", "receivedAt"]);
   const [row3] = await subRowsOf(code, row1.attempt);
   expect(row3.id).toBe(row1.id);
-  expect(await openEnvelope(priv, JSON.parse(row3.envelope))).toEqual(fin);   // unverändert, samt Tippzeiten
-  const rec3 = await finalEnvOf(priv, row3.final_env, row3.envelope);
-  expect(rec3.results).toEqual(JSON.parse(fb2.body).results);
-  expect(rec3.results[0].covered.length + rec3.results[0].missing.length).toBeGreaterThan(0);
-  expect(rec3.results[1]).toBeTruthy();   // auch die unveränderte Tabelle wird final beurteilt
-  expect(JSON.stringify(rec3)).not.toContain("typing");
+  expect(await openEnvelope(priv, JSON.parse(row3.envelope))).toEqual(fin);   // unverändert, samt Tippzeiten – nichts wird nachgereicht
+  expect(row3.final_env).toBeNull();
   expect(await fb2Posts(s)).toEqual([]);
   expect((await s.calls((e) => e.path === "/api/submit")).map((e) => JSON.parse(e.reqBody).stage).filter((x) => x !== "first")).toEqual(["final"]);
   // die Lösungs-PDF (aus dem Arbeitsspeicher der Bestätigungsseite) enthält Texte, nie Tippzeiten
-  await expect(page.locator("#done-fb-list .fbbox")).not.toHaveCount(0, { timeout: 30_000 });
   const [sdl] = await Promise.all([page.waitForEvent("download"), page.click("#done-pdf")]);
   const sol = await readFile(await sdl.path());
   expect(pdfShownText(sol)).toContain(A1c);
@@ -7557,7 +7188,7 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
   await typeAt(p2, "#a-1", " da", { delay: 120 });
   await draftWhen((x) => x.answers[0] === "Kurz da", p2);
   await p2.click("#submit-btn");
-  await confirmDialog(p2, "Ohne KI-Feedback abgeben?", true, { check: "none" });   // ohne finale KI-Rückmeldung (nichts nachzureichen)
+  await confirmDialog(p2, "Ohne KI-Feedback abgeben?", true, { check: "none" });   // kein Kästchen (keine finale KI-Rückmeldung mehr)
   await expect(p2.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
   expect(bodies).toHaveLength(2);
   const e1 = await openEnvelope(priv, JSON.parse(bodies[0]).envelope), e2 = await openEnvelope(priv, JSON.parse(bodies[1]).envelope);
@@ -7724,8 +7355,7 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
   await expect(mfull.locator("input")).toHaveCount(0);
   await closePage(m);
 
-  /* ---------- Schüler:in 4: die Abgabe kommt erst ohne Tippzeit-Werte an (413) – die finale Rückmeldung speichert der Server trotzdem
-     selbst (verschlüsselt zur Abgabe, nur {kind, v, at, results} – nie Tippzeiten); nichts wird nachgereicht, die Abgabe bleibt, wie sie
+  /* ---------- Schüler:in 4: die Abgabe kommt erst ohne Tippzeit-Werte an (413); nichts wird nachgereicht, die Abgabe bleibt, wie sie
      angekommen ist ---------- */
   const ttHasValues = (t) => !!t && Array.isArray(t.answers) && t.answers.some((a) => [a.first, a.final].some((b) => typeof b === "string" && b.length > 1));
   const x4 = await openPage(browser), p4 = x4.page, bodies4 = [];
@@ -7733,7 +7363,7 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
   await fillPerson(p4, { vorname: "via", nachname: "vi", geb: "--04-04", klasse: "7a" });
   await typeAt(p4, "#a-1", "Ein Satz von via", { delay: 30 });
   await p4.click("#fb-btn");
-  await confirmDialog(p4, "Noch nicht alles beantwortet");   // die Tabelle bleibt leer
+  expect(await confirmDialog(p4, "KI-Feedback zu Aufgabe 1 anfordern?")).toMatch(/^Aufgabe 2 geht diesmal nicht mit/);   // die Tabelle bleibt leer
   await expect(p4.locator("#t-1 .fbbox")).toBeVisible({ timeout: 60_000 });
   await typeAt(p4, "#a-1", " und mehr", { delay: 30 });
   await p4.route("**/api/submit", async (route) => {
@@ -7744,22 +7374,16 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
     return route.continue();
   });
   await submit(p4);
-  await expect(p4.locator("#done-fb-list .fbbox").first()).toBeVisible({ timeout: 60_000 });
   await p4.waitForTimeout(1000);
-  await expect(p4.locator("#done-fb-teacher")).toBeHidden();
   expect(bodies4).toHaveLength(2);
   const [s4a, s4b] = await Promise.all(bodies4.map((b) => openEnvelope(priv, b.envelope)));
   expect(ttHasValues(s4a.typing)).toBe(true);
   expect(s4b.typing).toEqual({ v: 1, omitted: "too_large" });
-  const fb4 = (await x4.calls((e) => e.path === "/api/feedback")).filter((e) => JSON.parse(e.reqBody).final === true);
-  expect(fb4.map((e) => [e.status, JSON.parse(e.body).stored])).toEqual([[200, true]]);
-  expect(fb4[0].reqBody).not.toContain("typing");
+  expect((await x4.calls((e) => e.path === "/api/feedback")).length).toBe(1);   // nur das KI-Feedback vor der Abgabe
   const rows4 = await subRowsOf(code, bodies4[0].attempt);
   expect(rows4.map((r) => r.stage)).toEqual(["final"]);
   expect(await openEnvelope(priv, JSON.parse(rows4[0].envelope))).toEqual(s4b);   // genau die angenommene Abgabe
-  const rec4 = await finalEnvOf(priv, rows4[0].final_env, rows4[0].envelope);
-  expect(rec4.results).toEqual(JSON.parse(fb4[0].body).results);
-  expect(JSON.stringify(rec4)).not.toMatch(/typing|und mehr|"vi"/);   // keine Tippzeiten, keine Antworten, keine Angaben
+  expect(rows4[0].final_env).toBeNull();
   expect(await fb2Posts(x4)).toEqual([]);
   await closePage(x4);
   // aufräumen
@@ -7786,6 +7410,7 @@ test("7m Widerspruch gegen die Tippzeit-Messung: Schalter im Datenschutzhinweis 
   await tp.fill("#br-2", "2");
   await clickGen(tp);
   await expect(tp.locator("#b-result")).toBeVisible();
+  await confirmChecklist(tp, { solution: false });
   const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
   await tp.click("#b-res-back");
   await expect(tp.locator("#t-sel-code")).toHaveText(shown);
@@ -7929,14 +7554,14 @@ test("7m Widerspruch gegen die Tippzeit-Messung: Schalter im Datenschutzhinweis 
   const fin = (await rows())[0].p;
   expect(fin.typing).toEqual({ v: 1, optOut: true });
   expect(fin.answers).toEqual([{ first: "Ich tippe", final: "Ich tippe neu ja" }, { first: A2, final: A2 }]);
-  // an die KI gingen nie Tippzeiten (erstes Feedback und finale Rückmeldung)
-  await expect.poll(async () => (await s.calls((e) => e.path === "/api/feedback")).length, { timeout: 30_000 }).toBe(2);
+  // an die KI gingen nie Tippzeiten (eine Anfrage: das KI-Feedback vor der Abgabe – danach geht nichts mehr an die KI)
+  expect((await s.calls((e) => e.path === "/api/feedback")).length).toBe(1);
   for (const c of await s.calls((e) => e.path === "/api/feedback")) expect(c.reqBody).not.toMatch(/typing|ttOptOut|optOut/);
-  // die finale Rückmeldung speichert der Server selbst daneben (final_env) – die Abgabe mit dem Widerspruch bleibt, wie sie ist
-  await expect(page.locator("#done-fb-list .fbbox").first()).toBeVisible({ timeout: 30_000 });
+  // die Abgabe mit dem Widerspruch bleibt, wie sie ist (nach der Abgabe geht nichts mehr an die KI, nichts wird nachgereicht)
+  await expect(page.locator("#done-wait")).toBeHidden({ timeout: 30_000 });
   const [rowW] = await subRowsOf(code, r1.attempt);
   expect(await openEnvelope(priv, JSON.parse(rowW.envelope))).toEqual(fin);
-  expect(JSON.stringify(await finalEnvOf(priv, rowW.final_env, rowW.envelope))).not.toMatch(/typing|optOut/);
+  expect(rowW.final_env).toBeNull();
   expect(await fb2Posts(s)).toEqual([]);
   await closePage(s);
 
@@ -7948,7 +7573,7 @@ test("7m Widerspruch gegen die Tippzeit-Messung: Schalter im Datenschutzhinweis 
   await fillPerson(zp, Z);
   await typeAt(zp, "#a-1", "Zwei", { delay: 120 });
   await zp.click("#fb-btn");
-  await confirmDialog(zp, "Noch nicht alles beantwortet");   // Aufgabe 2 bleibt leer
+  await confirmDialog(zp, "KI-Feedback zu Aufgabe 1 anfordern?");   // Aufgabe 2 bleibt leer (geht nicht mit)
   await expect(zp.locator("#t-1 .fbbox")).toBeVisible({ timeout: 60_000 });
   await expect.poll(async () => (await rowsOf("Zwe")).length, { timeout: 30_000 }).toBe(1);
   const [z1] = await rowsOf("Zwe");
@@ -8028,7 +7653,7 @@ test("7m Widerspruch gegen die Tippzeit-Messung: Schalter im Datenschutzhinweis 
   d = await draftWhen(zb, (x) => x.answers[0] === "Drei B");
   expect([d.ttOptOut, d.typing]).toEqual([true, undefined]);   // der zweite Tab überschreibt den Widerspruch nicht
   await zb.click("#submit-btn");
-  await confirmDialog(zb, "Ohne KI-Feedback abgeben?", true, { check: "none" });   // ohne finale KI-Rückmeldung (die Seite schließt gleich)
+  await confirmDialog(zb, "Ohne KI-Feedback abgeben?", true, { check: "none" });   // kein Kästchen (keine finale KI-Rückmeldung mehr)
   await expect(zb.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
   await expect.poll(async () => (await rowsOf("Zwe")).map((x) => x.stage), { timeout: 30_000 }).toEqual(["first", "final"]);
   const zf = (await rowsOf("Zwe"))[1];
@@ -8048,8 +7673,8 @@ test("7m Widerspruch gegen die Tippzeit-Messung: Schalter im Datenschutzhinweis 
   const pdf4 = await readFile(await dl4.path());
   const go4 = await hold(vp, "/api/feedback");
   await vp.click("#fb-btn");
-  await confirmDialog(vp, "Noch nicht alles beantwortet");   // Aufgabe 2 bleibt leer
-  await expect(vp.locator("#fb-status")).toHaveText("Die KI arbeitet … das kann bis zu einer Minute dauern.");
+  await confirmDialog(vp, "KI-Feedback zu Aufgabe 1 anfordern?");   // Aufgabe 2 bleibt leer (geht nicht mit)
+  await expect(vp.locator("#fb-status")).toHaveText("Die KI prüft deine Antwort … das kann bis zu einer Minute dauern.");
   const ved = vp.locator("#privfull-ed");
   await ved.locator("summary").click();
   const vsw = ved.getByRole("checkbox", { name: TT_SWITCH });
@@ -8144,18 +7769,17 @@ test("7m Widerspruch gegen die Tippzeit-Messung: Schalter im Datenschutzhinweis 
   await expect(older.locator(".detbox.older > .dtt-sum")).toHaveText("Tippzeiten: ohne Messung (widersprochen).");
   await expect(older.locator(".dtt, .tt-r, .tt-y, .tt-g")).toHaveCount(0);
 
-  /* ---------- Schüler:in 5: zwei Tabs – der erste gibt ab, der zweite widerspricht danach, während die finale Rückmeldung noch aussteht ----------
+  /* ---------- Schüler:in 5: zwei Tabs – der erste gibt ab, der zweite widerspricht danach, während die Bestätigungsseite noch die Lösungen holt ----------
    * Nach der Abgabe hält die Seite keine Tippzeiten mehr (TT_ACCESS „bis zur Abgabe“) und reicht nichts nach: Die Abgabe bleibt beim Server,
    * wie sie angekommen ist – mit ihren Tippzeit-Werten (bewusst, Entscheidung des Betreibers vom 08.11.2026: löschen lässt sich danach nur die
-   * ganze Abgabe, TT_SWITCH_SCOPE); die finale Rückmeldung speichert der Server selbst daneben, ohne Tippzeiten. Der zweite Tab (eingefroren:
-   * storage-Ereignis verpasst) und der erste bleiben dabei ohne Fehler. */
+   * ganze Abgabe, TT_SWITCH_SCOPE). Der zweite Tab (eingefroren: storage-Ereignis verpasst) und der erste bleiben dabei ohne Fehler. */
   {
     const x = await openPage(browser), xa = x.page;
     await enterCode(xa, shown);
     await fillPerson(xa, { vorname: "fue", nachname: "fu", geb: "--02-03", klasse: "7a" });
     await typeAt(xa, "#a-1", "Fünf", { delay: 120 });
     await xa.click("#fb-btn");
-    await confirmDialog(xa, "Noch nicht alles beantwortet");   // Aufgabe 2 bleibt leer
+    await confirmDialog(xa, "KI-Feedback zu Aufgabe 1 anfordern?");   // Aufgabe 2 bleibt leer (geht nicht mit)
     await expect(xa.locator("#t-1 .fbbox")).toBeVisible({ timeout: 60_000 });
     await draftWhen(xa, (y) => y.firstSent === true);
     await typeAt(xa, "#a-1", " und mehr", { delay: 120 });
@@ -8167,8 +7791,10 @@ test("7m Widerspruch gegen die Tippzeit-Messung: Schalter im Datenschutzhinweis 
     await expect(xb.locator("#screen-editor")).toHaveClass(/active/);
     await expect(xb.locator("#a-1")).toHaveValue("Fünf und mehr");
     let release; const held = new Promise((r) => { release = r; });
-    await xa.route("**/api/feedback", async (route) => { await held; await route.continue(); });   // die KI arbeitet noch
-    await submit(xa, { waitFinal: false });
+    await xa.route("**/api/solution", async (route) => { await held; await route.continue(); });   // die Lösungen werden noch geholt
+    await xa.click("#submit-btn");
+    await confirmDialog(xa, "Jetzt abgeben?");
+    await expect(xa.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
     const finalOf = async () => (await rowsOf("Fue")).find((r) => r.stage === "final");
     await expect.poll(async () => !!(await finalOf()), { timeout: 30_000 }).toBe(true);
     const fin5 = (await finalOf()).p;
@@ -8181,15 +7807,14 @@ test("7m Widerspruch gegen die Tippzeit-Messung: Schalter im Datenschutzhinweis 
     await expect(xb.locator("#privfull-ed .ttopt-st")).toHaveText(ON);
     await draftWhen(xb, (y) => y.ttOptOut === true);
     release();
-    await expect(xa.locator("#done-fb-list .fbbox").first()).toBeVisible({ timeout: 60_000 });
+    await expect(xa.locator("#done-wait")).toBeHidden({ timeout: 30_000 });
     await xa.waitForTimeout(1500);   // danach nichts mehr
     const rows5 = await rowsOf("Fue");
     expect(rows5.map((r) => r.stage)).toEqual(["final"]);
     expect(rows5[0].p).toEqual(fin5);   // unverändert – nichts nachgereicht, nichts ersetzt
     const [raw5] = await subRowsOf(code, rows5[0].attempt);
-    expect(JSON.stringify(await finalEnvOf(priv, raw5.final_env, raw5.envelope))).not.toMatch(/typing|optOut/);
+    expect(raw5.final_env).toBeNull();
     expect(await fb2Posts(x)).toEqual([]);
-    await expect(xa.locator("#done-fb-teacher")).toBeHidden();
     expect(xbErrors).toEqual([]);
     await closePage(x);
   }
@@ -8238,7 +7863,7 @@ const ESC_NOTE = "Du kommst aus dem Escape-Room „FastFashion-Test“ – deine
 const ESC_SHORT = "Aus dem Escape-Room „FastFashion-Test“ bleiben dein voller Name, dein Geburtsdatum und dein Bestätigungscode auf diesem Gerät – außer du sicherst deinen Zwischenstand online (dann liegen sie verschlüsselt mit darin); nur deine Ergebnisse dort gehen verschlüsselt an deine Lehrkraft.";
 const ESC_EDITOR = "Aus dem Escape-Room „FastFashion-Test“ stehen dein voller Name, dein Geburtsdatum und dein Bestätigungscode nur in deinem Zwischenstand (auf diesem Gerät und – wenn du ihn online sicherst – verschlüsselt auf dem Server) und in PDF-Dateien, die du herunterlädst; " +
   "an deine Lehrkraft gehen davon nur deine Ergebnisse aus dem Escape-Room – verschlüsselt mit Erstversuch und Abgabe, nie an eine KI.";
-const ESC_STEP_LAST = "Lösungen, finale KI-Rückmeldung und Escape-Room-Überblick herunterladen " + STEP_LATE;
+const ESC_STEP_LAST = "Lösungen und Escape-Room-Überblick herunterladen " + STEP_LATE;
 const DONE_PDF_ESC = "Lade dir deine Lösungen und deinen Escape-Room-Überblick herunter und speichere sie in deinen Unterlagen zu unserem Unterricht";
 const ESC_FAILED = "Noch nicht abgegeben: Die Abgabe ist wegen eines technischen Fehlers fehlgeschlagen. Reiche diese Datei bitte per E-Mail bei " + OP.email + " ein.";
 const personValues = (page) => page.evaluate(() => ["p-vorname", "p-nachname", "p-gtag", "p-gmonat", "p-klasse"].map((id) => document.getElementById(id).value));
@@ -8272,6 +7897,7 @@ test("7n Escape-Room-Finale (1): Lehrkraft legt das Blatt an (Name und Kennung g
   await clickGen(tp);
   await expect(tp.locator("#b-result")).toBeVisible();
   ESCT.normalShown = (await tp.locator("#b-res-code").textContent()).trim();
+  await confirmChecklist(tp, { solution: false });   // KI-Feedback erst mit bestätigter Checkliste
   await tp.click("#b-res-back");
   await tp.click("#t-new");
   await tp.fill("#b-title", "Finale FastFashion");
@@ -8307,6 +7933,7 @@ test("7n Escape-Room-Finale (1): Lehrkraft legt das Blatt an (Name und Kennung g
   await expect(tp.locator("#b-result")).toBeVisible();
   await expect(tp.locator("#b-res-esc")).toHaveText("Tragen Sie diesen Code im Quelltext des Escape-Rooms „FastFashion-Test“ ein (FEIBEITSBLATT_CODE). Schüler:innen öffnen das Feibeitsblatt über den Arena-Tunnel am Ende des Escape-Rooms oder mit ihrer Überblick-PDF.");
   await expect(tp.locator("#b-res-normal")).toBeHidden();
+  await confirmChecklist(tp);   // KI-Feedback erst mit bestätigter Checkliste (auch beim Finale eines Escape-Rooms)
   ESCT.shown = (await tp.locator("#b-res-code").textContent()).trim(); ESCT.code = ESCT.shown.replace("-", "");
   const pub = await (await tp.request.get("/api/sheet/" + ESCT.code)).json();
   expect(pub.sheet.escape).toEqual(ESC_ROOM);   // öffentlich nur Kennung und Name
@@ -8634,7 +8261,7 @@ test("7o Escape-Room-Finale (2): Abgabe mit den Ergebnissen aus dem Raum (versch
   for (const c of fbCalls) for (const x of [...SECRET, "Rohstoff für Polyester", "GLOBUS", "escape"]) expect(c.reqBody, x).not.toContain(x);
   for (const r of (await mockState()).requests.slice(mock0)) for (const x of [...SECRET, "Rohstoff für Polyester", "GLOBUS"]) expect(JSON.stringify(r.messages), x).not.toContain(x);
   const subCalls = (await s.calls((e) => e.path === "/api/submit" && e.status === 200)).map((e) => JSON.parse(e.reqBody));
-  expect(subCalls.map((b) => b.stage)).toEqual(["first", "final"]);   // nichts nachgereicht (die finale Rückmeldung speichert der Server selbst)
+  expect(subCalls.map((b) => b.stage)).toEqual(["first", "final"]);   // nichts nachgereicht (nach der Abgabe geht nichts an die KI)
   for (const b of subCalls) expect(Object.keys(b).sort()).toEqual(["attempt", "code", "envelope", "stage"]);
   const firstP = await openEnvelope(priv, subCalls.find((b) => b.stage === "first").envelope);
   const finalP = await openEnvelope(priv, subCalls.find((b) => b.stage === "final").envelope);
@@ -8655,20 +8282,17 @@ test("7o Escape-Room-Finale (2): Abgabe mit den Ergebnissen aus dem Raum (versch
   /* ---------- 10. Abschluss-PDF ---------- */
   await expect(page.locator("#done-pdf")).toHaveText(DONE_PDF_ESC);
   await expect(page.locator("#done-pdf-note")).toHaveText("Es ist möglich, dass du mit diesen Aufgaben für die Klausur / Klassenarbeit relevante Inhalte erlernt hast.");
-  await expect(page.locator("#done-fb-list .fbbox").first()).toBeVisible({ timeout: 60_000 });   // finale Rückmeldung abwarten (steht dann in der Datei)
-  // … der Server speichert sie selbst verschlüsselt zur Abgabe (final_env: nur die Ergebnisse – keine Daten aus dem Raum, keine
-  // Tippzeiten); die Abgabe samt Daten aus dem Raum (ohne vollen Namen und Bestätigungscode) und Tippzeiten bleibt, wie sie angekommen ist
-  const finEsc = (await s.calls((e) => e.path === "/api/feedback")).filter((e) => JSON.parse(e.reqBody).final === true);
-  expect(finEsc.map((e) => [e.status, JSON.parse(e.body).stored])).toEqual([[200, true]]);
-  const rowsFb2 = await d1Query(`SELECT stage, envelope, final_env FROM submissions WHERE sheet_code='${ESCT.code}'`);
-  expect(rowsFb2.map((r) => r.stage)).toEqual(["final"]);
+  // die Lösungen holt die Bestätigungsseite ohne KI (nur Code, Kennung und Eingang – keine Daten aus dem Raum); die Abgabe samt Daten aus
+  // dem Raum (ohne vollen Namen und Bestätigungscode) und Tippzeiten bleibt, wie sie angekommen ist – nach der Abgabe geht nichts an die KI
+  const solEsc = await s.calls((e) => e.path === "/api/solution");
+  expect(solEsc.map((e) => e.status)).toEqual([200]);
+  expect(Object.keys(JSON.parse(solEsc[0].reqBody)).sort()).toEqual(["attempt", "code", "receivedAt"]);
+  expect((await s.calls((e) => e.path === "/api/feedback")).length).toBe(fbCalls.length);
+  const rowsFb2 = await d1Query(`SELECT stage, envelope, final_env, final_at FROM submissions WHERE sheet_code='${ESCT.code}'`);
+  expect(rowsFb2.map((r) => [r.stage, r.final_env, r.final_at > 0])).toEqual([["final", null, true]]);
   const keptP = await openEnvelope(priv, JSON.parse(rowsFb2[0].envelope));
   expect(keptP).toEqual(finalP);
   expect(keptP.typing.answers.some((a) => typeof a.final === "string" && a.final.length > 1)).toBe(true);
-  const recEsc = await finalEnvOf(priv, rowsFb2[0].final_env, rowsFb2[0].envelope);
-  expect(recEsc.results).toEqual(JSON.parse(finEsc[0].body).results);
-  expect(recEsc.results.map((x) => x.covered.length + x.missing.length > 0)).toEqual([true, true]);   // final: alle Aufgaben mit Auftrag (nicht nur die geänderte Aufgabe 2)
-  for (const x of [...SECRET, "GLOBUS", "typing", "escape", "Station"]) expect(JSON.stringify(recEsc), x).not.toContain(x);
   expect(await fb2Posts(s)).toEqual([]);
   const [sdl] = await Promise.all([page.waitForEvent("download"), page.click("#done-pdf")]);
   expect(sdl.suggestedFilename()).toBe(`Escape-Room-FastFashion-Test-Abschluss-${ymd()}.pdf`);
@@ -8678,7 +8302,7 @@ test("7o Escape-Room-Finale (2): Abgabe mit den Ergebnissen aus dem Raum (versch
   pdfStructure(spdf, 5);
   const stext = pdfShownText(spdf);
   const at = (x) => { const k = stext.indexOf(x); expect(k, x).toBeGreaterThan(-1); return k; };
-  const order = ["Meine Lösungen – Finale FastFashion", "Escape-Room „FastFashion-Test“ – Überblick", "Lösungserläuterungen", "Verwendung von Zwischenstand-Dateien des Escape-Rooms"].map(at);
+  const order = ["Meine Lösungen – Finale FastFashion", SOL_MODEL_HEAD, "Escape-Room „FastFashion-Test“ – Überblick", "Lösungserläuterungen", "Verwendung von Zwischenstand-Dateien des Escape-Rooms"].map(at);
   expect(order).toEqual([...order].sort((a, b) => a - b));
   for (const x of ["Name: Maximilian Mustermann", "Geburtsdatum: 04.05.2010 · Klasse: 10b", "Bestätigungscode: 31415926", "Codewort: GLOBUS", "Stationen im ersten Versuch fehlerfrei: 4 von 6",
     "Fehler im ersten Versuch insgesamt: 3", "• Rohstoff für Polyester", "Antwort: Baumwolle", "Richtig: Erdöl", "Genaue Daten: -23,8 % gegenüber dem Vorjahr; ~ 81 % Anteil.", "• nach Station 2"]) at(x);
@@ -8774,7 +8398,7 @@ test("7o Escape-Room-Finale (2): Abgabe mit den Ergebnissen aus dem Raum (versch
   await expect(box).toBeVisible();
   await fp.unroute("**/api/submit");
   await fp.click("#submit-btn");
-  await confirmDialog(fp, "Ohne KI-Feedback abgeben?", true, { check: "none" });   // ohne finale KI-Rückmeldung (die Seite schließt gleich)
+  await confirmDialog(fp, "Ohne KI-Feedback abgeben?", true, { check: "none" });   // kein Kästchen (keine finale KI-Rückmeldung mehr)
   await expect(fp.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
   await expect(box).toBeHidden();
   expect(await fp.evaluate(() => [document.querySelectorAll("img[src=x]").length, window.__x])).toEqual([0, undefined]);
@@ -8795,7 +8419,7 @@ test("7o Escape-Room-Finale (2): Abgabe mit den Ergebnissen aus dem Raum (versch
     return sent.length <= 2 ? r.fulfill({ status: 413, contentType: "application/json", body: JSON.stringify({ ok: false, error: "Die Abgabe ist zu groß.", code: "too_large" }) }) : r.continue();
   });
   await lp.click("#submit-btn");
-  await confirmDialog(lp, "Ohne KI-Feedback abgeben?", true, { check: "none" });   // nur die Abgabe (ohne finale Rückmeldung im Hintergrund)
+  await confirmDialog(lp, "Ohne KI-Feedback abgeben?", true, { check: "none" });   // nur die Abgabe (kein Kästchen)
   await expect(lp.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
   expect(sent.length).toBe(3);
   const [l1, l2, l3] = await Promise.all(sent.map((b) => openEnvelope(priv, b.envelope)));
@@ -8863,11 +8487,11 @@ test("7o Escape-Room-Finale (2): Abgabe mit den Ergebnissen aus dem Raum (versch
   expect(ttext).toContain("Mu · Max · Geburtstag 04.05. · Klasse 10b");
   expect(ttext).toContain("Prüfsumme des Datensatzes: stimmt – ein Indiz, kein Beweis.");
   for (const x of ["Maximilian", "Mustermann", "31415926", "Bestätigungscode:", "Genaue Daten"]) expect(ttext).not.toContain(x);
-  // Lösungs-PDF der Abgabe (wie bei jedem Blatt): nur die Lösungsseiten samt der vom Server gespeicherten finalen Rückmeldung – ohne die Seiten aus dem
-  // Escape-Room (dafür „Überblick als PDF herunterladen“), ohne Tippzeiten, ohne vollen Namen und Bestätigungscode
+  // Lösungs-PDF der Abgabe (wie bei jedem Blatt): nur die Lösungsseiten (Checkliste, Musterlösung) – ohne die Seiten aus dem Escape-Room
+  // (dafür „Überblick als PDF herunterladen“), ohne Tippzeiten, ohne vollen Namen und Bestätigungscode
   const detMax = tp.locator("#t-subs-body tr.details", { hasText: "Kaya hat gelernt" });
-  await expect(detMax.locator(".dtask").nth(1).locator(".dfb2 .fb-head")).toHaveText("Finale KI-Rückmeldung");
-  await expect(detMax.locator(".dtask").nth(0).locator(".dfb2 .fb-head")).toHaveText("Finale KI-Rückmeldung");   // auch die unveränderte Aufgabe 1
+  for (const k of [0, 1]) await expect(detMax.locator(".dtask").nth(k).locator(".dfb .fb-head")).toHaveText(/^KI-Feedback: 1 von 5 Prüfungen \(zuletzt am .+\)$/);
+  await expect(detMax.locator(".dfb2, .dfinal")).toHaveCount(0);   // keine finale KI-Rückmeldung mehr
   await expect(detMax.locator(".dtt-sum")).toHaveCount(1);   // die Tippzeiten der Abgabe stehen daneben (die Abgabe bleibt, wie sie ist)
   const [ldl] = await Promise.all([tp.waitForEvent("download"), detMax.locator("button.dpdf").click()]);
   // Datum im Dateinamen = Tag des Eingangs (Ortszeit des Browsers, wie „Abgegeben am …“) – nicht der Tag des Downloads
@@ -8877,9 +8501,10 @@ test("7o Escape-Room-Finale (2): Abgabe mit den Ergebnissen aus dem Raum (versch
   const lpdf = await readFile(await ldl.path());
   await escSave("7o-lehrkraft-loesungen.pdf", lpdf);
   pdfStructure(lpdf, 5);
-  expect(lpdf.toString("latin1")).toContain("/Metadata ");   // KI-Kennzeichnung (XMP) wie bei den Schüler:innen
+  expect(lpdf.toString("latin1")).not.toContain("/Metadata ");   // kein KI-Text in der Datei (Checkliste und Lösungsteil: nur der sichtbare Satz)
   const ltext = pdfShownText(lpdf);
-  for (const x of ["Meine Lösungen – Finale FastFashion", "Max · Mu · Klasse 10b", "Finale KI-Rückmeldung:", "Ich finde, sie sollte nicht werben. Denn Fast Fashion schadet."]) expect(ltext, x).toContain(x);
+  for (const x of ["Lösungen – Finale FastFashion", "Max · Mu · Klasse 10b", SOL_CK_HEAD, SOL_MODEL_HEAD, "Ich finde, sie sollte nicht werben. Denn Fast Fashion schadet."]) expect(ltext, x).toContain(x);
+  expect(ltext).not.toContain("Meine Lösungen");
   for (const x of [...SECRET, "Überblick", "Escape-Room", "Codewort", "GLOBUS", "Rohstoff für Polyester", "Lösungserläuterungen", "Tippzeit"]) expect(ltext, x).not.toContain(x);
   for (const a of finalP.typing.answers) for (const b of [a.first, a.final]) if (typeof b === "string" && b.length > 4) expect(lpdf.toString("latin1")).not.toContain(b);
   // eine Überblick-PDF ist keine Sicherung eines Feibeitsblatts
@@ -8958,419 +8583,288 @@ test("7o Escape-Room-Finale (2): Abgabe mit den Ergebnissen aus dem Raum (versch
   await closePage(n);
 });
 
-/* ---------- Finale KI-Rückmeldung nach der Abgabe und Checkliste beim Anlegen ----------
- * FINAL_SHOTS_OUT=<Ordner> npm run test:e2e speichert Bildschirmfotos (375 und 1280 px): Checkliste beim Anlegen, Bestätigungsseite
- * während des Wartens (Countdown) und mit der finalen KI-Rückmeldung samt Download-Knopf */
-const FINAL_SHOTS = process.env.FINAL_SHOTS_OUT || "";
-test("7r Finale KI-Rückmeldung: Checkliste beim Anlegen (KI-Vorschlag, ändern, bestätigen; analoges Arbeitsblatt danach direkt) → ohne erstes KI-Feedback abgegeben: Countdown, alle Aufgaben mit Auftrag an die KI, grün/rot auf der Seite, schwarz in der PDF; abgewählt: keine Anfrage, Checkliste in der PDF; nach 30 s ohne Rückmeldung: Download mit Checkliste bricht die Anfrage ab bzw. wer wartet, bekommt sie doch; der Server speichert sie selbst verschlüsselt zur Abgabe; Lehrkraft-Ansicht; Wartezeit 60 s als Einstellung der Lehrkraft", async ({ browser }) => {
+/* ---------- Lösungen nach der Abgabe und KI-Feedback als Abgleich mit der Checkliste ----------
+ * SOLUTION_SHOTS_OUT=<Ordner> npm run test:e2e speichert Bildschirmfotos (Checkliste und Lösungsteil beim Anlegen, KI-Feedback mit
+ * grünen/roten Punkten, Bestätigungsseite) und die Lösungs-PDF */
+const SOL_SHOTS = process.env.SOLUTION_SHOTS_OUT || "";
+const PDF_IMPORT_FIXTURE = new URL("../fixtures/pdfimport/rl-zwei-seiten.pdf", import.meta.url);
+test("7r Lösungen und Checklisten-Abgleich: Lehrkraft legt ein Blatt an (Jahrgangsstufe, Text und Tabelle mit Auftrag, Lückentext, Bild, PDF-Datei, Link) → Checkliste vorgeschlagen, geändert, bestätigt → Lösungsteil vorgeschlagen, bestätigt; Schüler:in prüft (erst rot, dann grün), holt ausführlichere Hinweise, Lückentext dreimal (dann vorgesagt), bis „keine KI-Prüfung mehr übrig“ → Abgabe → Lösungs-PDF mit Aufgabenstellung, Checkliste, Musterlösung, Sachlage, Fachbegriffen und Anhang (Material, Link, Bild, Seiten der PDF-Datei); Lehrkraft-Ansicht und ihre Lösungs-PDF; Übersicht markiert ein Blatt ohne bestätigte Checkliste", async ({ browser }) => {
+  test.setTimeout(300_000);
+  const shot = (page, name) => shots(page, name, [375, 1280], SOL_SHOTS);
   const t = await openPage(browser);
   const tp = t.page;
   await teacherLogin(tp, PW);
+  const RTITLE = "Klimawandel – Lösungen";
+  const SOLR1 = "- Sonnenstrahlung erwärmt die Erde\n- Treibhausgase halten Wärme zurück", SOLR2 = "- Meeresspiegel steigt\n- Dürren nehmen zu";
+  const KLIMA = "https://example.org/klima", PDFR = await readFile(PDF_IMPORT_FIXTURE);
   await tp.click("#t-new");
-  await tp.fill("#b-title", "Finale Rückmeldung");
-  for (let i = 0; i < 3; i++) { await tp.fill("#bq-" + (i + 1), TASKS[i].text); if (TASKS[i].solution) await tp.fill("#bs-" + (i + 1), TASKS[i].solution); }
-
-  /* ---------- Checkliste gleich beim Anlegen: die KI schlägt vor, die Lehrkraft ändert und bestätigt ---------- */
+  await tp.fill("#b-title", RTITLE);
+  // Aufgabe 1: Textfeld mit Auftrag, Material mit Link, ein Bild und eine PDF-Datei (zwei Seiten)
+  await tp.fill("#bq-1", "Erkläre den Treibhauseffekt.");
+  await tp.fill("#bs-1", SOLR1);
+  const r1 = tp.locator("#b-rows > tr").nth(0), mat = r1.locator(".bmat-edit");
+  await mat.click();
+  await mat.evaluate((el, url) => {
+    const dt = new DataTransfer();
+    dt.setData("text/html", `<p>Lies den <a href="${url}">Artikel zum Klima</a> und schau dir die Grafik an.</p>`);
+    dt.setData("text/plain", "Lies den Artikel zum Klima und schau dir die Grafik an.");
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, KLIMA);
+  await expect(mat.locator("a")).toHaveAttribute("href", KLIMA);
+  await r1.locator("input.bimg-input").setInputFiles([{ name: "grafik.png", mimeType: "image/png", buffer: makePng(320, 200, (x, y) => [x & 255, 120, y & 255]) }]);
+  await expect(r1.locator(".bimg")).toHaveCount(1, { timeout: 30_000 });
+  await r1.locator("input.bfile-input").setInputFiles([{ name: "Klima-Daten.pdf", mimeType: "application/pdf", buffer: PDFR }]);
+  await expect(r1.locator(".bfile")).toHaveCount(1);
+  // Aufgabe 2: Tabelle mit Auftrag; Aufgabe 3: Lückentext ohne Vorgaben (die KI bekommt die Lösungen automatisch)
+  await tp.fill("#bq-2", "Nenne zwei Folgen des Klimawandels.");
+  await tp.fill("#bs-2", SOLR2);
+  await tp.selectOption("#bt-2", "table"); await tp.fill("#bc-2", "Folge; Region"); await tp.fill("#br-2", "2");
+  await tp.fill("#bq-3", "Ergänze den Text.");
+  await tp.selectOption("#bt-3", "gap");
+  await tp.locator("#b-rows > tr").nth(2).locator("input.bgap-mode[value=free]").check();
+  await tp.fill("#bg-3", "Das wichtigste Treibhausgas ist [Kohlendioxid|CO2]. Es entsteht beim Verbrennen von [Kohle].");
+  // Jahrgangsstufe: Pflicht – danach richtet die KI die Sprache von Checkliste, Lösungsteil und Hinweisen aus
+  await expect(tp.locator("#b-grade-hint")).toContainText("in einer Sprache, die zu diesem Alter passt");
+  await tp.selectOption("#b-grade", "10");
   await mockReset();
+  await tp.click("#b-gen");
+  await expect(tp.locator("#b-result")).toBeVisible();
+  await expect(tp.locator("#b-res-img")).toHaveText("1 Bild und 1 PDF-Datei sind gespeichert.", { timeout: 60_000 });
+  const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
+
+  /* ---- Checkliste: Vorschlag der KI (Lückentext ohne Punkte) → ändern → bestätigen ---- */
+  await expect(tp.locator("#b-ck")).toBeVisible();
+  await expect(tp.locator("#ck-status")).toHaveText("Die KI hat eine Checkliste vorgeschlagen.", { timeout: 60_000 });
+  await expect(tp.locator("#ck-grade")).toHaveValue("10");
+  const draft1 = expectedChecklist(SOLR1), draft2 = expectedChecklist(SOLR2);
+  await expect(tp.locator("#ck-1")).toHaveValue(draft1.join("\n"));
+  await expect(tp.locator("#ck-2")).toHaveValue(draft2.join("\n"));
+  await expect(tp.locator("#ck-3")).toHaveCount(0);   // Lückentext: jede Lücke ist ein Punkt – keine Checkliste
+  await expect(tp.locator("#ck-list .cktask").nth(2).locator(".fhint")).toHaveText("Lückentext: Jede Lücke ist ein Punkt – die KI prüft die Lücken anhand Ihrer Lösungen. Eine Checkliste brauchen Sie hier nicht.");
+  await expect(tp.locator("#ck-state")).toHaveText("Vorschlag der KI – noch nicht gespeichert. Bitte prüfen und ändern Sie die Punkte; erst mit „Checkliste bestätigen“ gilt die Checkliste (KI-Feedback, Lösungs-PDF der Schüler:innen, QR-Code).");
+  const ckPrompt = (await mockRequests("checklist"))[0].messages.find((m) => m.role === "user").content;
+  expect(ckPrompt).toContain("Lerngruppe: Klasse 10 (Sekundarstufe I)");   // die Jahrgangsstufe
+  expect(ckPrompt).toContain("Erwartungen der Lehrkraft:\n<<<\n" + SOLR1 + "\n>>>");
+  expect(ckPrompt).not.toMatch(/Kohlendioxid|CO2|Kohle\b/);   // nie die Lösungen des Lückentexts
+  await expect(tp.locator("#so-box")).toBeVisible();
+  await expect(tp.locator("#so-state")).toHaveText("Noch kein Lösungsteil. Bestätigen Sie zuerst die Checkliste – danach schlägt die KI Musterlösungen, Informationen zur Sachlage und Fachbegriffe vor, passend zu den Punkten der Checkliste.");
+  const CKR1 = [draft1[0], "Du nennst Kohlendioxid.", "Du nennst Methan."];
+  await shot(tp, "7r-checkliste-vorschlag");
+  await confirmChecklist(tp, { solution: false, edit: () => tp.fill("#ck-1", CKR1.join("\n")) });
+  const ckPut = (await t.calls((r) => r.method === "PUT" && r.path === `/api/teacher/sheets/${code}/checklist`))[0];
+  expect(JSON.parse(ckPut.reqBody)).toEqual({ ai: true, tasks: [{ n: 1, points: CKR1 }, { n: 2, points: draft2 }, { n: 3, points: [] }], grade: 10 });
+  await expect(tp.locator("#ck-state")).toHaveText(/^Gespeicherte Checkliste vom \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr – sie ist die Grundlage des KI-Feedbacks und steht in der Lösungs-PDF der Schüler:innen; über den QR-Code ist sie sichtbar\.$/);
+  /* ---- Lösungsteil: nach dem Bestätigen schlägt die KI ihn vor (passend zur bestätigten Checkliste) → bestätigen ---- */
+  const soExp = expectedSolution([1, 2]);
+  await expect(tp.locator("#so-1")).toHaveValue(soExp.tasks[0].text);
+  await expect(tp.locator("#so-2")).toHaveValue(soExp.tasks[1].text);
+  await expect(tp.locator("#so-3")).toHaveCount(0);   // Lückentext: in der Lösungs-PDF stehen die Lösungswörter
+  await expect(tp.locator("#so-sach")).toHaveValue(soExp.sachlage);
+  await expect(tp.locator("#so-t-1")).toHaveValue(soExp.terms[0].t);
+  await expect(tp.locator("#so-state")).toHaveText("Vorschlag der KI – noch nicht bestätigt. Bitte prüfen und ändern Sie ihn; erst mit „Lösungsteil bestätigen“ steht er in der Lösungs-PDF der Schüler:innen.");
+  const soPrompt = (await mockRequests("solution"))[0].messages.find((m) => m.role === "user").content;
+  expect(soPrompt).toContain("Lerngruppe: Klasse 10 (Sekundarstufe I)");
+  for (const p of CKR1) expect(soPrompt).toContain(p);   // die bestätigten Punkte (mit der Änderung)
+  // ein zweiter Fachbegriff von Hand
+  await tp.fill("#so-t-2", "Treibhausgas");
+  await tp.fill("#so-d-2", "Ein Gas, das Wärme in der Atmosphäre zurückhält.");
+  await shot(tp, "7r-loesungsteil");
+  await tp.click("#so-save");
+  await expect(tp.locator("#so-status")).toHaveText("Lösungsteil bestätigt.");
+  const soPut = (await t.calls((r) => r.method === "PUT" && r.path === `/api/teacher/sheets/${code}/solution`))[0];
+  expect(JSON.parse(soPut.reqBody)).toEqual({ ai: true, tasks: [{ n: 1, text: soExp.tasks[0].text }, { n: 2, text: soExp.tasks[1].text }], sachlage: soExp.sachlage,
+    terms: [soExp.terms[0], { t: "Treibhausgas", d: "Ein Gas, das Wärme in der Atmosphäre zurückhält." }] });
+  await expect(tp.locator("#so-state")).toHaveText(/^Bestätigter Lösungsteil vom \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr – die Schüler:innen bekommen ihn nach ihrer Abgabe in ihrer Lösungs-PDF\.$/);
+  const pub = await (await tp.request.get("/api/sheet/" + code)).json();
+  expect(pub.sheet.aiTasks).toEqual([1, 2, 3]);   // Text und Tabelle mit Checkliste, der Lückentext immer
+  for (const x of [...CKR1, soExp.sachlage, "Musterlösung", "Kohlendioxid"]) expect(JSON.stringify(pub)).not.toContain(x);   // nie öffentlich im Blatt
+
+  /* ---- Schüler:in: prüfen lassen (erst rot, dann grün), Hinweise, Lückentext bis zum Vorsagen, bis keine Prüfung mehr übrig ist ---- */
+  const s = await openPage(browser);
+  const { page } = s;
+  await enterCode(page, shown);
+  await fillPerson(page, { vorname: "kim", nachname: "kl", geb: "--03-04", klasse: "10a" });
+  const R1a = "Die Sonnenstrahlung erwärmt die Erde.", R1b = " Kohlendioxid und Methan halten die Wärme zurück.";
+  await typeAt(page, "#a-1", R1a);
+  const cells = page.locator("#a-2 textarea.tcell:not(.measure)");
+  await cells.nth(0).click(); await page.keyboard.type("Meeresspiegel steigt");
+  await cells.nth(1).click(); await page.keyboard.type("Küsten");
+  const gaps = page.locator("#a-3 input.ginput");
+  await gaps.nth(0).click(); await page.keyboard.type("Sauerstoff");
+  await gaps.nth(1).click(); await page.keyboard.type("Holz");
+  await expect(page.locator("#fb-btn")).toHaveText(CK_ALL_FIRST);
+  for (let n = 1; n <= 3; n++) await expect(page.locator("#fbt-btn-" + n)).toHaveText(CK_BTN_FIRST);
+  await mockReset();
+  const dlgText = await (async () => { let x = ""; await requestFeedback(page, async () => { x = await page.locator("#dlg-text").textContent(); }); return x; })();
+  expect(dlgText).toContain("Die KI vergleicht deine Antwort mit der Checkliste deiner Lehrkraft und zeigt dir, was schon passt (grün) und was noch fehlt (rot).");
+  const fb1 = JSON.parse((await s.calls((r) => r.path === "/api/feedback"))[0].reqBody);
+  expect(fb1).toMatchObject({ only: [1, 2, 3], v: 2, tries: [1, 1, 1] });
+  // Aufgabe 1: rot, was fehlt (Sanduhr), grün, was passt (Haken)
+  const TAB1 = "Folge | Region\nMeeresspiegel steigt | Küsten";
+  expect(await checkOf(page, 1)).toEqual({ visible: true, head: "Checkliste deiner Lehrkraft – Prüfung 1 von 5", items: ckItems(CKR1, R1a), note: ckNoteOf([true, false, false], 1), hint: null, hintBtn: true });
+  expect(expectedCheck(CKR1, R1a)).toEqual([true, false, false]);
+  expect(await checkOf(page, 2)).toMatchObject({ head: "Checkliste deiner Lehrkraft – Prüfung 1 von 5", items: ckItems(draft2, TAB1) });
+  // Lückentext: je Lücke ein Punkt mit dem eingesetzten Wort
+  expect(await checkOf(page, 3)).toMatchObject({ head: "Deine Lücken – Prüfung 1 von 3",
+    items: [[false, "Lücke 1: „Sauerstoff“", "Fehlt noch: "], [false, "Lücke 2: „Holz“", "Fehlt noch: "]], note: "Ändere die rot markierten Lücken. Du hast noch zwei Versuche." });
+  await expect(page.locator("#fb-1 li.ck-miss").first()).toHaveCSS("color", RED);
+  await expect(page.locator("#fb-1 li.ck-ok")).toHaveCSS("color", GREEN);
+  const checkPrompt = (await mockRequests("check"))[0].messages.find((m) => m.role === "user").content;
+  expect(checkPrompt).toContain("Checkliste (Punkte 1 bis 3):\n<<<\n" + CKR1.map((x, k) => (k + 1) + ". " + x).join("\n") + "\n>>>");
+  expect(checkPrompt).toContain("Zu beurteilende Lücken (je Zeile „Lücke n: eingesetztes Wort“):\n<<<\nLücke 1: Sauerstoff\nLücke 2: Holz\n>>>");
+  await shot(page, "7r-ki-feedback");
+  // ausführlichere Hinweise (einmal je Prüfung)
+  await page.click("#ckb-1");
+  await expect(page.locator("#ckh-1 .ck-hint-text")).toHaveText(expectedHint([true, false, false]), { timeout: 60_000 });
+  expect(JSON.parse((await s.calls((r) => r.path === "/api/feedback"))[1].reqBody)).toMatchObject({ only: [1], mode: "hint", hint: { ok: [true, false, false] }, tries: [1, 0, 0] });
+  // unverändert erneut prüfen: nichts geht raus
+  await page.click("#fbt-btn-1");
+  await expect(page.locator("#fbt-st-1")).toHaveText("Du hast deine Antwort seit dem letzten KI-Feedback nicht verändert. Überarbeite sie zuerst – dann lohnt sich eine neue Prüfung.");
+  expect((await s.calls((r) => r.path === "/api/feedback")).length).toBe(2);
+  // das Schlüsselwort ergänzen → grün
+  await typeAt(page, "#a-1", R1b);
+  await checkAgain(page, 1);
+  expect(await checkOf(page, 1)).toMatchObject({ head: "Checkliste deiner Lehrkraft – Prüfung 2 von 5", items: ckItems(CKR1, R1a + R1b), note: ckNoteOf([true, true, true], 2), hint: null });
+  expect(expectedCheck(CKR1, R1a + R1b)).toEqual([true, true, true]);
+  await expect(page.locator("#fbt-btn-1")).toHaveText(ckBtnText(2, 3));
+  // Lückentext: zweiter Versuch (Lücke 1 jetzt richtig – ein weiteres richtiges Wort der Lehrkraft), dritter Versuch sagt das richtige Wort vor
+  await gaps.nth(0).fill("CO2");
+  await gaps.nth(1).fill("Holzkohle");
+  await checkAgain(page, 3);
+  expect(await checkOf(page, 3)).toMatchObject({ head: "Deine Lücken – Prüfung 2 von 3", items: [[true, "Lücke 1: „CO2“", "Erfüllt: "], [false, "Lücke 2: „Holzkohle“", "Fehlt noch: "]],
+    note: "Ändere die rot markierten Lücken. Du hast noch einen Versuch – danach wird dir das richtige Wort vorgesagt." });
+  await gaps.nth(1).fill("Erdöl");
+  await checkAgain(page, 3);
+  expect(JSON.parse((await s.calls((r) => r.path === "/api/feedback")).at(-1).reqBody)).toMatchObject({ only: [3], tries: [0, 0, 3] });
+  expect(await checkOf(page, 3)).toMatchObject({ head: "Deine Lücken – Prüfung 3 von 3", items: [[true, "Lücke 1: „CO2“", "Erfüllt: "], [false, "Lücke 2: „Erdöl“ – richtig ist: „Kohle“", "Fehlt noch: "]],
+    note: "Bei den rot markierten Lücken steht jetzt das richtige Wort. Setze es ein, bevor du abgibst." });
+  await expect(page.locator("#fbt-btn-3")).toHaveText("Keine KI-Prüfung mehr übrig");
+  await expect(page.locator("#fbt-btn-3")).toBeDisabled();
+  await gaps.nth(1).fill("Kohle");
+  // Aufgabe 1 bis zur fünften Prüfung
+  for (const [k, more] of [[3, " Das ist der Treibhauseffekt."], [4, " Er wird stärker."], [5, " Deshalb wird es wärmer."]].values()) {
+    await typeAt(page, "#a-1", more);
+    await checkAgain(page, 1);
+    await expect(page.locator("#fb-1 .ck-head")).toHaveText("Checkliste deiner Lehrkraft – Prüfung " + k + " von 5");
+    await expect(page.locator("#fbt-btn-1")).toHaveText(ckBtnText(k, 5 - k));
+  }
+  await expect(page.locator("#fbt-btn-1")).toHaveText("Keine KI-Prüfung mehr übrig");
+  await expect(page.locator("#fbt-btn-1")).toBeDisabled();
+  await expect(page.locator("#fb-1 .ck-note")).toHaveText("Deine Antwort erfüllt alle Punkte der Checkliste – prima!");
+  await expect(page.locator("#fb-btn")).toHaveText(CK_ALL_AGAIN);   // die Tabelle hat noch Prüfungen übrig
+  const R1 = R1a + R1b + " Das ist der Treibhauseffekt. Er wird stärker. Deshalb wird es wärmer.";
+  expect((await mockRequests()).map((r) => r.kind)).toEqual(["check", "hint", "check", "check", "check", "check", "check", "check"]);
+  // Abgabe: nach der Abgabe geht nichts mehr an die KI; die Bestätigungsseite holt die Lösungen der Lehrkraft
+  await page.click("#submit-btn");
+  expect(await confirmDialog(page, "Jetzt abgeben?", true, { check: "none" })).toBe(SUBMIT_DLG_FB);
+  await expect(page.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
+  await expect(page.locator("#done-wait")).toBeHidden({ timeout: 30_000 });
+  await expect(page.locator("#done-pdf")).not.toHaveAttribute("aria-disabled", "true");
+  await shot(page, "7r-bestaetigung");
+  const { buf, name } = await donePdf(page);
+  expect(name).toMatch(new RegExp("^Feibeitsblatt-Loesungen-" + shown + "-\\d{4}-\\d\\d-\\d\\d\\.pdf$"));
+  if (SOL_SHOTS) { await mkdir(SOL_SHOTS, { recursive: true }); await writeFile(join(SOL_SHOTS, "7r-loesungen.pdf"), buf); }
+  const sol = buf.toString("latin1"), text = pdfShownText(buf);
+  expect((await mockRequests()).length).toBe(8);   // keine KI-Anfrage nach der Abgabe
+  // je Aufgabe: Aufgabenstellung fett (/F2), Antwort, Checkliste (blau), Musterlösung (grün); Lückentext: „Lösung“ mit den Wörtern der Lehrkraft
+  expect(sol).toContain("/F2 11 Tf");
+  expect(pdfTextOps(sol).find((o) => o.text === "Erkläre den Treibhauseffekt.")).toMatchObject({ bold: true, size: 11 });
+  expectSolPdf(sol, [{ answer: R1, points: CKR1, model: soExp.tasks[0].text }, { answer: TAB1, points: draft2, model: soExp.tasks[1].text },
+    { points: [], model: "Das wichtigste Treibhausgas ist [Kohlendioxid]. Es entsteht beim Verbrennen von [Kohle].", gap: true }]);
+  expect(pdfTaskText(sol, 3).text).toContain("Meine Antwort (abgegebene Fassung): Das wichtigste Treibhausgas ist [CO2]. Es entsteht beim Verbrennen von [Kohle].");
+  expect(sol).toContain("0.894 0.929 0.988 rg 0.3 0.45 0.72 RG");   // blauer Kasten (Checkliste)
+  expect(sol).toContain("0.894 0.957 0.878 rg 0.3 0.58 0.3 RG");    // grüner Kasten (Musterlösung)
+  expect(sol).toContain("1 0.925 0.835 rg 0.88 0.52 0.14 RG");      // oranger Kasten (Fachbegriffe)
+  expect(text).toContain("Informationen zur Sachlage " + soExp.sachlage);
+  expect(text).toContain("Fachbegriffe • " + soExp.terms[0].t + " " + soExp.terms[0].d + " • Treibhausgas Ein Gas, das Wärme in der Atmosphäre zurückhält.");
+  expect(text).toContain("Checkliste, Musterlösungen, Informationen zur Sachlage und Fachbegriffe hat deine Lehrkraft aus einem Vorschlag einer KI erstellt und geprüft.");
+  for (const x of ["Prüfung 5 von 5", "Ausführlichere Hinweise", "Hinweis der Mock-KI", "Finale KI-R"]) expect(text, x).not.toContain(x);   // nie das KI-Feedback
+  // Anhang: Material (Text, Link mit Link-Anmerkung), Bild als JPEG, die Seiten der PDF-Datei als Form-XObjects
+  expect(text).toContain("Anhang: Material zu den Aufgaben");
+  expect(text).toContain("Material zu Aufgabe 1 Lies den Artikel zum Klima (" + KLIMA + ") und schau dir die Grafik an.");
+  expect(text).toContain("• Artikel zum Klima: " + KLIMA);
+  expect(sol).toContain("/A << /S /URI /URI (" + KLIMA + ") >>");
+  expect(sol).toMatch(/\/Subtype \/Image \/Width 320 \/Height 200 \/ColorSpace \/DeviceRGB \/BitsPerComponent 8 \/Filter \/DCTDecode/);
+  expect(text).toContain("PDF-Datei „Klima-Daten.pdf“ zu Aufgabe 1 – Seite 1 von 2");
+  expect(text).toContain("PDF-Datei „Klima-Daten.pdf“ zu Aufgabe 1 – Seite 2 von 2");
+  expect((sol.match(/\/Type \/XObject \/Subtype \/Form/g) || []).length).toBeGreaterThanOrEqual(2);
+  expect(sol).toMatch(/\/XObject << \/Fx1 \d+ 0 R >>/);
+  pdfStructure(buf);
+  await closePage(s);
+
+  /* ---- Lehrkraft: die Prüfungen in den Details (Checkliste, Verlauf, Hinweise) und dieselbe Lösungs-PDF ---- */
+  await tp.click("#b-res-back");
+  await expect(tp.locator("#t-sel-code")).toHaveText(shown);
+  await expect(tp.locator("#t-sel-ckwarn")).toBeHidden();
+  await tp.locator("#t-subs-body tr.main").first().click();
+  const det = tp.locator("#t-subs-body tr.details:visible");
+  const d1 = det.locator(".dtask").nth(0).locator(".dfb");
+  await expect(d1.locator(".fb-head")).toHaveText(/^KI-Feedback: 5 von 5 Prüfungen \(zuletzt am \d\d\.\d\d\.\d{4}, \d\d:\d\d\)$/);
+  await expect(d1.locator("ul.ck-list li .ck-text")).toHaveText(CKR1);
+  await expect(d1.locator("ul.ck-list li.ck-ok")).toHaveCount(3);
+  await expect(d1.locator(".fb-note")).toHaveText(["Checkliste bei der letzten Prüfung:", "Verlauf: Prüfung 1: 1 von 3 erfüllt · Prüfung 2: 3 von 3 erfüllt · Prüfung 3: 3 von 3 erfüllt · Prüfung 4: 3 von 3 erfüllt · Prüfung 5: 3 von 3 erfüllt",
+    "Ausführlichere Hinweise zu Prüfung 1 (von einer KI erzeugt): " + expectedHint([true, false, false])]);
+  const d3 = det.locator(".dtask").nth(2).locator(".dfb");
+  await expect(d3.locator(".fb-head")).toHaveText(/^KI-Feedback: 3 von 3 Prüfungen/);
+  await expect(d3.locator("ul.ck-list li .ck-text")).toHaveText(["Lücke 1", "Lücke 2 – richtig ist: „Kohle“"]);
+  const [tdl] = await Promise.all([tp.waitForEvent("download"), det.locator("button.dpdf").click()]);
+  const tbuf = await readFile(await tdl.path());
+  expect(pdfShownText(tbuf)).toBe(text.replace("Meine Lösungen – ", "Lösungen – ").split("Meine Antwort (abgegebene Fassung):").join("Abgegebene Antwort:"));
+  pdfStructure(tbuf);
+
+  /* ---- Übersicht: ein Blatt ohne bestätigte Checkliste ist markiert – nach dem Bestätigen nicht mehr ---- */
+  await tp.click("#t-new");
+  await tp.fill("#b-title", "Ohne Checkliste");
+  await tp.fill("#bq-1", "Was weißt du über Gletscher?");
   await clickGen(tp);
   await expect(tp.locator("#b-result")).toBeVisible();
-  const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
-  await expect(tp.locator("#b-ck")).toBeVisible();
-  await expect(tp.locator("#b-ck-intro")).toContainText("Die Checkliste steht in der Lösungs-PDF der Schüler:innen unter jeder Antwort ohne KI-Rückmeldung (wenn die finale KI-Rückmeldung nicht rechtzeitig kommt oder abgewählt wurde und bei Aufgaben ohne Auftrag an die KI) und hinter dem QR-Code des analogen Arbeitsblattes.");
-  const draft1 = expectedChecklist(TASKS[0].solution), draft2 = expectedChecklist(TASKS[1].solution);
-  await expect(tp.locator("#b-ck-slot #ck-1")).toHaveValue(draft1.join("\n"));
-  await expect(tp.locator("#ck-2")).toHaveValue(draft2.join("\n"));
-  await expect(tp.locator("#ck-3")).toHaveValue("");   // ohne Auftrag an die KI: kein Vorschlag
-  await expect(tp.locator("#ck-status")).toHaveText("Die KI hat eine Checkliste vorgeschlagen.");
-  await expect(tp.locator("#ck-save")).toHaveText("Checkliste bestätigen");
-  await expect(tp.locator("#b-res-code")).toHaveText(shown);
-  expect((await mockRequests()).map((r) => r.kind)).toEqual(["checklist"]);   // genau eine Anfrage an die KI für den Vorschlag
-  await shots(tp, "7r-checkliste-anlegen", [375, 1280], FINAL_SHOTS);
-  const CK1 = ["Du erklärst das Gewissen als innere Instanz.", draft1[1]], CK3 = ["Du beschreibst ein Gefühl."];
-  await tp.fill("#ck-1", CK1.join("\n"));
-  await tp.fill("#ck-3", CK3[0]);
-  // geändert, aber nicht bestätigt: „Zur Übersicht“ fragt nach („Hier bleiben“)
-  await tp.click("#b-res-back");
-  expect(await confirmDialog(tp, "Checkliste nicht bestätigt", false)).toBe("Ihre Änderungen an der Checkliste gehen verloren, wenn Sie jetzt zur Übersicht gehen. Sie können die Checkliste später unter „Checkliste bearbeiten“ ändern.");
-  await expect(tp.locator("#b-result")).toBeVisible();
-  await tp.click("#ck-save");
-  await expect(tp.locator("#ck-status")).toHaveText("Checkliste bestätigt.");
-  await expect(tp.locator("#ck-state")).toHaveText(/^Gespeicherte Checkliste vom \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr – sie steht in der Lösungs-PDF der Schüler:innen unter jeder Antwort ohne KI-Rückmeldung, und ist über den QR-Code sichtbar\.$/);
-  const [ckRow] = await d1Query(`SELECT draft, final FROM sheet_checklists WHERE sheet_code='${code}'`);
-  expect(ckRow.draft).toBeNull();
-  expect(JSON.parse(ckRow.final).tasks.map((x) => x.points)).toEqual([CK1, draft2, CK3]);
-  const CKS = [CK1, draft2, CK3];
-  // Mit finaler Rückmeldung steht die Checkliste nur unter Aufgabe 3 (ohne Auftrag an die KI, also ohne KI-Rückmeldung) – statt „kein KI-Feedback“
-  const onlyCk3 = (sol) => {
-    for (const n of [1, 2]) expect(pdfTaskText(sol, n).text, "Aufgabe " + n).not.toContain(CK_PDF_HEAD);
-    const t3 = pdfTaskText(sol, 3).text;
-    expect(t3).toContain(CK_PDF_HEAD + " " + CK3.join(" "));
-    expect(t3).not.toContain("Zu dieser Aufgabe gibt es kein KI-Feedback.");
-    expect((sol.match(/0 0 0 RG 0\.8 w [\d.]+ [\d.]+ 8 8 re S/g) || []).length).toBe(CK3.length);
-    expect(pdfShownText(Buffer.from(sol, "latin1"))).toContain("Bei Aufgaben ohne KI-Rückmeldung steht unter deiner Antwort die Checkliste deiner Lehrkraft – prüfe damit selbst, ob deine Antwort alles Wichtige enthält.");
-  };
-  await tp.click("#b-res-back");   // bestätigt: ohne Rückfrage
-  await expect(tp.locator("#t-sel-code")).toHaveText(shown);
-  // mit bestätigter Checkliste lädt „Analoges Arbeitsblatt“ das PDF direkt (ohne Editor); „Checkliste bearbeiten“ zeigt die bestätigte
-  const [adl] = await Promise.all([tp.waitForEvent("download"), tp.click("#t-analog")]);
-  await expect(tp.locator("#t-export-status")).toHaveText(/^Das analoge Arbeitsblatt \(\d+ KB\) wird heruntergeladen – mit der Checkliste, die Sie bestätigt haben\.$/, { timeout: 30_000 });
-  await expect(tp.locator("#tv-analog")).toBeHidden();
-  const AN = analogPdfOf(await readFile(await adl.path()));
-  expect(pdfQr(AN.contents[AN.contents.length - 1]).text).toBe("https://feibeitsblatt.janrickmer.de/#checkliste=" + code);
+  await expect(tp.locator("#ck-status")).toHaveText("Die KI hat eine Checkliste vorgeschlagen.", { timeout: 60_000 });
+  const shown2 = (await tp.locator("#b-res-code").textContent()).trim();
+  await tp.click("#b-res-back");   // unverändert, nicht bestätigt: ohne Rückfrage, aber mit Hinweis
+  await expect(tp.locator("#t-sel-code")).toHaveText(shown2);
+  await expect(tp.locator("#t-export-status")).toHaveText("Die Checkliste zu diesem Feibeitsblatt ist noch nicht bestätigt – ohne sie gibt es zu Text- und Tabellenaufgaben kein KI-Feedback, und in der Lösungs-PDF der Schüler:innen steht keine Checkliste. Sie können das unter „Checkliste und Lösungsteil bearbeiten“ nachholen.");
+  const row2 = tp.locator("#t-sheets-body tr", { hasText: shown2 });
+  await expect(row2.locator("span.ckmiss")).toHaveText("Checkliste und Lösungsteil fehlen");
+  await expect(tp.locator("#t-sheets-body tr", { hasText: shown }).locator("span.ckmiss")).toHaveCount(0);
+  await expect(tp.locator("#t-ckinfo")).toBeVisible();
+  await expect(tp.locator("#t-ckinfo")).toContainText("fehlt noch die bestätigte Checkliste – zu ihren Text- und Tabellenaufgaben gibt es kein KI-Feedback, bis Sie sie bestätigen.");
+  await expect(tp.locator("#t-ckinfo")).toContainText("Sie sind in der Liste markiert – wählen Sie ein Feibeitsblatt und dann „Checkliste und Lösungsteil bearbeiten“.");
+  await expect(tp.locator("#t-sel-ckwarn")).toHaveText("Zu einer Text- bzw. Tabellenaufgabe gibt es noch keine bestätigte Checkliste – dort bekommen die Schüler:innen kein KI-Feedback, bis Sie sie bestätigen. " +
+    "Es gibt noch keinen bestätigten Lösungsteil (Musterlösungen, Informationen zur Sachlage, Fachbegriffe) – die Lösungs-PDF der Schüler:innen enthält dann nur Antworten, Checkliste und Material. Holen Sie das unter „Checkliste und Lösungsteil bearbeiten“ nach.");
+  expect((await (await tp.request.get("/api/sheet/" + shown2.replace("-", ""))).json()).sheet.aiFeedback).toBe(false);   // ohne bestätigte Checkliste kein KI-Feedback
+  await expect(tp.locator("#t-ck-edit")).toHaveText("Checkliste und Lösungsteil bearbeiten");
   await tp.click("#t-ck-edit");
   await expect(tp.locator("#tv-analog")).toBeVisible();
   await expect(tp.locator("#ck-h1")).toHaveText("Checkliste");
-  await expect(tp.locator("#ck-1")).toHaveValue(CK1.join("\n"));
-  await expect(tp.locator("#ck-3")).toHaveValue(CK3[0]);
+  await expect(tp.locator("#ck-save")).toHaveText("Checkliste speichern");
+  await expect(tp.locator("#ck-1")).toHaveValue(expectedChecklist("Was weißt du über Gletscher?").join("\n"));   // der Entwurf – ohne neue KI-Anfrage
+  await tp.click("#ck-save");
+  await expect(tp.locator("#ck-status")).toHaveText("Die Checkliste ist gespeichert.");
+  await expect(tp.locator("#so-status")).toHaveText("Die KI hat einen Lösungsteil vorgeschlagen.", { timeout: 60_000 });
+  await tp.click("#so-save");
+  await expect(tp.locator("#so-status")).toHaveText("Der Lösungsteil ist gespeichert.");
   await tp.click("#ck-back");
   await expect(tp.locator("#tv-overview")).toBeVisible();
-  expect((await mockRequests()).map((r) => r.kind)).toEqual(["checklist"]);   // die KI wurde nicht noch einmal gefragt
-
-  // Schüler:in bis zum Abgabe-Dialog (ohne erstes KI-Feedback); clock: Uhr der Seite per page.clock steuerbar
-  const toDialog = async (who, answers, { clock = false } = {}) => {
-    const x = await openPage(browser), xp = x.page;
-    if (clock) { await xp.clock.install(); await xp.reload(); await expect(xp.locator("#screen-start")).toHaveClass(/active/); }
-    await enterCode(xp, shown);
-    await fillPerson(xp, who);
-    for (let i = 0; i < answers.length; i++) await typeAt(xp, "#a-" + (i + 1), answers[i]);
-    await xp.click("#submit-btn");
-    return x;
-  };
-  // eine Anfrage der finalen Rückmeldung anhalten (die übrigen gehen durch): held = Zahl der angehaltenen, release() lässt sie weiter
-  const holdFinal = async (xp) => {
-    const h = { held: 0, bodies: [] };
-    let go; const gate = new Promise((r) => { go = r; });
-    h.release = go;
-    await xp.route("**/api/feedback", async (route) => {
-      const b = JSON.parse(route.request().postData() || "{}");
-      if (b.final !== true) return route.continue();
-      h.held++; h.bodies.push(b);
-      await gate;
-      await route.continue().catch(() => {});   // abgebrochen: die Seite wartet nicht mehr
-    });
-    return h;
-  };
-  const fbBoxes = async (xp, n) => {
-    const out = [];
-    for (let k = 1; k <= n; k++) {
-      const box = xp.locator("#done-fb-" + k), f = { covered: await box.locator("ul.fb-ok li").allTextContents(), missing: await box.locator("ul.fb-miss li").allTextContents() };
-      if (await box.locator(".fb-note").count()) f.note = await box.locator(".fb-note").textContent();
-      out.push(f);
-    }
-    return out;
-  };
-  const solText = async (xp) => {
-    const [dl] = await Promise.all([xp.waitForEvent("download"), xp.click("#done-pdf")]);
-    return (await readFile(await dl.path())).toString("latin1");
-  };
-  // die Abgabe einer Seite in D1 (Kennung aus ihrer Abgabe): Umschlag unverändert; final_env = die vom Server gespeicherte finale Rückmeldung
-  const priv = await teacherPriv();
-  const storedOf = async (x) => {
-    const sent = (await x.calls((e) => e.path === "/api/submit" && e.status === 200)).map((e) => JSON.parse(e.reqBody)).filter((b) => b.stage === "final");
-    expect(sent).toHaveLength(1);
-    const rows = await subRowsOf(code, sent[0].attempt);
-    expect(rows.map((r) => r.stage)).toEqual(["final"]);
-    expect(JSON.parse(rows[0].envelope)).toEqual(sent[0].envelope);
-    expect(await fb2Posts(x)).toEqual([]);   // nichts nachgereicht
-    return rows[0].final_env === null ? null : finalEnvOf(priv, rows[0].final_env, rows[0].envelope);
-  };
-
-  /* ---------- (a) ohne erstes KI-Feedback abgegeben, finale Rückmeldung gewählt (vorausgewählt) ---------- */
-  const ANA = ["Das Gewissen ist eine innere Instanz.", "Ich habe gelogen.", "Ana fühlt sich dann schlecht."];
-  await mockReset();
-  const a = await toDialog({ vorname: "ana", nachname: "ar", geb: "--01-02", klasse: "9r" }, ANA);
-  const ap = a.page, ha = await holdFinal(ap);
-  const st = {};
-  expect(await confirmDialog(ap, "Ohne KI-Feedback abgeben?", true, { state: st })).toBe("Du hast kein KI-Feedback angefordert. Das ist in Ordnung: " + FB_VOLUNTARY +
-    "\nNach der Abgabe kannst du deine Antworten nicht mehr ändern. Deine Antworten gehen verschlüsselt an deine Lehrkraft; sie sieht, dass du ohne KI-Feedback abgegeben hast.\n" + FINAL_DLG + RS_MOCK + FINAL_DLG_END);
-  expect(st).toEqual({ visible: true, checked: true, label: FINAL_CHECK_LABEL });
-  await expect(ap.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
-  await expect.poll(() => ha.held, { timeout: 30_000 }).toBe(1);
-  // während die KI arbeitet: Ladesymbol, Countdown (läuft herunter), Text; der Download ist gesperrt
-  await expect(ap.locator("#done-wait")).toBeVisible();
-  await expect(ap.locator("#done-wait .spinner")).toBeVisible();
-  await expect(ap.locator("#done-wait-text")).toHaveText(DONE_WAIT_TEXT);
-  await expect(ap.locator("#done-wait-count")).toHaveText(/^\d\d? s$/);
-  const left1 = parseInt(await ap.locator("#done-wait-count").textContent(), 10);
-  expect(left1).toBeLessThanOrEqual(30);
-  await expect.poll(async () => parseInt(await ap.locator("#done-wait-count").textContent(), 10), { timeout: 5000 }).toBeLessThan(left1);
-  await expect(ap.locator("#done-pdf")).toBeDisabled();
-  await expect(ap.locator("#done-pdf")).toHaveAccessibleDescription(DONE_WAIT_TEXT + " Es ist möglich, dass du mit diesen Aufgaben für die Klausur / Klassenarbeit relevante Inhalte erlernt hast.");
-  await expect(ap.locator("#done-fb")).toBeHidden();
-  await shots(ap, "7r-warten", [375, 1280], FINAL_SHOTS);
-  // gesendet: alle Antworten, die Empfänger, Kennung und Eingang der Abgabe – keine Personendaten
-  const subA = JSON.parse((await a.calls((e) => e.path === "/api/submit" && e.status === 200))[0].body);
-  expect(ha.bodies[0]).toEqual({ code, answers: ANA, recipients: ["custom:" + new URL(MOCK_URL).host], final: true, attempt: expect.stringMatching(ATTEMPT), receivedAt: subA.receivedAt });
-  ha.release();
-  // die Rückmeldung ist da: je Aufgabe grün „Das gelingt dir schon“, rot „Das hat gefehlt“; der Download ist frei
-  await expect(ap.locator("#done-fb .fbbox")).toHaveCount(3, { timeout: 60_000 });
-  await expect(ap.locator("#done-fb-status")).toHaveText("So sieht die KI deine abgegebene Fassung:");
-  await expect(ap.locator("#done-wait")).toBeHidden();
-  await expect(ap.locator("#done-pdf")).toBeEnabled();
-  await expect(ap.locator("#done-pdf")).toHaveAttribute("aria-describedby", "done-pdf-note");
-  const expA = expectedResults(TASKS, ANA);
-  expect(expA[0].covered.length * expA[0].missing.length).toBeGreaterThan(0);   // Plausibilität: Aufgabe 1 hat beides
-  expect(await fbBoxes(ap, 3)).toEqual(expA);
-  await expect(ap.locator("#done-fb-1 .fb-sub.fb-ok")).toHaveText("Das gelingt dir schon");
-  await expect(ap.locator("#done-fb-1 .fb-sub.fb-miss")).toHaveText("Das hat gefehlt");
-  expect(await ap.locator("#done-fb-1 ul.fb-ok").evaluate((e) => getComputedStyle(e).color)).toBe(GREEN);
-  expect(await ap.locator("#done-fb-1 ul.fb-miss").evaluate((e) => getComputedStyle(e).color)).toBe(RED);
-  await expect(ap.locator("#done-fb")).not.toContainText("Tipp");
-  await shots(ap, "7r-finale-rueckmeldung", [375, 1280], FINAL_SHOTS);
-  // an die KI: eine Anfrage mit dem System-Prompt der finalen Rückmeldung und allen Aufgaben mit Auftrag (1 und 2, nicht 3)
-  const finA = await mockRequests("final");
-  expect(finA).toHaveLength(1);
-  const sysA = finA[0].messages.filter((m) => m.role === "system").map((m) => m.content).join("\n");
-  const userA = finA[0].messages.filter((m) => m.role === "user").map((m) => m.content).join("\n");
-  expect(sysA).toContain("finale Rückmeldung nach der Abgabe");
-  expect(sysA).not.toContain("Checkliste");
-  expect(userA).toContain("(Nummern: 1, 2):");
-  for (const n of [1, 2]) expect(userA).toContain("### Antwort zu Aufgabe " + n + "\n<<<\n" + ANA[n - 1] + "\n>>>");
-  expect(userA).not.toContain("### Aufgabe 3");
-  for (const p of ["Ana", "9r", "--02-01", "02.01."]) expect(userA).not.toContain(p);
-  // die PDF-Datei: unter jeder Antwort „Finale KI-Rückmeldung:“ – schwarz; keine Checkliste
-  const solA = await solText(ap);
-  await expect(ap.locator("#done-status")).toHaveText("Die PDF-Datei wird heruntergeladen – speichere sie in deinen Unterlagen.");
-  expect(solA.split("(Finale KI-R\\374ckmeldung:) Tj").length - 1).toBe(2);
-  expectFinalInPdf(solA, expA);
-  expect(pdfShownText(Buffer.from(solA, "latin1"))).toContain("Die Rückmeldungen in dieser Datei hat eine KI erzeugt (KI-Feedback). Sie können Fehler enthalten.");
-  onlyCk3(solA);
-  // … und der Server hat sie selbst verschlüsselt zur Abgabe gespeichert (für die Lehrkraft), genau die angezeigten Ergebnisse
-  const finRespA = JSON.parse((await a.calls((e) => e.path === "/api/feedback" && e.status === 200)).at(-1).body);
-  expect(finRespA).toMatchObject({ ok: true, final: true, stored: true });
-  expect((await storedOf(a)).results).toEqual(finRespA.results);
-  await closePage(a);
-
-  /* ---------- (b) abgewählt: keine Anfrage an die KI, kein Warten; die PDF-Datei enthält die Checkliste ---------- */
-  const BEN = ["Das Gewissen unterscheidet zwischen gut und böse.", "Eine konkrete Situation: Ich habe geschummelt.", "Ben fühlt sich dann mies."];
-  const b = await toDialog({ vorname: "ben", nachname: "br", geb: "--03-04", klasse: "9r" }, BEN);
-  const bp = b.page;
-  await confirmDialog(bp, "Ohne KI-Feedback abgeben?", true, { check: "none" });
-  await expect(bp.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
-  await expect(bp.locator("#done-wait")).toBeHidden();
-  await expect(bp.locator("#done-fb")).toBeHidden();
-  await expect(bp.locator("#done-pdf")).toBeEnabled();
-  await expect.poll(async () => (await b.calls((e) => e.path === "/api/sheet/" + code + "/checklist")).map((e) => e.status), { timeout: 10_000 }).toEqual([200]);
-  const solB = await solText(bp);
-  await expect(bp.locator("#done-status")).toHaveText("Die PDF-Datei wird heruntergeladen – speichere sie in deinen Unterlagen. Statt einer finalen KI-Rückmeldung steht darin die Checkliste deiner Lehrkraft.");
-  const shownB = pdfShownText(Buffer.from(solB, "latin1"));
-  expect(shownB).toContain("Ohne KI-Feedback zum Überarbeiten abgegeben. Die finale KI-Rückmeldung wurde beim Abgeben abgewählt. Statt einer KI-Rückmeldung steht unter deinen Antworten die Checkliste deiner Lehrkraft – prüfe damit selbst, ob deine Antwort alles Wichtige enthält.");
-  expectChecklistInPdf(solB, CKS);
-  expect(solB).not.toContain("/Metadata ");   // keine KI-Rückmeldung darin
-  expect(await b.calls((e) => e.path === "/api/feedback")).toEqual([]);
-  expect(await mockRequests("final")).toHaveLength(1);   // nur die von (a)
-  await closePage(b);
-
-  /* ---------- (c) die KI braucht länger als 30 s: Download frei mit Hinweis; der Download bricht die Anfrage ab, die PDF-Datei enthält die
-     Checkliste ---------- */
-  const CEM = ["Eine innere Stimme.", "Beim Spielen geschummelt.", "Cem fühlt sich dann traurig."];
-  const c = await toDialog({ vorname: "cem", nachname: "cr", geb: "--05-06", klasse: "9r" }, CEM, { clock: true });
-  const cp = c.page, hc = await holdFinal(cp), failedC = [];
-  cp.on("requestfailed", (r) => { if (new URL(r.url()).pathname === "/api/feedback") failedC.push(r.failure() && r.failure().errorText); });
-  await confirmDialog(cp, "Ohne KI-Feedback abgeben?", true, { check: "none" });
-  await expect(cp.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
-  await expect.poll(() => hc.held, { timeout: 30_000 }).toBe(1);
-  await expect.poll(async () => (await c.calls((e) => e.path === "/api/sheet/" + code + "/checklist")).length, { timeout: 10_000 }).toBe(1);
-  await expect(cp.locator("#done-wait-text")).toHaveText(DONE_WAIT_TEXT);
-  await expect(cp.locator("#done-pdf")).toBeDisabled();
-  await cp.clock.runFor(31_000);   // 30 s ohne Rückmeldung
-  await expect(cp.locator("#done-wait-text")).toHaveText(doneWaitLate(true));
-  await expect(cp.locator("#done-wait-count")).toHaveText("");
-  await expect(cp.locator("#done-wait .spinner")).toBeVisible();   // im Hintergrund wird weiter gewartet
-  await expect(cp.locator("#done-pdf")).toBeEnabled();
-  const solC = await solText(cp);
-  await expect(cp.locator("#done-status")).toHaveText("Die PDF-Datei wird heruntergeladen – speichere sie in deinen Unterlagen. Statt einer finalen KI-Rückmeldung steht darin die Checkliste deiner Lehrkraft.");
-  await expect(cp.locator("#done-wait")).toBeHidden();
-  await expect.poll(() => failedC.length, { timeout: 10_000 }).toBe(1);   // die angehaltene Anfrage wurde abgebrochen
-  const shownC = pdfShownText(Buffer.from(solC, "latin1"));
-  expect(shownC).toContain("Die finale KI-Rückmeldung lag beim Herunterladen nicht vor.");
-  expectChecklistInPdf(solC, CKS);
-  hc.release();   // käme die Antwort jetzt noch, bliebe sie unbeachtet
-  await cp.clock.runFor(2000);
-  await cp.waitForTimeout(500);
-  await expect(cp.locator("#done-fb .fbbox")).toHaveCount(0);
-  expect(await storedOf(c)).toBeNull();   // beim Server liegt keine Rückmeldung (die Anfrage erreichte ihn nie)
-  expect(await mockRequests("final")).toHaveLength(1);   // die angehaltene Anfrage erreichte die KI nie
-  await closePage(c);
-
-  /* ---------- (d) länger als 30 s, aber vor dem Download da: wer wartet, bekommt die Rückmeldung doch – auch in der PDF-Datei ---------- */
-  const DAN = ["Das Gewissen meldet sich als schlechtes Gewissen.", "Eine konkrete Situation aus dem Alltag.", "Dan fühlt sich dann unwohl."];
-  const d = await toDialog({ vorname: "dan", nachname: "dr", geb: "--07-08", klasse: "9r" }, DAN, { clock: true });
-  const dp = d.page, hd = await holdFinal(dp);
-  await confirmDialog(dp, "Ohne KI-Feedback abgeben?");   // vorausgewählt
-  await expect(dp.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
-  await expect.poll(() => hd.held, { timeout: 30_000 }).toBe(1);
-  await dp.clock.runFor(31_000);
-  await expect(dp.locator("#done-wait-text")).toHaveText(doneWaitLate(true));
-  await expect(dp.locator("#done-pdf")).toBeEnabled();
-  hd.release();
-  await expect(dp.locator("#done-fb .fbbox")).toHaveCount(3, { timeout: 60_000 });
-  await expect(dp.locator("#done-wait")).toBeHidden();
-  const expD = expectedResults(TASKS, DAN);
-  expect(await fbBoxes(dp, 3)).toEqual(expD);
-  const solD = await solText(dp);
-  await expect(dp.locator("#done-status")).toHaveText("Die PDF-Datei wird heruntergeladen – speichere sie in deinen Unterlagen.");
-  expectFinalInPdf(solD, expD);
-  onlyCk3(solD);
-  expect(pdfShownText(Buffer.from(solD, "latin1"))).not.toContain("lag beim Herunterladen nicht vor");
-  expect((await storedOf(d)).results.map((f) => ({ covered: f.covered, missing: f.missing, ...(f.note ? { note: f.note } : {}) }))).toEqual(expD);
-  expect(await mockRequests("final")).toHaveLength(2);
-  await closePage(d);
-
-  /* ---------- (e) Lehrkraft: finale Rückmeldung je Aufgabe bzw. der Vermerk, warum sie fehlt; Lösungs-PDF wie bei den Schüler:innen ---------- */
-  await tp.click("#t-refresh");
-  await expect(tp.locator("#t-subs-body tr.main")).toHaveCount(4);
-  await tp.click("#t-expand-all");
-  const det = (who) => tp.locator("#t-subs-body tr.details", { hasText: who + " fühlt sich dann" });
-  const teacherPdf = async (who) => {
-    const [dl] = await Promise.all([tp.waitForEvent("download"), det(who).locator("button.dpdf").click()]);
-    return (await readFile(await dl.path())).toString("latin1");
-  };
-  for (const [who, exp] of [["Ana", expA], ["Dan", expD]]) {
-    await expect(det(who).locator(".dfinal")).toHaveCount(0);
-    await expect(det(who).locator(".dfb2 .fb-head")).toHaveText(exp.filter((e) => e.covered.length || e.missing.length).map(() => "Finale KI-Rückmeldung"));
-    const f2 = det(who).locator(".dtask").nth(0).locator(".dfb2");
-    await expect(f2.locator("ul.fb-ok li")).toHaveText(exp[0].covered);
-    await expect(f2.locator("ul.fb-miss li")).toHaveText(exp[0].missing);
-    if (exp[0].missing.length) await expect(f2.locator("p.fb-miss")).toHaveText("Hat gefehlt:");
-    expect(await aiMarks(f2)).toEqual(["true", "feedback-final", AI_SOURCE]);
-    const sol = await teacherPdf(who);
-    expectFinalInPdf(sol, exp);   // dieselbe finale Rückmeldung, schwarz
-    onlyCk3(sol);
+  await expect(row2.locator("span.ckmiss")).toHaveCount(0);
+  await expect(tp.locator("#t-sel-ckwarn")).toBeHidden();
+  expect((await (await tp.request.get("/api/sheet/" + shown2.replace("-", ""))).json()).sheet.aiTasks).toEqual([1]);
+  // aufräumen: beide Blätter löschen
+  for (const c of [shown2, shown]) {
+    await tp.locator("#t-sheets-body tr", { hasText: c }).click();
+    await expect(tp.locator("#t-sel-code")).toHaveText(c);
+    await tp.click("#t-del-sheet");
+    await confirmDialog(tp, "Feibeitsblatt löschen?");
+    await expect(tp.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");
   }
-  expect(pdfShownText(Buffer.from(await teacherPdf("Ana"), "latin1"))).toBe(pdfShownText(Buffer.from(solA, "latin1")));   // genau die Datei der Schülerin
-  await expect(det("Ben").locator(".dfinal")).toHaveText("Die finale KI-Rückmeldung wurde beim Abgeben abgewählt.");
-  await expect(det("Cem").locator(".dfinal")).toHaveText("Die finale KI-Rückmeldung wurde nicht an die Lehrkraft übermittelt.");
-  for (const who of ["Ben", "Cem"]) {
-    await expect(det(who).locator(".dfb2")).toHaveCount(0);
-    const sol = await teacherPdf(who);   // ohne finale Rückmeldung: die Checkliste des Blattes
-    expectChecklistInPdf(sol, CKS);
-    expect(pdfShownText(Buffer.from(sol, "latin1"))).toContain(who === "Ben" ? "Die finale KI-Rückmeldung wurde beim Abgeben abgewählt." : "Eine finale KI-Rückmeldung wurde nicht an die Lehrkraft übermittelt.");
-  }
-  await expect(tp.locator("#t-subs-status")).toHaveText("");
-
-  /* ---------- (e2) Prüfwert ah: Eine gespeicherte finale Rückmeldung, die sich nicht auf die abgegebenen Antworten bezieht (z. B. hat ein
-     manipulierter Browser sie zu untergeschobenen Antworten erfragt), zeigt die Lehrkraft-Ansicht nicht – nur den Vermerk; die Lösungs-PDF
-     enthält sie ebenso wenig. Ana: Datensatz mit fremdem ah (verschlüsselt mit dem öffentlichen Schlüssel aus D1 wie Crypto.seal), Dan: Datensatz
-     ohne ah. Danach wiederhergestellt ---------- */
-  const rowsE = await d1Query(`SELECT id, envelope, final_env FROM submissions WHERE sheet_code='${code}' ORDER BY id`);
-  const rowByAnswers = async (answers) => {
-    const hit = [];
-    for (const r of rowsE) if (JSON.stringify((await openEnvelope(priv, JSON.parse(r.envelope))).answers.map((x) => x.final)) === JSON.stringify(answers)) hit.push(r);
-    expect(hit).toHaveLength(1);
-    return hit[0];
-  };
-  const rowAna = await rowByAnswers(ANA), rowDan = await rowByAnswers(DAN);
-  const recAna = await finalEnvOf(priv, rowAna.final_env, rowAna.envelope), recDan = await finalEnvOf(priv, rowDan.final_env, rowDan.envelope);
-  const pubT = JSON.parse((await d1Query("SELECT value FROM settings WHERE key='teacher'"))[0].value).publicKey;
-  const FORGED = "Erfundener Stichpunkt zu untergeschobenen Antworten";
-  const forgedAna = JSON.stringify(await makeEnvelope(pubT, { kind: "feibeitsblatt-final", v: 1, at: new Date().toISOString(),
-    ah: finalAh(["Untergeschoben 1", "Untergeschoben 2", "Untergeschoben 3"]), results: recAna.results.map(() => ({ covered: [FORGED], missing: [FORGED] })) }));
-  const { ah: _ahDan, ...noAhDan } = recDan;
-  const forgedDan = JSON.stringify(await makeEnvelope(pubT, noAhDan));
-  for (const env of [forgedAna, forgedDan]) expect(env).toMatch(/^\{"v":1,"ek":"[A-Za-z0-9+/=]+","iv":"[A-Za-z0-9+/=]+","ct":"[A-Za-z0-9+/=]+"\}$/);   // kein ' im SQL
-  // Gegenprobe: der Datensatz von Ana ließe sich öffnen, nur ah passt nicht zu ihren Antworten
-  expect((await openEnvelope(priv, JSON.parse(forgedAna))).ah).not.toBe(finalAh(ANA));
-  const setFinalEnv = (row, env) => d1Query(`UPDATE submissions SET final_env='${env}' WHERE id=${Number(row.id)}`);
-  await setFinalEnv(rowAna, forgedAna);
-  await setFinalEnv(rowDan, forgedDan);
-  try {
-    await tp.click("#t-refresh");
-    await expect(tp.locator("#t-subs-body tr.main")).toHaveCount(4);
-    await tp.click("#t-expand-all");
-    for (const who of ["Ana", "Dan"]) {
-      await expect(det(who).locator(".dfinal")).toHaveText(FINAL_MISMATCH_NOTE);
-      await expect(det(who).locator(".dfb2")).toHaveCount(0);
-      await expect(det(who).locator('[data-ai-content="feedback-final"]')).toHaveCount(0);
-    }
-    await expect(det("Ana")).not.toContainText(FORGED);
-    // die übrigen Einträge unberührt
-    await expect(det("Ben").locator(".dfinal")).toHaveText("Die finale KI-Rückmeldung wurde beim Abgeben abgewählt.");
-    await expect(det("Cem").locator(".dfinal")).toHaveText("Die finale KI-Rückmeldung wurde nicht an die Lehrkraft übermittelt.");
-    // Lösungs-PDF der Lehrkraft: ohne die gespeicherte Rückmeldung (statt ihrer die Checkliste), ohne KI-Kennzeichnung der Rückmeldung
-    const solAnaForged = await teacherPdf("Ana");
-    expect(solAnaForged).not.toContain(FORGED);
-    expect(solAnaForged).not.toContain("(Finale KI-R\\374ckmeldung:) Tj");
-    expectChecklistInPdf(solAnaForged, CKS);
-    await expect(tp.locator("#t-subs-status")).toHaveText("");
-  } finally {
-    await setFinalEnv(rowAna, rowAna.final_env);
-    await setFinalEnv(rowDan, rowDan.final_env);
-  }
-  expect((await d1Query(`SELECT id, final_env FROM submissions WHERE id IN (${Number(rowAna.id)}, ${Number(rowDan.id)}) ORDER BY id`)).map((r) => r.final_env))
-    .toEqual([rowAna, rowDan].sort((x, y) => x.id - y.id).map((r) => r.final_env));
-  // wiederhergestellt: wieder die echte finale Rückmeldung, ohne Vermerk
-  await tp.click("#t-refresh");
-  await expect(tp.locator("#t-subs-body tr.main")).toHaveCount(4);
-  await tp.click("#t-expand-all");
-  for (const [who, exp] of [["Ana", expA], ["Dan", expD]]) {
-    await expect(det(who).locator(".dfinal")).toHaveCount(0);
-    await expect(det(who).locator(".dfb2 .fb-head")).toHaveText(exp.filter((e) => e.covered.length || e.missing.length).map(() => "Finale KI-Rückmeldung"));
-  }
-
-  /* ---------- (f) Wartezeit als Einstellung der Lehrkraft (30, 60 oder 90 s, Vorgabe 30): 60 s → das Blatt liefert sie, der Countdown
-     beginnt bei 60 s, nach 31 s ist der Download noch gesperrt, nach 61 s frei; danach wieder 30 s (die übrigen Tests rechnen damit) ---------- */
-  const sheetWait = async () => (await (await tp.request.get("/api/sheet/" + code)).json()).sheet.finalWaitSec;
-  expect(await sheetWait()).toBe(30);
-  const setWait = async (sec) => {
-    await tp.click("#t-ai");
-    await expect(tp.locator("#fw-save")).toBeEnabled();   // openAi hat die Einstellungen geladen
-    await tp.check("#fw-" + sec);
-    await tp.click("#fw-save");
-    await expect(tp.locator("#fw-status")).toHaveText(`Gespeichert: Nach der Abgabe warten die Schüler:innen höchstens ${sec} Sekunden auf die finale KI-Rückmeldung. Das gilt ab dem nächsten Öffnen eines Feibeitsblattes.`);
-    await expect(tp.locator("#fw-status")).toHaveAttribute("role", "status");
-    const put = (await t.calls((e) => e.path === "/api/teacher/final-wait")).at(-1);
-    expect([put.method, put.status, JSON.parse(put.reqBody), JSON.parse(put.body)]).toEqual(["PUT", 200, { waitSec: sec }, { ok: true, finalWaitSec: sec }]);
-    await tp.click("#ai-back");
-    await expect(tp.locator("#tv-overview")).toBeVisible();
-    // erneut geöffnet: die gespeicherte Wahl ist ausgewählt (aus GET /api/teacher/ai)
-    await tp.click("#t-ai");
-    await expect(tp.locator("#fw-save")).toBeEnabled();
-    for (const x of [30, 60, 90]) await expect(tp.locator("#fw-" + x)).toBeChecked({ checked: x === sec });
-    await expect(tp.locator("#fw-status")).toHaveText("");
-    await tp.click("#ai-back");
-    await expect(tp.locator("#tv-overview")).toBeVisible();
-    expect(await sheetWait()).toBe(sec);
-  };
-  await setWait(60);
-  try {
-    const ELA = ["Das Gewissen ist eine innere Instanz.", "Ela hat gelogen.", "Ela fühlt sich dann schlecht."];
-    const f = await toDialog({ vorname: "ela", nachname: "er", geb: "--09-10", klasse: "9r" }, ELA, { clock: true });
-    const fp = f.page, hf = await holdFinal(fp);
-    await confirmDialog(fp, "Ohne KI-Feedback abgeben?", true, { check: "none" });
-    await expect(fp.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
-    await expect.poll(() => hf.held, { timeout: 30_000 }).toBe(1);
-    await expect.poll(async () => (await f.calls((e) => e.path === "/api/sheet/" + code + "/checklist")).length, { timeout: 10_000 }).toBe(1);
-    await expect(fp.locator("#done-wait-count")).toHaveText(/^(60|5\d) s$/);   // der Countdown beginnt bei 60 s
-    await expect(fp.locator("#done-pdf")).toBeDisabled();
-    await fp.clock.runFor(31_000);   // die frühere feste Wartezeit (30 s) ist vorbei – hier wird weiter gewartet
-    await expect(fp.locator("#done-wait-text")).toHaveText(DONE_WAIT_TEXT);
-    await expect(fp.locator("#done-wait-count")).toHaveText(/^([12]\d|30|[1-9]) s$/);
-    await expect(fp.locator("#done-pdf")).toBeDisabled();
-    await fp.clock.runFor(30_000);   // 61 s: frei, im Hintergrund wird weiter gewartet
-    await expect(fp.locator("#done-wait-text")).toHaveText(doneWaitLate(true));
-    await expect(fp.locator("#done-pdf")).toBeEnabled();
-    hf.release();
-    await expect(fp.locator("#done-fb .fbbox")).toHaveCount(3, { timeout: 60_000 });
-    await expect(fp.locator("#done-wait")).toBeHidden();
-    expect((await storedOf(f)).results.map((x) => x.missing)).toEqual(expectedResults(TASKS, ELA).map((x) => x.missing));
-    await closePage(f);
-  } finally { await setWait(30); }
-
-  // aufräumen: das Blatt samt Abgaben und Checkliste löschen
-  await expect(tp.locator("#t-sel-code")).toHaveText(shown);
-  await tp.click("#t-del-sheet");
-  await confirmDialog(tp, "Feibeitsblatt löschen?");
-  await expect(tp.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");
   await closePage(t);
 });
 
 /* ---------- KI-Feedback je Aufgabe (Entscheidung der Lehrkraft vom 17.11.2026) ---------- */
-test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“ nur bei Text- und Tabellenaufgaben mit Auftrag an die KI (nicht bei nur einer solchen Aufgabe, nicht mit einem älteren Worker) → leer: kein Dialog, nichts gesendet; ausgelastet: Warten an der Aufgabe, der Button bleibt; je Aufgabe einmal (Dialog mit Empfängern, nur diese Antwort mit only, Fokus in die Box) → Erstversuch nur mit diesen Aufgaben, mit jedem weiteren Feedback in derselben Zeile ersetzt; Neuladen und Zwischenstand-PDF behalten den Stand; der Button unten fragt danach nur die übrigen Aufgaben; Abgabe sichtbar wie bisher (ohne Feedback: erste Fassung = abgegebene); Lehrkraft-Ansicht je Aufgabe; Lösungs-PDF", async ({ browser, request }) => {
+test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“ nur bei Text- und Tabellenaufgaben mit bestätigter Checkliste (nicht bei nur einer solchen Aufgabe, nicht mit einem älteren Worker) → leer: kein Dialog, nichts gesendet; ausgelastet: Warten an der Aufgabe, der Button bleibt; Dialog nur vor der ersten Prüfung einer Aufgabe (Empfänger, nur diese Antwort mit only), erneute Prüfung ohne Dialog, unverändert keine → Erstversuch nur mit geprüften Aufgaben, bei der ersten Prüfung einer weiteren Aufgabe in derselben Zeile ersetzt; Neuladen und Zwischenstand-PDF behalten den Stand; der Button unten prüft nur geänderte, nicht leere Antworten; Abgabe (ohne Feedback: erste Fassung = abgegebene); Lehrkraft-Ansicht je Aufgabe; Lösungs-PDF", async ({ browser, request }) => {
   const t = await openPage(browser);
   const tp = t.page;
   await teacherLogin(tp, PW);
-  // Blatt: 1 Text, 2 Tabelle, 3 und 4 Text (alle mit Auftrag), 5 Text ohne Auftrag, 6 Foto
+  // Blatt: 1 Text, 2 Tabelle, 3 und 4 Text (alle mit Auftrag), 5 Text (Checkliste beim Bestätigen geleert), 6 Foto
   const T7 = [
     { text: TASKS[0].text, solution: TASKS[0].solution },
     { text: "Erkläre zwei Begriffe in der Tabelle.", solution: "- Gewissen\n- Moral\n- Beispiel nennen" },
@@ -9379,6 +8873,8 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
     { text: "Was möchtest du noch sagen?", solution: "" },
     { text: "Fotografiere dein Plakat.", solution: "" },
   ];
+  const P = T7.map((x) => expectedChecklist(x.solution || x.text));
+  P[4] = [];   // die Lehrkraft leert die Checkliste zu Aufgabe 5 → dort kein KI-Feedback
   await tp.click("#t-new");
   await tp.fill("#b-title", "KI-Feedback je Aufgabe");
   for (let k = 4; k <= 6; k++) { await tp.click("#b-add"); await expect(tp.locator("#bq-" + k)).toBeFocused(); }   // die neue Zeile holt sich kurz danach den Fokus
@@ -9394,11 +8890,17 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await expect(tp.locator("#b-result")).toBeVisible();
   await expect(tp.locator("#ck-state")).toContainText("Vorschlag der KI");   // der Vorschlag der Checkliste ist da (eigene KI-Anfrage)
   const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
-  // öffentlich nur die Nummern der Aufgaben mit Auftrag an die KI (nie der Auftrag; nie Foto oder Text ohne Auftrag)
-  const pub = await (await request.get("/api/sheet/" + code)).json();
+  // noch nicht bestätigt: kein KI-Feedback (Entscheidung der Lehrkraft: „Kein KI-Feedback bis zur Bestätigung“)
+  let pub = await (await request.get("/api/sheet/" + code)).json();
+  expect(pub.sheet.aiTasks).toEqual([]);
+  expect(pub.sheet.aiFeedback).toBe(false);
+  await confirmChecklist(tp, { edit: () => tp.fill("#ck-5", "") });
+  // öffentlich nur die Nummern der Aufgaben mit KI-Feedback (nie Checkliste oder Auftrag; nie Foto oder Text ohne Checkliste)
+  pub = await (await request.get("/api/sheet/" + code)).json();
   expect(pub.sheet.aiTasks).toEqual([1, 2, 3, 4]);
   expect(pub.sheet.aiFeedback).toBe(true);
   for (const x of T7) for (const line of x.solution.split("\n").map((l) => l.replace(/^- /, "")).filter((l) => l.length >= 15)) expect(JSON.stringify(pub)).not.toContain(line);
+  for (const p of P.flat()) expect(JSON.stringify(pub)).not.toContain(p);
 
   const ANS = {
     a1: "Das Gewissen ist eine innere Instanz.",
@@ -9406,31 +8908,45 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
     a3: "Ich habe einmal gelogen.",
     a4: "Ich fühle mich schlecht.",
     a5: "Danke für die Stunde.",
-    rev1: " Es meldet sich als schlechtes Gewissen.",
+    rev1: " Es unterscheidet zwischen gut und böse.",
     rev3: " Die Begründung: Lügen ist unfair.",
   };
   const A2T = "Begriff | Erklärung\n" + ANS.cells[0] + " | " + ANS.cells[1] + "\n" + ANS.cells[2] + " | " + ANS.cells[3];
-  const FBT_LABEL = "KI-Feedback nur zu dieser Aufgabe", FBT_DONE = "KI-Feedback zu dieser Aufgabe erhalten", FBT_REST = "KI-Feedback zu den übrigen Aufgaben";
-  const SUBMIT_HINT_FB = "Abgegeben werden beide Fassungen: deine Antworten vor dem KI-Feedback und deine überarbeiteten Antworten. Alles wird verschlüsselt; nur deine Lehrkraft kann es lesen. " +
-    "Nach der Abgabe bekommst du eine finale KI-Rückmeldung zu allen Aufgaben, die die KI beurteilt (beim Abgeben abwählbar).";
-  const FBT_FINAL = "nach der Abgabe gehen alle deine Antworten denselben Weg für die finale KI-Rückmeldung (beim Abgeben abwählbar; der Server speichert sie verschlüsselt zu deiner Abgabe, dort kann sie nur deine Lehrkraft lesen)";
-  const rsTo = (nums) => RS_MOCK.replace("Deine Antworten gehen", nums.length === 1 ? "Nur deine Antwort zu Aufgabe " + nums[0] + " geht" : "Nur deine Antworten zu den Aufgaben " + nums.slice(0, -1).join(", ") + " und " + nums[nums.length - 1] + " gehen");
-  const fbtDialogText = (to, rs, one) => FB_VOLUNTARY + "\n" + rs + "\nDas KI-Feedback zum Überarbeiten gibt es zu jeder Aufgabe nur einmal – " + to + " mit diesem Klick; " + FBT_FINAL + ". " +
-    (one ? "Deine Antwort " : "Deine Antworten ") + to + " zum Zeitpunkt der Anfrage – ist die KI ausgelastet, dein Stand beim letzten automatischen Versuch – " + (one ? "wird" : "werden") +
-    " als erste Fassung gespeichert, verschlüsselt an deine Lehrkraft übermittelt (als Erstversuch, der mit jedem weiteren KI-Feedback ersetzt wird) und später mit abgegeben.";
+  // Plausibilität der Testdaten: gemischte Ergebnisse, die Überarbeitung von Aufgabe 1 erfüllt einen Punkt mehr
+  expect(expectedCheck(P[0], ANS.a1)).toEqual([false, false, true]);
+  expect(expectedCheck(P[0], ANS.a1 + ANS.rev1)).toEqual([false, true, true]);
+  expect(expectedCheck(P[1], A2T)).toEqual([true, true, false]);
+  const CK_HOW = "Die KI vergleicht deine Antwort mit der Checkliste deiner Lehrkraft und zeigt dir, was schon passt (grün) und was noch fehlt (rot). " +
+    "Zu jeder Aufgabe kannst du dir bis zu 5-mal ein KI-Feedback holen (beim Lückentext 3-mal) – nach jedem auch ausführlichere Hinweise.";
+  const listN = (a) => (a.length === 1 ? String(a[0]) : a.slice(0, -1).join(", ") + " und " + a[a.length - 1]);
+  const rsTo = (nums) => RS_MOCK.replace("Deine Antworten gehen", nums.length === 1 ? "Nur deine Antwort zu Aufgabe " + nums[0] + " geht" : "Nur deine Antworten zu den Aufgaben " + listN(nums) + " gehen");
+  // Dialog vor der ersten Prüfung: (übersprungene Aufgaben,) Freiwilligkeit, Empfänger, wie die Prüfung läuft, Erstversuch
+  const ckDlg = (nums, skipped = []) => (skipped.length ? (skipped.length === 1 ? "Aufgabe " + skipped[0] + " geht" : "Die Aufgaben " + listN(skipped) + " gehen") +
+    " diesmal nicht mit (noch leer oder seit dem letzten KI-Feedback unverändert).\n" : "") + FB_VOLUNTARY + "\n" + rsTo(nums) + "\n" + CK_HOW + " " +
+    (nums.length === 1 ? "Deine Antwort beim ersten KI-Feedback wird" : "Deine Antworten beim ersten KI-Feedback werden") +
+    " als erste Fassung gespeichert, verschlüsselt an deine Lehrkraft übermittelt (als Erstversuch) und später mit abgegeben.";
+  const CK_SAME_ONE = "Du hast deine Antwort seit dem letzten KI-Feedback nicht verändert. Überarbeite sie zuerst – dann lohnt sich eine neue Prüfung.";
   const btnOf = (page, n) => page.locator("#fbt-btn-" + n);
-  const expectBtn = async (page, n, got, enabled) => {
-    await expect(btnOf(page, n)).toHaveText(got ? FBT_DONE : FBT_LABEL);
-    await expect(btnOf(page, n)).toHaveAccessibleName((got ? FBT_DONE : FBT_LABEL) + " – Aufgabe " + n);   // sichtbarer Text samt Nummer der Aufgabe
+  const expectBtn = async (page, n, used, enabled) => {
+    const txt = ckBtnText(used, 5 - used);
+    await expect(btnOf(page, n)).toHaveText(txt);
+    await expect(btnOf(page, n)).toHaveAccessibleName(txt + " – Aufgabe " + n);   // sichtbarer Text samt Nummer der Aufgabe
     if (enabled) await expect(btnOf(page, n)).toBeEnabled(); else await expect(btnOf(page, n)).toBeDisabled();
   };
+  // Box einer Aufgabe nach k Prüfungen (Mock-KI: erfüllt, wenn die Antwort das Schlüsselwort enthält)
+  const expectBox = async (page, n, used, answer) => {
+    const oks = expectedCheck(P[n - 1], answer);
+    expect(await checkOf(page, n), "Aufgabe " + n).toMatchObject({ visible: true, head: "Checkliste deiner Lehrkraft – Prüfung " + used + " von 5", items: ckItems(P[n - 1], answer), note: ckNoteOf(oks, used) });
+  };
+  const oksOf = (f) => f.checks.map((c) => c.ok);
   const draftOf = (pg) => pg.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith("feibeitsblatt:draft:")); return k ? JSON.parse(localStorage.getItem(k)) : null; });
   const steps = (pg) => pg.locator("#ed-steps-list li");
   const curStep = (pg) => pg.evaluate(() => Array.from(document.querySelectorAll("#ed-steps-list li")).findIndex((li) => li.classList.contains("cur")) + 1);
   const fbPosts = async (x) => (await x.calls((e) => e.path === "/api/feedback" && e.method === "POST")).map((e) => ({ status: e.status, body: JSON.parse(e.reqBody || "{}"), res: e.body }));
   const firstOk = async (x) => (await x.calls((e) => e.path === "/api/submit" && e.status === 200)).map((e) => JSON.parse(e.reqBody || "{}")).filter((b) => b.stage === "first");
+  const checkNrs = async () => (await mockRequests("check")).map((r) => parsePrompt(r.messages.find((m) => m.role === "user").content).filter((b) => b.answer).map((b) => b.nr));
   const priv = await teacherPriv();
-  const rowsOf = () => d1Query(`SELECT id, stage, attempt, received_at, envelope FROM submissions WHERE sheet_code='${code}' ORDER BY id`);
+  const rowsOf = () => d1Query(`SELECT id, stage, attempt, received_at, envelope, final_env, final_at FROM submissions WHERE sheet_code='${code}' ORDER BY id`);
   const nulls = (n) => Array(n).fill(null);
 
   /* ---------- Schüler:in Kai ---------- */
@@ -9438,31 +8954,31 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   const { page } = s;
   await enterCode(page, shown);
   await fillPerson(page, { vorname: "kai", nachname: "je", geb: "--03-03", klasse: "8c" });
-  // Buttons nur bei den Aufgaben 1–4 (Text und Tabelle mit Auftrag): Text in der Zeile der Rechtschreibprüfung, Tabelle in einer eigenen Zeile
+  // Buttons nur bei den Aufgaben 1–4 (Text und Tabelle mit Checkliste): Text in der Zeile der Rechtschreibprüfung, Tabelle in einer eigenen Zeile
   await expect(page.locator(".fbtbtn")).toHaveCount(4);
-  for (let n = 1; n <= 4; n++) await expectBtn(page, n, false, true);
+  for (let n = 1; n <= 4; n++) await expectBtn(page, n, 0, true);
   await expect(page.locator("#t-1 .checkrow").locator(".ltbtn, .fbtbtn")).toHaveCount(2);
   await expect(page.locator("#t-2 .checkrow.fbt-row #fbt-btn-2")).toHaveCount(1);
   await expect(page.locator("#t-2 .ltbtn")).toHaveCount(0);
   await expect(page.locator("#t-5 .fbtbtn, #t-6 .fbtbtn")).toHaveCount(0);
   await expect(page.locator("#t-5 .ltbtn")).toHaveCount(1);
   for (let n = 1; n <= 4; n++) await expect(page.locator("#fbt-st-" + n)).toHaveAttribute("role", "status");
-  await expect(page.locator("#fb-btn")).toHaveText("KI um ein Feedback bitten");   // solange kein Button einer Aufgabe benutzt wurde: wie bisher
+  await expect(page.locator("#fb-btn")).toHaveText(CK_ALL_FIRST);
   await expect(page.locator("#fin-text")).toHaveText(FIN_TEXT);
   await expect(steps(page)).toHaveText(STEPS_AI);
   expect(await curStep(page)).toBe(1);
-  // Datenschutz unter dem Button: beide Wege; der Erstversuch wird mit jedem weiteren KI-Feedback ersetzt
-  await expect(page.locator("#privacy")).toContainText("Nur wenn du auf „KI um ein Feedback bitten“ (später „" + FBT_REST + "“) oder bei einer Aufgabe auf „" + FBT_LABEL + "“ klickst und das bestätigst, gehen deine Antworten zum Überarbeiten an eine KI – beim Button einer Aufgabe nur deine Antwort zu dieser Aufgabe, beim Button unten deine Antworten zu den Aufgaben, zu denen du noch kein KI-Feedback hast;");
-  await expect(page.locator("#privacy")).toContainText("an den Server dieser Seite geschickt – ebenso beim Button einer Aufgabe.");
-  await expect(page.locator("#privacy")).toContainText("Bekommst du KI-Feedback nur zu einzelnen Aufgaben, enthält der Erstversuch nur diese Aufgaben und wird mit jedem weiteren KI-Feedback ersetzt.");
+  // Datenschutz unter dem Button: beide Wege; der Erstversuch wird bei der ersten Prüfung einer weiteren Aufgabe ersetzt
+  await expect(page.locator("#privacy")).toContainText("Das KI-Feedback ist freiwillig: Nur wenn du auf „KI um ein Feedback bitten“ oder bei einer Aufgabe auf „" + CK_BTN_FIRST + "“ klickst, " +
+    "gehen deine Antworten an eine KI – sie vergleicht sie mit der Checkliste deiner Lehrkraft (beim Button einer Aufgabe nur deine Antwort zu dieser Aufgabe); vor dem ersten KI-Feedback zu einer Aufgabe fragt diese Seite nach.");
+  await expect(page.locator("#privacy")).toContainText("Er enthält nur die Aufgaben, zu denen du schon KI-Feedback hast, und wird ersetzt, sobald du zu einer weiteren Aufgabe KI-Feedback bekommst.");
   await expectOnlyTtShort(page, "Schreibbereich mit Buttons je Aufgabe");
   await mockReset();
 
-  // leere Antwort: kein Dialog, nichts gesendet – die eine Chance bleibt
+  // leere Antwort: kein Dialog, nichts gesendet – keine Prüfung verschenkt
   await btnOf(page, 1).click();
   await expect(page.locator("#fbt-st-1")).toHaveText("Schreibe zuerst eine Antwort zu Aufgabe 1.");
   await expect(page.locator("#dlg.open")).toHaveCount(0);
-  await expectBtn(page, 1, false, true);
+  await expectBtn(page, 1, 0, true);
   expect(await fbPosts(s)).toEqual([]);
 
   // Antworten (Aufgabe 4 bleibt vorerst leer), Foto zu Aufgabe 6
@@ -9473,11 +8989,11 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await page.locator("#a-6 input.photo-file").nth(1).setInputFiles({ name: "plakat.png", mimeType: "image/png", buffer: makePng(400, 300, [30, 140, 90]) });
   await expect(page.locator("#a-6 .photo-stat")).toHaveText("Foto übernommen.");
 
-  // ausgelastet (429 ai_busy): Warten an der Aufgabe, alle Feedback-Buttons gesperrt; „Nicht länger warten“ → der Button bleibt (kein Feedback erhalten)
+  // ausgelastet (429 ai_busy): Warten an der Aufgabe, alle Feedback-Buttons gesperrt; „Nicht länger warten“ → der Button bleibt (keine Prüfung verbraucht)
   await page.route("**/api/feedback", (route) => route.fulfill({ status: 429, contentType: "application/json", headers: { "retry-after": "30" },
     body: JSON.stringify({ ok: false, error: "Gerade fragen sehr viele gleichzeitig.", code: "ai_busy", aiCode: "BUSY", retryAfter: 30 }) }));
   await btnOf(page, 3).click();
-  await confirmDialog(page, "KI-Feedback zu Aufgabe 3 anfordern?");
+  expect(await confirmDialog(page, "KI-Feedback zu Aufgabe 3 anfordern?")).toBe(ckDlg([3]));
   await expect(page.locator("#fbt-wait-3")).toBeVisible();
   await expect(page.locator("#fbt-wait-num-3")).toHaveText(/^Nächster Versuch in \d+ s$/);
   await expect(page.locator("#fbt-st-3")).toContainText("die KI ist ausgelastet. Nächster Versuch automatisch in etwa");
@@ -9491,51 +9007,49 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await page.click("#fbt-wait-stop-3");
   await expect(page.locator("#fbt-st-3")).toHaveText("Du wartest nicht länger. Deine Antworten bleiben gespeichert – du kannst das KI-Feedback später noch einmal anfordern.");
   await expect(page.locator("#fbt-wait-3")).toBeHidden();
-  for (const n of [1, 2, 3, 4]) await expectBtn(page, n, false, true);
-  await expect(page.locator("#fb-btn")).toHaveText("KI um ein Feedback bitten");
+  for (const n of [1, 2, 3, 4]) await expectBtn(page, n, 0, true);
+  await expect(page.locator("#fb-btn")).toHaveText(CK_ALL_FIRST);
   await expect(page.locator("#fb-btn")).toBeEnabled();
   await page.unroute("**/api/feedback");
   let posts = await fbPosts(s);
   expect(posts.map((p) => p.status)).toEqual([429]);
-  expect(posts[0].body).toEqual({ code, answers: ["", "", ANS.a3, "", "", ""], recipients: posts[0].body.recipients, only: [3] });
-  expect(await mockCount("feedback")).toBe(0);
+  expect(posts[0].body).toEqual({ code, answers: ["", "", ANS.a3, "", "", ""], recipients: posts[0].body.recipients, only: [3], v: 2, tries: [0, 0, 1, 0, 0, 0] });
+  expect(await mockCount("check")).toBe(0);
 
-  // Aufgabe 1 einzeln: Dialog mit Empfängern (nur diese Antwort), einmal je Aufgabe, Freiwilligkeit wie bisher – keine Wörter zur Tippzeit-Messung
+  // Aufgabe 1 einzeln: Dialog mit Empfängern (nur diese Antwort), Freiwilligkeit wie bisher – keine Wörter zur Tippzeit-Messung
   await btnOf(page, 1).click();
   await expect(page.locator("#dlg.open")).toBeVisible();
   await expectOnlyTtShort(page, "Dialog „KI-Feedback zu Aufgabe 1 anfordern?“");
   await expect(page.locator("#dlg-ok")).toHaveText("Feedback anfordern");
   await expect(page.locator("#dlg-cancel")).toHaveText("Weiterschreiben");
-  expect(await confirmDialog(page, "KI-Feedback zu Aufgabe 1 anfordern?", true, { check: "none" })).toBe(fbtDialogText("zu Aufgabe 1", rsTo([1]), true));
+  expect(await confirmDialog(page, "KI-Feedback zu Aufgabe 1 anfordern?")).toBe(ckDlg([1]));
   await expect(page.locator("#t-1 .fbbox")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("#fb-1")).toBeFocused();   // Fokus in die Box der Aufgabe (nicht ans Blattende)
-  const exp1 = expectedResults([T7[0]], [ANS.a1])[0];
-  expect(await feedbackOf(page, 1)).toMatchObject({ covered: exp1.covered, missing: exp1.missing });
-  expect(exp1.missing.length).toBeGreaterThan(0);   // Plausibilität: es gibt Tipps
+  await expectBox(page, 1, 1, ANS.a1);
   for (const n of [2, 3, 4, 5, 6]) await expect(page.locator("#t-" + n + " .fbbox")).toBeHidden();
-  await expectBtn(page, 1, true, false);
-  for (const n of [2, 3, 4]) await expectBtn(page, n, false, true);
+  await expectBtn(page, 1, 1, true);   // erneut prüfen geht (bis zu fünfmal)
+  for (const n of [2, 3, 4]) await expectBtn(page, n, 0, true);
   await expect(page.locator("#fbt-st-3")).toHaveText("Du wartest nicht länger. Deine Antworten bleiben gespeichert – du kannst das KI-Feedback später noch einmal anfordern.");   // nur die Statuszeile der angefragten Aufgabe ändert sich
   await expect(page.locator("#fbt-st-1")).toHaveText("");
-  await expect(page.locator("#fb-btn")).toHaveText(FBT_REST);
+  await expect(page.locator("#fb-btn")).toHaveText(CK_ALL_AGAIN);
   await expect(page.locator("#fb-btn")).toBeEnabled();
-  await expect(page.locator("#revise-hint")).toHaveText("Lies das KI-Feedback zu Aufgabe 1 und überarbeite dort deine Antwort: Nutze die Tipps, ergänze, was noch fehlt, und verbessere Rechtschreibung und Grammatik. Zu den Aufgaben 2, 3 und 4 kannst du noch ein KI-Feedback anfordern. Wenn du fertig bist, klicke auf „Abgeben“ – abgegeben werden bei dieser Aufgabe beide Fassungen.");
-  await expect(page.locator("#ed-hint")).toHaveText("Du hast das KI-Feedback zu Aufgabe 1 erhalten. Überarbeite dort deine Antwort und gib danach ganz unten ab.");
-  await expect(page.locator("#fin-text")).toHaveText("Wenn du alle Aufgaben bearbeitet hast, kannst du die KI um ein Feedback zu den übrigen Aufgaben (2, 3 und 4) bitten und deine Antworten danach überarbeiten. " + FB_VOLUNTARY);
-  await expect(page.locator("#submit-hint")).toHaveText(SUBMIT_HINT_FB);   // Abgabe sichtbar wie bisher
+  await expect(page.locator("#revise-hint")).toHaveText(CK_REVISE);
+  await expect(page.locator("#fin-text")).toHaveText(FIN_TEXT_AGAIN);
+  await expect(page.locator("#submit-hint")).toHaveText(SUBMIT_HINT_FB);
   expect(await curStep(page)).toBe(3);
   await expectOnlyTtShort(page, "Schreibbereich nach dem KI-Feedback zu Aufgabe 1");
   posts = await fbPosts(s);
   expect(posts.map((p) => p.status)).toEqual([429, 200]);
-  expect(Object.keys(posts[1].body).sort()).toEqual(["answers", "code", "only", "recipients"]);
-  expect(posts[1].body).toMatchObject({ code, answers: [ANS.a1, "", "", "", "", ""], only: [1] });   // nur diese Antwort, die übrigen ""
-  let ms = await mockRequests("feedback");
+  expect(Object.keys(posts[1].body).sort()).toEqual(["answers", "code", "only", "recipients", "tries", "v"]);
+  expect(posts[1].body).toMatchObject({ code, answers: [ANS.a1, "", "", "", "", ""], only: [1], v: 2, tries: [1, 0, 0, 0, 0, 0] });   // nur diese Antwort, die übrigen ""
+  let ms = await mockRequests("check");
   expect(ms).toHaveLength(1);
-  expect(parseFeedbackPrompt(ms[0].messages[1].content).map((b) => [b.nr, b.answer])).toEqual([[1, ANS.a1]]);
-  expect(ms[0].messages[1].content).toContain("(Nummern: 1):");
-  for (const x of [ANS.a3, ANS.cells[1], T7[2].text]) expect(ms[0].messages[1].content).not.toContain(x);
+  const user1 = ms[0].messages.find((m) => m.role === "user").content;
+  expect(parsePrompt(user1).filter((b) => b.answer).map((b) => [b.nr, b.answer])).toEqual([[1, ANS.a1]]);
+  expect(user1).toContain("(Nummern: 1):");
+  for (const x of [ANS.a3, ANS.cells[1], T7[2].text]) expect(user1).not.toContain(x);
 
-  // Erstversuch: nur Aufgabe 1 (erste Fassung und Feedback), die übrigen null
+  // Erstversuch: nur Aufgabe 1 (erste Fassung und Prüfung), die übrigen null
   await expect.poll(async () => (await firstOk(s)).length, { timeout: 30_000 }).toBe(1);
   const attempt = (await firstOk(s))[0].attempt;
   expect(attempt).toMatch(ATTEMPT);
@@ -9545,44 +9059,57 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   let fp = await openEnvelope(priv, JSON.parse(row1.envelope));
   expect(fp).toMatchObject({ v: 1, stage: "first", sheetCode: code, person: { vorname: "Kai", nachname: "Je", geburtsdatum: "--03-03", klasse: "8c" }, submittedAt: null });
   expect(fp.answers).toEqual([{ first: ANS.a1, final: null }, ...Array(5).fill({ first: null, final: null })]);
-  expect(fp.feedback).toEqual([{ covered: exp1.covered, missing: exp1.missing }, ...nulls(5)]);
+  expect(fp.feedback[0]).toMatchObject({ v: 2, kind: "list", points: P[0] });
+  expect(oksOf(fp.feedback[0])).toEqual([expectedCheck(P[0], ANS.a1)]);
+  expect(fp.feedback.slice(1)).toEqual(nulls(5));
   expect(fp.feedbackAts).toEqual([fp.feedbackAt, ...nulls(5)]);
   expect(fp.typing.v).toBe(1);
   expect(typeof fp.typing.answers[0].first).toBe("string");
   expect(fp.typing.answers.slice(1)).toEqual(Array(5).fill({ first: null, final: null }));
   expect(JSON.stringify(fp)).not.toContain(ANS.a3);   // Datensparsamkeit: unfertige Antworten anderer Aufgaben kommen erst mit der Abgabe
 
+  // unverändert: keine neue Prüfung (nichts gesendet); überarbeitet: Prüfung 2 ohne Dialog – der Erstversuch bleibt (keine weitere Aufgabe)
+  await btnOf(page, 1).click();
+  await expect(page.locator("#fbt-st-1")).toHaveText(CK_SAME_ONE);
+  await expect(page.locator("#dlg.open")).toHaveCount(0);
+  expect((await fbPosts(s)).length).toBe(2);
+  await typeAt(page, "#a-1", ANS.rev1);
+  await checkAgain(page, 1);
+  await expectBox(page, 1, 2, ANS.a1 + ANS.rev1);
+  await expectBtn(page, 1, 2, true);
+  posts = await fbPosts(s);
+  expect(posts[2].body).toMatchObject({ answers: [ANS.a1 + ANS.rev1, "", "", "", "", ""], only: [1], tries: [2, 0, 0, 0, 0, 0] });
+  await page.waitForTimeout(700);
+  expect((await firstOk(s)).length).toBe(1);
+
   // Aufgabe 2 (Tabelle) einzeln – während die Anfrage läuft: nur die Zellen der Tabelle schreibgeschützt, alle Feedback-Buttons gesperrt
   let release; const held = new Promise((r) => { release = r; });
   await page.route("**/api/feedback", async (route) => { await held; await route.continue(); });
   await btnOf(page, 2).click();
-  expect(await confirmDialog(page, "KI-Feedback zu Aufgabe 2 anfordern?")).toBe(fbtDialogText("zu Aufgabe 2", rsTo([2]), true));
-  await expect(page.locator("#fbt-st-2")).toHaveText("Die KI arbeitet … das kann bis zu einer Minute dauern.");
+  expect(await confirmDialog(page, "KI-Feedback zu Aufgabe 2 anfordern?")).toBe(ckDlg([2]));
+  await expect(page.locator("#fbt-st-2")).toHaveText("Die KI prüft deine Antwort … das kann bis zu einer Minute dauern.");
   expect(await page.evaluate(() => [document.getElementById("a-1").readOnly, document.getElementById("a-3").readOnly, document.getElementById("a-5").readOnly,
     ...Array.from(document.querySelectorAll("#a-2 textarea.tcell:not(.measure)"), (c) => c.readOnly)])).toEqual([false, false, false, true, true, true, true]);
   for (const n of [1, 2, 3, 4]) await expect(btnOf(page, n)).toBeDisabled();
   await expect(page.locator("#fb-btn")).toBeDisabled();
+  await expect(page.locator("#ckb-1")).toBeDisabled();   // auch „Ausführlichere Hinweise erhalten“
   expect(await curStep(page)).toBe(2);
   release();
   await expect(page.locator("#t-2 .fbbox")).toBeVisible({ timeout: 60_000 });
   await page.unroute("**/api/feedback");
   await expect(page.locator("#fb-2")).toBeFocused();
-  const exp2 = expectedResults([T7[1]], [A2T])[0];
-  expect(exp2.covered.length && exp2.missing.length).toBeTruthy();   // Plausibilität: gelingt schon und Tipps
-  expect(await feedbackOf(page, 2)).toMatchObject({ covered: exp2.covered, missing: exp2.missing });
-  expect(await feedbackOf(page, 1)).toMatchObject({ covered: exp1.covered, missing: exp1.missing });   // das Feedback zu Aufgabe 1 bleibt
+  await expectBox(page, 2, 1, A2T);
+  await expectBox(page, 1, 2, ANS.a1 + ANS.rev1);   // die Prüfungen zu Aufgabe 1 bleiben
   expect(await page.evaluate(() => Array.from(document.querySelectorAll("#a-2 textarea.tcell:not(.measure)"), (c) => c.readOnly))).toEqual([false, false, false, false]);
-  await expectBtn(page, 2, true, false);
-  for (const n of [3, 4]) await expectBtn(page, n, false, true);
-  await expect(page.locator("#revise-hint")).toHaveText("Lies das KI-Feedback zu den Aufgaben 1 und 2 und überarbeite dort deine Antworten: Nutze die Tipps, ergänze, was noch fehlt, und verbessere Rechtschreibung und Grammatik. Zu den Aufgaben 3 und 4 kannst du noch ein KI-Feedback anfordern. Wenn du fertig bist, klicke auf „Abgeben“ – abgegeben werden bei diesen Aufgaben beide Fassungen.");
-  await expect(page.locator("#ed-hint")).toHaveText("Du hast das KI-Feedback zu den Aufgaben 1 und 2 erhalten. Überarbeite dort deine Antworten und gib danach ganz unten ab.");
+  await expectBtn(page, 2, 1, true);
+  for (const n of [3, 4]) await expectBtn(page, n, 0, true);
   posts = await fbPosts(s);
-  expect(posts[2].body).toMatchObject({ code, answers: ["", A2T, "", "", "", ""], only: [2] });
-  ms = await mockRequests("feedback");
-  expect(ms.map((r) => parseFeedbackPrompt(r.messages[1].content).map((b) => b.nr))).toEqual([[1], [2]]);
-  expect(ms[1].messages[1].content).toContain("Antwort als Tabelle mit den Spalten: Begriff, Erklärung");
+  expect(posts[3].body).toMatchObject({ code, answers: ["", A2T, "", "", "", ""], only: [2], tries: [0, 1, 0, 0, 0, 0] });
+  ms = await mockRequests("check");
+  expect(await checkNrs()).toEqual([[1], [1], [2]]);
+  expect(ms[2].messages.find((m) => m.role === "user").content).toContain("Antwort als Tabelle mit den Spalten: Begriff, Erklärung");
 
-  // Erstversuch ersetzt: dieselbe Zeile (gleiche Kennung), jetzt mit den Aufgaben 1 und 2
+  // Erstversuch ersetzt: dieselbe Zeile (gleiche Kennung), jetzt mit den Aufgaben 1 (erste Fassung = bei der ersten Prüfung, beide Prüfungen) und 2
   await expect.poll(async () => (await firstOk(s)).length, { timeout: 30_000 }).toBe(2);
   expect((await firstOk(s)).map((b) => b.attempt)).toEqual([attempt, attempt]);
   rows = await rowsOf();
@@ -9591,12 +9118,15 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   expect(rows[0].received_at).toBeGreaterThanOrEqual(row1.received_at);
   fp = await openEnvelope(priv, JSON.parse(rows[0].envelope));
   expect(fp.answers).toEqual([{ first: ANS.a1, final: null }, { first: A2T, final: null }, ...Array(4).fill({ first: null, final: null })]);
-  expect(fp.feedback).toEqual([{ covered: exp1.covered, missing: exp1.missing }, { covered: exp2.covered, missing: exp2.missing }, ...nulls(4)]);
+  expect(oksOf(fp.feedback[0])).toEqual([expectedCheck(P[0], ANS.a1), expectedCheck(P[0], ANS.a1 + ANS.rev1)]);
+  expect(fp.feedback[1]).toMatchObject({ v: 2, kind: "list", points: P[1] });
+  expect(oksOf(fp.feedback[1])).toEqual([expectedCheck(P[1], A2T)]);
+  expect(fp.feedback.slice(2)).toEqual(nulls(4));
   expect(fp.feedbackAts.slice(2)).toEqual(nulls(4));
   expect(fp.feedbackAts[1] > fp.feedbackAts[0]).toBe(true);
   expect(fp.feedbackAt).toBe(fp.feedbackAts[0]);   // das früheste
 
-  // Lehrkraft: der Erstversuch zeigt je Aufgabe – mit Feedback zwei Spalten, ohne „noch nicht übermittelt“
+  // Lehrkraft: der Erstversuch zeigt je Aufgabe – mit Feedback zwei Spalten und die Prüfungen, ohne „noch nicht übermittelt“
   await tp.click("#b-res-back");
   await expect(tp.locator("#t-sel-code")).toHaveText(shown);
   await expect(tp.locator("#t-subs-sum")).toHaveText("1 Erstversuch ohne Überarbeitung");
@@ -9608,7 +9138,10 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await expect(heads(0)).toHaveText(["Erste Eingabe (vor dem KI-Feedback)", "Eingabe nach dem KI-Feedback"]);
   await expect(dt(0).locator("table.cmp > tbody > tr > td")).toHaveText([ANS.a1, "(noch nicht überarbeitet)"]);
   await expect(heads(1)).toHaveText(["Erste Eingabe (vor dem KI-Feedback)", "Eingabe nach dem KI-Feedback"]);
-  await expect(dt(0).locator(".dfb .fb-head")).toHaveText(/^Angezeigtes KI-Feedback \(am .+\)$/);   // zu verschiedenen Zeitpunkten angefordert
+  await expect(dt(0).locator(".dfb .fb-head")).toHaveText(/^KI-Feedback: 2 von 5 Prüfungen \(zuletzt am .+\)$/);
+  await expect(dt(0).locator(".dfb .ck-text")).toHaveText(P[0]);
+  await expect(dt(0).locator(".dfb .fb-note").nth(1)).toHaveText("Verlauf: Prüfung 1: 1 von 3 erfüllt · Prüfung 2: 2 von 3 erfüllt");
+  await expect(dt(1).locator(".dfb .fb-head")).toHaveText(/^KI-Feedback: 1 von 5 Prüfungen \(zuletzt am .+\)$/);
   for (const k of [2, 3]) {
     await expect(heads(k)).toHaveText(["Antwort"]);
     await expect(dt(k).locator("table.cmp td")).toHaveText("(zu dieser Aufgabe noch kein KI-Feedback – noch nicht übermittelt)");
@@ -9617,29 +9150,31 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await expect(dt(4).locator("table.cmp td")).toHaveText("(noch nicht übermittelt – kommt erst mit der Abgabe)");   // ohne Auftrag an die KI
   await expect(dt(5).locator("table.cmp td")).toHaveText("(ein Foto kommt erst mit der Abgabe)");
 
-  // Neuladen → „Weiterschreiben“: Stand je Aufgabe bleibt, kein neuer Erstversuch
+  // Neuladen → „Weiterschreiben“: Stand je Aufgabe bleibt (samt Zahl der Prüfungen), kein neuer Erstversuch
   let d = await draftOf(page);
   expect(d).toMatchObject({ attempt, firstSent: true, firstSentSig: "1,2" });
   expect(d.first).toEqual([ANS.a1, A2T, ...nulls(4)]);
-  expect(d.feedback.map((f) => (f ? { covered: f.covered, missing: f.missing } : null))).toEqual([{ covered: exp1.covered, missing: exp1.missing }, { covered: exp2.covered, missing: exp2.missing }, ...nulls(4)]);
+  expect(d.feedback.map((f) => (f ? oksOf(f).length : null))).toEqual([2, 1, ...nulls(4)]);
+  expect(d.checked).toEqual([ANS.a1 + ANS.rev1, A2T, ...nulls(4)]);
   expect(d.feedbackAts.slice(0, 2).every((x) => typeof x === "string")).toBe(true);
   expect(d.feedbackAts.slice(2)).toEqual(nulls(4));
   await page.waitForTimeout(700);
   await page.reload();
   await page.click("#resume-btn");
   await expect(page.locator("#screen-editor")).toHaveClass(/active/);
-  await expect(page.locator("#t-1 .fbbox")).toBeVisible();
-  await expect(page.locator("#t-2 .fbbox")).toBeVisible();
+  await expectBox(page, 1, 2, ANS.a1 + ANS.rev1);
+  await expectBox(page, 2, 1, A2T);
   for (const n of [3, 4, 5, 6]) await expect(page.locator("#t-" + n + " .fbbox")).toBeHidden();
-  for (const n of [1, 2]) await expectBtn(page, n, true, false);
-  for (const n of [3, 4]) await expectBtn(page, n, false, true);
-  await expect(page.locator("#fb-btn")).toHaveText(FBT_REST);
+  await expectBtn(page, 1, 2, true);
+  await expectBtn(page, 2, 1, true);
+  for (const n of [3, 4]) await expectBtn(page, n, 0, true);
+  await expect(page.locator("#fb-btn")).toHaveText(CK_ALL_AGAIN);
   expect(await curStep(page)).toBe(3);
   await typeAt(page, "#a-5", ANS.a5);   // nach dem Neuladen getippt: gemessen (für die Zeile zum Rot-Anteil der Lehrkraft)
   await page.waitForTimeout(500);
   expect((await firstOk(s)).length).toBe(2);   // gleicher Stand → nichts erneut gesendet
 
-  // Zwischenstand-PDF: Stand „zu den Aufgaben 1 und 2 erhalten“, Hinweis „je Aufgabe nur einmal“; auf einem frischen Gerät derselbe Stand
+  // Zwischenstand-PDF: Stand „zu den Aufgaben 1 und 2 erhalten“, je Aufgabe die letzte Prüfung und wie viele bleiben; auf einem frischen Gerät derselbe Stand
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#ed-pdf")]);
   const dpdf = await readFile(await dl.path());
   const i0 = dpdf.indexOf("/FbDraft 1"), d0 = dpdf.indexOf("stream\n", i0) + 7, d1 = dpdf.indexOf("\nendstream", d0);
@@ -9649,40 +9184,38 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   expect(drec.feedback.slice(2)).toEqual(nulls(4));
   const dtext = pdfShownText(dpdf);
   expect(dtext).toContain("KI-Feedback zu den Aufgaben 1 und 2 erhalten");
-  expect(dtext).toContain("Hast du schon KI-Feedback bekommen, bleibt es in der Datei erhalten; zu jeder Aufgabe gibt es nur ein KI-Feedback zum Überarbeiten – ein zweites zur selben Aufgabe gibt es nicht.");
-  expect(dtext).not.toContain("ein zweites KI-Feedback zum Überarbeiten gibt es nicht");
+  expect(dtext).toContain("Hast du schon KI-Feedback bekommen, bleibt es in der Datei erhalten – auch, wie oft du deine Antworten schon hast prüfen lassen.");
+  for (const x of ["Deine Antworten (Stand beim Sichern)", "Aufgabe 1", "Begriff | Erklärung", ANS.a5, "Checkliste deiner Lehrkraft – Prüfung 2 von 5 (von einer KI geprüft):",
+    "Checkliste deiner Lehrkraft – Prüfung 1 von 5 (von einer KI geprüft):", "• fehlt noch: " + P[0][0], "• erfüllt: " + P[0][1],
+    "KI-Prüfungen zu dieser Aufgabe: 2 von 5 – es bleiben noch 3.", "KI-Prüfungen zu dieser Aufgabe: 1 von 5 – es bleiben noch 4.", "Sicherungsdaten", "Seite 1 von "])
+    expect(dtext).toContain(x);
   const fresh = await openPage(browser);
   await fresh.page.setInputFiles("#start-pdf-file", { name: "stand.pdf", mimeType: "application/pdf", buffer: dpdf });
   await expect(fresh.page.locator("#screen-editor")).toHaveClass(/active/, { timeout: 30_000 });
-  await expect(fresh.page.locator("#t-1 .fbbox")).toBeVisible();
-  await expect(fresh.page.locator("#t-2 .fbbox")).toBeVisible();
+  await expectBox(fresh.page, 1, 2, ANS.a1 + ANS.rev1);
+  await expectBox(fresh.page, 2, 1, A2T);
   await expect(fresh.page.locator("#t-3 .fbbox")).toBeHidden();
-  for (const n of [1, 2]) await expectBtn(fresh.page, n, true, false);
-  for (const n of [3, 4]) await expectBtn(fresh.page, n, false, true);
-  await expect(fresh.page.locator("#fb-btn")).toHaveText(FBT_REST);
+  await expectBtn(fresh.page, 1, 2, true);
+  for (const n of [3, 4]) await expectBtn(fresh.page, n, 0, true);
+  await expect(fresh.page.locator("#fb-btn")).toHaveText(CK_ALL_AGAIN);
   await fresh.page.waitForTimeout(500);
   expect(await fresh.calls((r) => r.path === "/api/submit")).toEqual([]);   // der Erstversuch mit diesem Stand ist schon gesendet
   await closePage(fresh);
-  // ab Seite 2 lesbar: je Aufgabe die Antwort, bei den Aufgaben 1 und 2 die erste Fassung samt KI-Feedback und „kein weiteres“; dann die Sicherungszeilen
-  for (const x of ["Deine Antworten (Stand beim Sichern)", "Aufgabe 1", ANS.a1, "Begriff | Erklärung", ANS.a5, "Deine erste Fassung (an die KI geschickt):", "KI-Feedback (von einer KI erzeugt):", "Sicherungsdaten", "Seite 1 von "])
-    expect(dtext).toContain(x);
-  expect(dtext.split("Zu dieser Aufgabe hast du das KI-Feedback zum Überarbeiten schon bekommen.").length - 1).toBe(2);
-  for (const c of drec.feedback[0].covered) expect(dtext).toContain(c.split(" ").slice(0, 3).join(" "));
   const dlines = dtext.match(/FBZS1:\d+:\d+:[A-Za-z0-9+/=]+:[0-9a-f]{8}#/g);
   expect(dlines.length).toBeGreaterThan(0);
-  // eine App hat den Datenanhang entfernt → der Stand kommt aus den Sicherungszeilen (gleiche Antworten, Feedback bleibt, kein zweites)
+  // eine App hat den Datenanhang entfernt → der Stand kommt aus den Sicherungszeilen (gleiche Antworten, Prüfungen bleiben)
   const strip = Buffer.from(dpdf); strip.fill(0x20, d0, d1); strip.write("/FbXxxx 1", i0, "latin1");
   const restoreCheck = async (buf, name) => {
     const g = await openPage(browser);
     await g.page.setInputFiles("#start-pdf-file", { name, mimeType: "application/pdf", buffer: buf });
     await expect(g.page.locator("#screen-editor")).toHaveClass(/active/, { timeout: 30_000 });
     await expect(g.page.locator("#save-state")).toContainText("Zwischenstand aus der PDF-Datei übernommen – aus den Sicherungsdaten, weil der Datenanhang der Datei fehlte");
-    await expect(g.page.locator("#a-1")).toHaveValue(ANS.a1);
+    await expect(g.page.locator("#a-1")).toHaveValue(ANS.a1 + ANS.rev1);
     await expect(g.page.locator("#a-5")).toHaveValue(ANS.a5);
-    await expect(g.page.locator("#t-1 .fbbox")).toBeVisible();
-    await expect(g.page.locator("#t-2 .fbbox")).toBeVisible();
-    for (const n of [1, 2]) await expectBtn(g.page, n, true, false);
-    for (const n of [3, 4]) await expectBtn(g.page, n, false, true);
+    await expectBox(g.page, 1, 2, ANS.a1 + ANS.rev1);
+    await expectBox(g.page, 2, 1, A2T);
+    await expectBtn(g.page, 1, 2, true);
+    for (const n of [3, 4]) await expectBtn(g.page, n, 0, true);
     await closePage(g);
   };
   await restoreCheck(strip, "ohne-anhang.pdf");
@@ -9694,71 +9227,62 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   expect(printed.includes("FBZS1")).toBe(false);   // kein lesbarer Text im Rohformat – nur über die Schrift-Tabelle
   await restoreCheck(printed, "gedruckt.pdf");
 
-  // Button unten: nur noch die übrigen Aufgaben mit Auftrag (3 und 4) – erst ist Aufgabe 4 leer
+  // Button unten: nur nicht leere, seit der letzten Prüfung geänderte Antworten – erst nur Aufgabe 3 (1 und 2 unverändert, 4 leer)
   await page.click("#fb-btn");
-  const emptyText = await confirmDialog(page, "Noch nicht alles beantwortet", false);
-  expect(emptyText.startsWith("Aufgabe 4 ist noch leer.\n" + FB_VOLUNTARY + "\n" + rsTo([3, 4]) + "\n")).toBe(true);
-  expect(emptyText).toContain("Möchtest du es zu den Aufgaben 3 und 4 trotzdem jetzt anfordern?");
-  expect((await fbPosts(s)).length).toBe(3);   // abgebrochen: nichts gesendet
+  expect(await confirmDialog(page, "KI-Feedback zu Aufgabe 3 anfordern?", false)).toBe(ckDlg([3], [1, 2, 4]));
+  expect((await fbPosts(s)).length).toBe(4);   // abgebrochen: nichts gesendet
   await typeAt(page, "#a-4", ANS.a4);
   await page.click("#fb-btn");
-  expect(await confirmDialog(page, "KI-Feedback zu den übrigen Aufgaben anfordern?")).toBe(fbtDialogText("zu den Aufgaben 3 und 4", rsTo([3, 4]), false));
+  expect(await confirmDialog(page, "KI-Feedback anfordern?")).toBe(ckDlg([3, 4], [1, 2]));
   await expect(page.locator("#t-3 .fbbox")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("#t-4 .fbbox")).toBeVisible();
-  await expect(page.locator("#revise-hint")).toBeFocused();   // Button unten: wie bisher auf den Hinweis zum Überarbeiten
-  const exp34 = expectedResults([T7[2], T7[3]], [ANS.a3, ANS.a4]);
-  expect(await feedbackOf(page, 3)).toMatchObject({ covered: exp34[0].covered, missing: exp34[0].missing });
-  expect(await feedbackOf(page, 4)).toMatchObject({ covered: exp34[1].covered, missing: exp34[1].missing });
-  // Aufgabe 5 (Text ohne Auftrag) wie nach dem Feedback zum ganzen Blatt: „kein KI-Feedback“; das Foto ohne Box
-  expect(await feedbackOf(page, 5)).toMatchObject({ covered: [], missing: [], note: NO_SOLUTION_NOTE });
+  await expect(page.locator("#fb-3")).toBeFocused();   // Fokus in die Box der ersten geprüften Aufgabe
+  await expectBox(page, 3, 1, ANS.a3);
+  await expectBox(page, 4, 1, ANS.a4);
+  await expectBox(page, 1, 2, ANS.a1 + ANS.rev1);
+  // Aufgabe 5 (Checkliste geleert) und das Foto: keine Box
+  await expect(page.locator("#t-5 .fbbox")).toBeHidden();
   await expect(page.locator("#t-6 .fbbox")).toBeHidden();
-  await expect(page.locator("#fb-btn")).toHaveText("KI-Feedback erhalten");
-  await expect(page.locator("#fb-btn")).toBeDisabled();
-  for (const n of [1, 2, 3, 4]) await expectBtn(page, n, true, false);
+  await expect(page.locator("#fb-btn")).toHaveText(CK_ALL_AGAIN);
+  await expect(page.locator("#fb-btn")).toBeEnabled();
+  for (const n of [3, 4]) await expectBtn(page, n, 1, true);
   await expect(page.locator("#fbt-st-3")).toHaveText("");   // die ältere Meldung („Du wartest nicht länger …“) gilt nicht mehr
-  await expect(page.locator("#fin-text")).toHaveText(FIN_TEXT);
+  await expect(page.locator("#fin-text")).toHaveText(FIN_TEXT_AGAIN);
   await expect(page.locator("#submit-hint")).toHaveText(SUBMIT_HINT_FB);
   expect(await curStep(page)).toBe(3);
   posts = await fbPosts(s);
-  expect(posts.map((p) => p.status)).toEqual([429, 200, 200, 200]);
-  expect(posts[3].body).toMatchObject({ code, answers: ["", "", ANS.a3, ANS.a4, "", ""], only: [3, 4] });   // ohne die Aufgabe ohne Auftrag und das Foto
-  ms = await mockRequests("feedback");
-  expect(ms.map((r) => parseFeedbackPrompt(r.messages[1].content).map((b) => b.nr))).toEqual([[1], [2], [3, 4]]);
+  expect(posts.map((p) => p.status)).toEqual([429, 200, 200, 200, 200]);
+  expect(posts[4].body).toMatchObject({ code, answers: ["", "", ANS.a3, ANS.a4, "", ""], only: [3, 4], tries: [0, 0, 1, 1, 0, 0] });   // ohne Aufgabe 5 (keine Checkliste) und das Foto
+  expect(await checkNrs()).toEqual([[1], [1], [2], [3, 4]]);
   await expect.poll(async () => (await firstOk(s)).length, { timeout: 30_000 }).toBe(3);
   rows = await rowsOf();
   expect(rows.map((r) => [r.id, r.stage, r.attempt])).toEqual([[row1.id, "first", attempt]]);
   fp = await openEnvelope(priv, JSON.parse(rows[0].envelope));
   expect(fp.answers.map((a) => a.first)).toEqual([ANS.a1, A2T, ANS.a3, ANS.a4, null, null]);
-  expect(fp.feedback.map((f) => (f ? f.covered.length + f.missing.length > 0 : f))).toEqual([true, true, true, true, null, null]);
+  expect(fp.feedback.map((f) => (f ? oksOf(f).length : f))).toEqual([2, 1, 1, 1, null, null]);
 
-  // überarbeiten und abgeben – Dialog und Hinweis wie bisher (mit KI-Feedback), die finale KI-Rückmeldung beurteilt alle Aufgaben
-  await typeAt(page, "#a-1", ANS.rev1);
+  // überarbeiten und abgeben – nach der Abgabe geht nichts mehr an die KI
   await typeAt(page, "#a-3", ANS.rev3);
   const finals = [ANS.a1 + ANS.rev1, A2T, ANS.a3 + ANS.rev3, ANS.a4, ANS.a5, "[Foto]"];
   await page.click("#submit-btn");
   await expect(page.locator("#dlg.open")).toBeVisible();
   await expectOnlyTtShort(page, "Abgabe-Dialog");
-  expect(await confirmDialog(page, "Jetzt abgeben?", true, { check: "none" })).toBe("Nach der Abgabe kannst du deine Antworten nicht mehr ändern. Abgegeben werden deine erste Fassung (vor dem KI-Feedback) und deine überarbeitete Fassung.\n" + FINAL_DLG + RS_MOCK + FINAL_DLG_END);
+  expect(await confirmDialog(page, "Jetzt abgeben?")).toBe(SUBMIT_DLG_FB);
   await expect(page.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
-  await expect(page.locator("#done-wait")).toBeHidden({ timeout: 60_000 });
-  await expect(page.locator("#done-fb-status")).toHaveText("So sieht die KI deine abgegebene Fassung:");
-  posts = await fbPosts(s);
-  expect(posts).toHaveLength(5);
-  expect(Object.keys(posts[4].body).sort()).toEqual(["answers", "attempt", "code", "final", "receivedAt", "recipients"]);   // nie only
-  expect(posts[4].body).toMatchObject({ answers: finals, final: true, attempt });
-  expect(JSON.parse(posts[4].res)).toMatchObject({ ok: true, final: true, stored: true });
-  const msAll = (await mockRequests()).filter((r) => r.kind !== "checklist");
-  expect(msAll.map((r) => r.kind)).toEqual(["feedback", "feedback", "feedback", "final"]);
-  expect(parseFeedbackPrompt(msAll[3].messages[1].content).map((b) => b.nr)).toEqual([1, 2, 3, 4]);
+  await expect(page.locator("#done-wait")).toBeHidden({ timeout: 30_000 });
+  expect((await fbPosts(s)).length).toBe(5);
+  const solReq = await s.calls((e) => e.path === "/api/solution");
+  expect(solReq.map((e) => e.status)).toEqual([200]);
+  expect(Object.keys(JSON.parse(solReq[0].reqBody)).sort()).toEqual(["attempt", "code", "receivedAt"]);
   // Abgabe in D1 (dieselbe Zeile): Aufgaben ohne Feedback mit erster Fassung = abgegebener, feedback null; kein Vermerk noAi
   rows = await rowsOf();
-  expect(rows.map((r) => [r.id, r.stage, r.attempt])).toEqual([[row1.id, "final", attempt]]);
+  expect(rows.map((r) => [r.id, r.stage, r.attempt, r.final_env, r.final_at > 0])).toEqual([[row1.id, "final", attempt, null, true]]);
   const fin = await openEnvelope(priv, JSON.parse(rows[0].envelope));
   expect(fin.answers.map((a) => [a.first, a.final])).toEqual([[ANS.a1, finals[0]], [A2T, A2T], [ANS.a3, finals[2]], [ANS.a4, ANS.a4], [ANS.a5, ANS.a5], ["[Foto]", "[Foto]"]]);
   expect(fin.answers[5].photo).toMatch(/^data:image\/jpeg;base64,\/9j\//);
   expect(fin.feedback.slice(4)).toEqual([null, null]);
-  expect(fin.feedback.slice(0, 4).map((f) => ({ covered: f.covered, missing: f.missing }))).toEqual([exp1, exp2, ...exp34].map((e) => ({ covered: e.covered, missing: e.missing })));
-  expect(fin).toMatchObject({ stage: "final", finalMode: true, finalWanted: true });
+  expect(fin.feedback.slice(0, 4).map((f) => oksOf(f).length)).toEqual([2, 1, 1, 1]);
+  expect(fin.stage).toBe("final");
   expect(fin.noAi).toBeUndefined();
   expect(fin.feedbackAts.slice(4)).toEqual([null, null]);
   expect(fin.feedbackAts[2]).toBe(fin.feedbackAts[3]);   // mit einem Klick angefordert
@@ -9766,19 +9290,17 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   expect(fin.typing.answers[4].first).toBe("=");   // ohne eigenes KI-Feedback: erste Fassung = abgegebene
   expect(typeof fin.typing.answers[4].final).toBe("string");
   expect(fin.typing.answers[5]).toEqual({ first: null, final: null });   // Foto: keine Tippzeiten
-  const recT = await finalEnvOf(priv, (await subRowsOf(code, attempt))[0].final_env, rows[0].envelope);
-  expect(recT.results.map((r) => r && r.missing)).toEqual(expectedResults(T7, finals).map((e) => e.missing));
-  // Lösungs-PDF: je Aufgabe die finale Rückmeldung – nie die erste Fassung oder das Feedback zu ihr
-  const expFinal = expectedResults(T7, finals);
-  const [sdl] = await Promise.all([page.waitForEvent("download"), page.click("#done-pdf")]);
-  const solBuf = await readFile(await sdl.path()), sol = solBuf.toString("latin1");
+  // Lösungs-PDF: je Aufgabe die abgegebene Antwort, Checkliste und Musterlösung – nie die erste Fassung oder die Prüfungen
+  const expSol = T7.map((x, i) => ({ answer: i === 5 ? undefined : finals[i].replace(/\n/g, " "), points: P[i], model: "Musterlösung der Mock-KI zu Aufgabe " + (i + 1) + "." }));
+  const { buf: solBuf } = await donePdf(page);
   pdfStructure(solBuf);
-  for (const x of ["(KI-Feedback zur ersten Fassung", "(Erste Fassung", "gilt auch f"]) expect(sol, x).not.toContain(x);
-  expect(sol.split("(Finale KI-R\\374ckmeldung:) Tj").length - 1).toBe(4);
-  expectFinalInPdf(sol, expFinal);
+  const sol = solBuf.toString("latin1");
+  expectSolPdf(sol, expSol);
+  expectSolRest(sol, [1, 2, 3, 4, 5, 6]);
+  for (const x of ["(KI-Feedback zur ersten Fassung", "(Erste Fassung", "Prüfung 1 von 5", "fehlt noch"]) expect(sol, x).not.toContain(x);
   await closePage(s);
 
-  // ein älterer Worker ohne aiTasks: keine Buttons je Aufgabe, nur der Button unten – alles wie bisher
+  // ein älterer Worker ohne aiTasks: keine Buttons je Aufgabe, nur der Button unten
   const o = await openPage(browser);
   await o.page.route(new RegExp("/api/sheet/" + code + "$"), async (route) => {
     const res = await route.fetch(), j = await res.json();
@@ -9789,11 +9311,11 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await fillPerson(o.page, { vorname: "ole", nachname: "al", geb: "--05-05", klasse: "8c" });
   await expect(o.page.locator("#t-1 .ltbtn")).toHaveCount(1);
   await expect(o.page.locator(".fbtbtn")).toHaveCount(0);
-  await expect(o.page.locator("#fb-btn")).toHaveText("KI um ein Feedback bitten");
-  await expect(o.page.locator("#privacy")).toContainText("Das KI-Feedback ist freiwillig: Nur wenn du auf „KI um ein Feedback bitten“ klickst und das bestätigst, gehen deine Antworten zum Überarbeiten an eine KI;");
+  await expect(o.page.locator("#fb-btn")).toHaveText(CK_ALL_FIRST);
+  await expect(o.page.locator("#privacy")).toContainText("Das KI-Feedback ist freiwillig: Nur wenn du auf „KI um ein Feedback bitten“ klickst, gehen deine Antworten an eine KI – sie vergleicht sie mit der Checkliste deiner Lehrkraft; vor dem ersten KI-Feedback zu einer Aufgabe fragt diese Seite nach.");
   await closePage(o);
 
-  // Lehrkraft: die Abgabe – Aufgaben mit Feedback zwei Spalten, ohne Feedback eine Spalte (abgegebene Fassung), Zeile zum Rot-Anteil ohne „erste Eingabe“
+  // Lehrkraft: die Abgabe – Aufgaben mit Feedback zwei Spalten samt Prüfungen, ohne Feedback eine Spalte (abgegebene Fassung), Zeile zum Rot-Anteil ohne „erste Eingabe“
   await tp.click("#t-refresh");
   await expect(tp.locator("#t-subs-sum")).toHaveText("1 Abgabe");
   await tp.locator("#t-subs-body tr.main").first().click();
@@ -9805,18 +9327,19 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await expect(heads(4)).toHaveText(["Abgegebene Fassung (ohne KI-Feedback zum Überarbeiten)"]);
   await expect(dt(4).locator("table.cmp > tbody > tr > td")).toHaveText([ANS.a5]);
   await expect(dt(4).locator(".dfb")).toHaveCount(0);
-  await expect(dt(4).locator(".dtt")).toHaveText(/^Tippzeiten – Rot-Anteil: \d+ % \(von \d+ Zeichen\)/);
+  await expect(dt(4).locator(".dtt")).toHaveText(/^Tippzeiten – Rot-Anteil: \d+ % \(von \d+ Zeichen/);
   await expect(dt(4).locator(".dtt")).not.toContainText("erste Eingabe");
   await expect(heads(5)).toHaveText(["Abgegebenes Foto"]);
-  for (const k of [0, 1, 2, 3]) await expect(dt(k).locator(".dfb:not(.dfb2) .fb-head")).toHaveText(/^Angezeigtes KI-Feedback \(am .+\)$/);
-  await expect(det.locator(".dfb2 .fb-head")).toHaveText(Array(expFinal.filter((e) => e.covered.length || e.missing.length).length).fill("Finale KI-Rückmeldung"));
+  await expect(dt(0).locator(".dfb .fb-head")).toHaveText(/^KI-Feedback: 2 von 5 Prüfungen \(zuletzt am .+\)$/);
+  for (const k of [1, 2, 3]) await expect(dt(k).locator(".dfb .fb-head")).toHaveText(/^KI-Feedback: 1 von 5 Prüfungen \(zuletzt am .+\)$/);
+  await expect(det.locator(".dfb2, .dfinal")).toHaveCount(0);   // keine finale KI-Rückmeldung mehr
   const [tdl] = await Promise.all([tp.waitForEvent("download"), det.locator("button.dpdf").click()]);
   const tsol = await readFile(await tdl.path());
   pdfStructure(tsol);
-  expectFinalInPdf(tsol.toString("latin1"), expFinal);
+  expectSolPdf(tsol.toString("latin1"), expSol, "Abgegebene Antwort:");
 
   /* ---------- Schüler:in Lea: schreibt in einer anderen Aufgabe weiter, während das Feedback zu Aufgabe 1 ankommt; danach ist das
-     Tageskontingent aufgebraucht → keine finale KI-Rückmeldung angeboten oder angekündigt, nichts mehr an den Server ---------- */
+     Tageskontingent aufgebraucht → Hinweis, abgeben geht trotzdem ---------- */
   const l = await openPage(browser);
   const lp = l.page;
   await enterCode(lp, shown);
@@ -9827,7 +9350,7 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await lp.route("**/api/feedback", async (route) => { await heldL; await route.continue(); });
   await btnOf(lp, 1).click();
   await confirmDialog(lp, "KI-Feedback zu Aufgabe 1 anfordern?");
-  await expect(lp.locator("#fbt-st-1")).toHaveText("Die KI arbeitet … das kann bis zu einer Minute dauern.");
+  await expect(lp.locator("#fbt-st-1")).toHaveText("Die KI prüft deine Antwort … das kann bis zu einer Minute dauern.");
   await typeAt(lp, "#a-3", " Weil");   // Aufgabe 3 ist nicht gesperrt
   releaseL();
   await expect(lp.locator("#t-1 .fbbox")).toBeVisible({ timeout: 60_000 });
@@ -9839,37 +9362,34 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await expect(lp.locator("#fbt-st-1")).toHaveText("Dein KI-Feedback zu Aufgabe 1 ist da – es steht unter deiner Antwort.");
   await lp.keyboard.type(" es");
   await expect(lp.locator("#a-3")).toHaveValue(ANS.a3 + " Weil es");
-  await expectBtn(lp, 1, true, false);
+  await expectBtn(lp, 1, 1, true);
   await expect(lp.locator("#submit-hint")).toHaveText(SUBMIT_HINT_FB);
-  // die übrigen Aufgaben (Button unten): 503 ai_quota
-  const FB2_QUOTA = "Eine finale KI-Rückmeldung gibt es diesmal nicht – das KI-Kontingent für heute ist aufgebraucht";
+  // Button unten (nur Aufgabe 3 ist geändert und nicht leer): 503 ai_quota
   await lp.route("**/api/feedback", (route) => route.fulfill({ status: 503, contentType: "application/json",
     body: JSON.stringify({ ok: false, error: "Das KI-Kontingent für heute ist aufgebraucht. Morgen geht es wieder.", code: "ai_quota", aiCode: "DAILY_LIMIT" }) }));
   await lp.click("#fb-btn");
-  await confirmDialog(lp, "Noch nicht alles beantwortet");   // Aufgaben 2 und 4 sind leer
+  expect(await confirmDialog(lp, "KI-Feedback zu Aufgabe 3 anfordern?")).toBe(ckDlg([3], [1, 2, 4]));
   await expect(lp.locator("#fb-status")).toHaveText("Das KI-Kontingent für heute ist aufgebraucht. Du kannst ohne KI-Feedback abgeben oder es morgen noch einmal versuchen.");
-  await expect(lp.locator("#fb-fallback")).toHaveText("Ein KI-Feedback zu den übrigen Aufgaben ist gerade nicht möglich (KI-Kontingent für heute aufgebraucht). Du kannst es morgen noch einmal versuchen oder trotzdem abgeben.");
-  const quotaHint = "Abgegeben werden beide Fassungen: deine Antworten vor dem KI-Feedback und deine überarbeiteten Antworten. Alles wird verschlüsselt; nur deine Lehrkraft kann es lesen. " + FB2_QUOTA + ".";
-  await expect(lp.locator("#submit-hint")).toHaveText(quotaHint);   // keine Ankündigung der finalen KI-Rückmeldung
+  const fallback = "Ein weiteres KI-Feedback ist gerade nicht möglich (" + QUOTA_REASON + "). Du kannst es morgen noch einmal versuchen oder trotzdem abgeben.";
+  await expect(lp.locator("#fb-fallback")).toHaveText(fallback);
+  await expect(steps(lp).nth(1)).toHaveText("KI-Feedback anfordern (freiwillig, empfohlen – gerade nicht möglich)");
+  await expect(lp.locator("#submit-hint")).toHaveText(SUBMIT_HINT_FB);
   await lp.waitForTimeout(700);
   await lp.reload();   // der Grund steht im Zwischenstand
   await lp.click("#resume-btn");
   await expect(lp.locator("#screen-editor")).toHaveClass(/active/);
-  await expect(lp.locator("#submit-hint")).toHaveText(quotaHint);
+  await expect(lp.locator("#fb-fallback")).toHaveText(fallback);
   await lp.click("#submit-btn");
-  expect(await confirmDialog(lp, "Jetzt abgeben?", true, { check: "none" })).toBe("Achtung: Die Aufgaben 2, 4, 5 und 6 sind noch leer.\nNach der Abgabe kannst du deine Antworten nicht mehr ändern. " +
-    "Abgegeben werden deine erste Fassung (vor dem KI-Feedback) und deine überarbeitete Fassung.\n" + FB2_QUOTA + "; an die KI wird nichts gesendet.");
+  expect(await confirmDialog(lp, "Jetzt abgeben?")).toBe("Achtung: Die Aufgaben 2, 4, 5 und 6 sind noch leer.\n" + SUBMIT_DLG_FB);
   await expect(lp.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
-  await expect(lp.locator("#done-pdf")).not.toHaveAttribute("aria-disabled", "true");   // keine Wartezeit auf eine finale Rückmeldung
-  await lp.waitForTimeout(500);
-  await expect(lp.locator("#done-fb")).toBeHidden();
+  await expect(lp.locator("#done-wait")).toBeHidden({ timeout: 30_000 });
+  await expect(lp.locator("#done-pdf")).not.toHaveAttribute("aria-disabled", "true");
   const lPosts = await fbPosts(l);
-  expect(lPosts.map((p) => [p.status, p.body.final === true])).toEqual([[200, false], [503, false]]);   // keine finale Anfrage
+  expect(lPosts.map((p) => p.status)).toEqual([200, 503]);
   const lAttempt = (await l.calls((e) => e.path === "/api/submit" && e.status === 200)).map((e) => JSON.parse(e.reqBody || "{}")).find((b) => b.stage === "final").attempt;
   const lRow = (await rowsOf()).find((r) => r.attempt === lAttempt);
   const lFin = await openEnvelope(priv, JSON.parse(lRow.envelope));
-  expect(lFin).toMatchObject({ stage: "final", finalMode: true });
-  expect(lFin.finalWanted).toBeUndefined();   // nicht angeboten
+  expect(lFin.stage).toBe("final");
   expect(lFin.noAi).toBeUndefined();   // mit KI-Feedback zu Aufgabe 1: kein Vermerk „ohne KI-Feedback“
   expect(lFin.feedback.map((f) => !!f)).toEqual([true, false, false, false, false, false]);
   await closePage(l);
@@ -9878,7 +9398,7 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await confirmDialog(tp, "Feibeitsblatt löschen?");
   await expect(tp.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");
 
-  // Blatt mit nur einer Aufgabe mit Auftrag (dazu eine Tabelle ohne Auftrag): keine Buttons je Aufgabe – alles wie bisher
+  // Blatt mit nur einer Aufgabe mit Checkliste (die Tabelle ohne): keine Buttons je Aufgabe
   await tp.click("#t-new");
   await tp.fill("#b-title", "Nur eine Aufgabe mit KI");
   await tp.fill("#bq-1", TASKS[0].text);
@@ -9889,7 +9409,7 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await tp.fill("#br-2", "1");
   await clickGen(tp);
   await expect(tp.locator("#b-result")).toBeVisible();
-  await expect(tp.locator("#ck-state")).toContainText("Vorschlag der KI");
+  await confirmChecklist(tp, { solution: false, edit: () => tp.fill("#ck-2", "") });
   const shown1 = (await tp.locator("#b-res-code").textContent()).trim(), code1 = shown1.replace("-", "");
   expect((await (await request.get("/api/sheet/" + code1)).json()).sheet.aiTasks).toEqual([1]);
   const u = await openPage(browser);
@@ -9897,9 +9417,9 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await fillPerson(u.page, { vorname: "uli", nachname: "ei", geb: "--04-04", klasse: "8c" });
   await expect(u.page.locator("#t-1 .ltbtn")).toHaveCount(1);
   await expect(u.page.locator(".fbtbtn")).toHaveCount(0);
-  await expect(u.page.locator("#fb-btn")).toHaveText("KI um ein Feedback bitten");
-  await expect(u.page.locator("#privacy")).toContainText("Das KI-Feedback ist freiwillig: Nur wenn du auf „KI um ein Feedback bitten“ klickst und das bestätigst, gehen deine Antworten zum Überarbeiten an eine KI; du kannst auch ohne KI-Feedback abgeben, ohne dass dir daraus ein Nachteil entsteht.");
-  await expect(u.page.locator("#privacy")).not.toContainText("einzelnen Aufgaben");
+  await expect(u.page.locator("#fb-btn")).toHaveText(CK_ALL_FIRST);
+  await expect(u.page.locator("#privacy")).toContainText("Das KI-Feedback ist freiwillig: Nur wenn du auf „KI um ein Feedback bitten“ klickst, gehen deine Antworten an eine KI – sie vergleicht sie mit der Checkliste deiner Lehrkraft; vor dem ersten KI-Feedback zu einer Aufgabe fragt diese Seite nach.");
+  await expect(u.page.locator("#privacy")).not.toContainText("bei einer Aufgabe auf");
   await closePage(u);
   await tp.click("#b-res-back");
   await expect(tp.locator("#t-sel-code")).toHaveText(shown1);
@@ -9942,8 +9462,7 @@ test("7u Tabellen-Vorgaben: Lehrkraft trägt Zellen vor → öffentlich als cell
   await expect(tp.locator("#ck-state")).toContainText("Vorschlag der KI");
   const ckPrompt = (await mockRequests("checklist")).pop().messages.map((m) => m.content).join("\n");
   expect(ckPrompt).toContain("Diese Zellen der Tabelle hat die Lehrkraft schon ausgefüllt – Punkte nur zu den offenen Zellen:\n<<<\nLand | Hauptstadt\nItalien | (offen)\nFrankreich | (offen)\n>>>");
-  await tp.click("#ck-save");   // Checkliste bestätigen – dann gibt es das analoge Arbeitsblatt direkt
-  await expect(tp.locator("#ck-status")).toHaveText("Checkliste bestätigt.");
+  await confirmChecklist(tp, { solution: false });   // Checkliste bestätigen – dann gibt es KI-Feedback und das analoge Arbeitsblatt direkt
   await tp.click("#b-res-back");
   await expect(tp.locator("#t-sel-code")).toHaveText(shown);
   await expect(tp.locator(".ansinfo-pre td.tpre")).toHaveText(["Italien", "Frankreich"]);
@@ -9992,7 +9511,7 @@ test("7u Tabellen-Vorgaben: Lehrkraft trägt Zellen vor → öffentlich als cell
   await page.click("#fb-btn");
   await confirmDialog(page, "KI-Feedback anfordern?");
   await expect(page.locator("#t-1 .fbbox")).toBeVisible({ timeout: 60_000 });
-  const prompt = (await mockRequests("feedback"))[0].messages.map((m) => m.content).join("\n");
+  const prompt = (await mockRequests("check"))[0].messages.map((m) => m.content).join("\n");
   expect(prompt).toContain("Vorgaben der Lehrkraft in der Tabelle (sie stehen schon in der Antwort und stammen nicht von der Schülerin bzw. dem Schüler – beurteile nur die übrigen Einträge):\n<<<\nLand | Hauptstadt\nItalien | (offen)\nFrankreich | (offen)\n>>>");
   expect(prompt).toContain("### Antwort zu Aufgabe 1\nAntwort als Tabelle mit den Spalten: Land, Hauptstadt\n<<<\n" + answer + "\n>>>");
   // Nur Vorgaben, nichts selbst eingetragen: die Aufgabe gilt als leer
@@ -10056,6 +9575,7 @@ test("7v Lückentext: Lehrkraft wählt die Variante (mit Bausteinen bzw. ohne Vo
   await tp.fill("#bs-2", "Achte auf die Rechtschreibung.");
   const shots = process.env.GAP_SHOTS_OUT;   // GAP_SHOTS_OUT=<Ordner>: Bildschirmfotos (Blatt-Editor, Schüler:in, Lehrkraft)
   if (shots) { await mkdir(shots, { recursive: true }); await row(0).screenshot({ path: join(shots, "7v-editor.png") }); }
+  const ck0 = await mockCount("checklist");
   await clickGen(tp);
   await expect(tp.locator("#b-result")).toBeVisible();
   const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
@@ -10064,13 +9584,13 @@ test("7v Lückentext: Lehrkraft wählt die Variante (mit Bausteinen bzw. ohne Vo
   expect(pub.sheet.tasks[1].answer).toEqual({ type: "gap", mode: "free", parts: ["Paris liegt in ", ". Es ist eine ", "."] });
   expect(pub.sheet.aiTasks).toEqual([1, 2]);
   expect(JSON.stringify(pub)).not.toMatch(/Gallien|Großstadt|Frankreich\]/);
-  // Checkliste: der Text mit nummerierten Lücken, nie die Lösungen
-  await expect(tp.locator("#ck-state")).toContainText("Vorschlag der KI");
-  const ckPrompt = (await mockRequests("checklist")).pop().messages.map((m) => m.content).join("\n");
-  expect(ckPrompt).toContain("Die Hauptstadt ist [Lücke 1]. Der Fluss heißt [Lücke 2].");
-  expect(ckPrompt).not.toMatch(/Seine|Gallien|Großstadt/);
-  await tp.click("#ck-save");
-  await expect(tp.locator("#ck-status")).toHaveText("Checkliste bestätigt.");
+  // Checkliste: ein Blatt nur mit Lückentexten braucht keine (jede Lücke ist ein Punkt) – die KI wird dazu nicht gefragt
+  const CK_GAP = "Lückentext: Jede Lücke ist ein Punkt – die KI prüft die Lücken anhand Ihrer Lösungen. Eine Checkliste brauchen Sie hier nicht.";
+  await expect(tp.locator("#ck-aiwarn")).toHaveText("Dieses Feibeitsblatt hat keine Text-, Tabellen- oder Foto-Aufgabe – eine Checkliste gibt es dazu nicht.");
+  await expect(tp.locator("#ck-list .fhint")).toHaveText([CK_GAP, CK_GAP]);
+  await expect(tp.locator("#ck-state")).toHaveText("Noch nicht gespeichert.");
+  expect(await mockCount("checklist")).toBe(ck0);
+  await confirmChecklist(tp, { solution: false });
   await tp.click("#b-res-back");
   await expect(tp.locator("#t-sel-code")).toHaveText(shown);
   await expect(tp.locator("#t-sel-tasks .gsol")).toHaveText(["[1: Paris]", "[2: Seine]", "[1: Frankreich / Gallien]", "[2: Großstadt]"]);
@@ -10137,27 +9657,32 @@ test("7v Lückentext: Lehrkraft wählt die Variante (mit Bausteinen bzw. ohne Vo
   await expect(slots).toHaveText(["Paris", "Seine"]);
   await expect(chips).toHaveText(["Loire"]);
   expect(await inputs.evaluateAll((l) => l.map((x) => x.value))).toEqual(["Gallien", "Metropole"]);
-  // KI-Feedback: Lösungen, Synonym-Regel und Einträge im Prompt
+  // KI-Feedback: der Server prüft Wörter der Lehrkraft selbst (Bausteine immer, ohne Vorgaben auch die weiteren richtigen Wörter) – nur ein
+  // anderes Wort ohne Vorgaben geht an die KI, mit den Lösungen und der Synonym-Regel
   await mockReset();
   await page.click("#fb-btn");
   await confirmDialog(page, "KI-Feedback anfordern?");
   await expect(page.locator("#t-2 .fbbox")).toBeVisible({ timeout: 60_000 });
-  const prompt = (await mockRequests("feedback"))[0].messages.map((m) => m.content).join("\n");
-  expect(prompt).toContain("Lückentext (ohne Vorgaben) – Beurteile jede Lücke anhand der Lösung der Lehrkraft. Die Wörter waren ohne Vorgaben selbst zu finden: Ein Wort mit gleicher Bedeutung (Synonym)");
+  expect(JSON.parse((await s.calls((r) => r.path === "/api/feedback"))[0].reqBody)).toMatchObject({ answers: ["Lücke 1: Paris\nLücke 2: Seine", "Lücke 1: Gallien\nLücke 2: Metropole"], only: [1, 2], v: 2, tries: [1, 1] });
+  const prompt = (await mockRequests("check"))[0].messages.map((m) => m.content).join("\n");
+  expect(prompt).toContain("Wörter mit gleicher Bedeutung zählen, kleine Rechtschreibfehler auch");   // Synonym-Regel (System-Prompt)
+  expect(prompt).toContain("Lückentext (ohne Vorgaben):\n<<<\nParis liegt in [Lücke 1]. Es ist eine [Lücke 2].\n>>>");
   expect(prompt).toContain("Lösungen der Lehrkraft:\n<<<\nLücke 1: Frankreich (ebenfalls richtig: Gallien)\nLücke 2: Großstadt\n>>>");
-  expect(prompt).toContain("Vorgegebene Bausteine:\n<<<\nLoire, Paris, Seine\n>>>");
-  expect(prompt).toContain("### Antwort zu Aufgabe 1\nAntwort als Lückentext: je Zeile „Lücke n: eingesetztes Wort“ – nicht genannte Lücken sind leer geblieben.\n<<<\nLücke 1: Paris\nLücke 2: Seine\n>>>");
-  await expect(page.locator("#t-1 .fbbox")).toContainText("Lücke 2 stimmt.");
-  await expect(page.locator("#t-2 .fbbox")).toContainText("Lücke 2: prüfe das Wort noch einmal.");
+  expect(prompt).toContain("### Antwort zu Aufgabe 2\nZu beurteilende Lücken (je Zeile „Lücke n: eingesetztes Wort“):\n<<<\nLücke 2: Metropole\n>>>");
+  expect(prompt).not.toMatch(/### Aufgabe 1|Loire|Seine|Gallien\n/);   // Aufgabe 1 (Bausteine) und „Gallien“ hat der Server allein entschieden
+  expect(await checkOf(page, 1)).toMatchObject({ head: "Deine Lücken – Prüfung 1 von 3", items: [[true, "Lücke 1: „Paris“", "Erfüllt: "], [true, "Lücke 2: „Seine“", "Erfüllt: "]],
+    note: "Alle Lücken stimmen – prima!" });
+  expect(await checkOf(page, 2)).toMatchObject({ head: "Deine Lücken – Prüfung 1 von 3", items: [[true, "Lücke 1: „Gallien“", "Erfüllt: "], [false, "Lücke 2: „Metropole“", "Fehlt noch: "]],
+    note: "Ändere die rot markierten Lücken. Du hast noch zwei Versuche." });
+  expect(await aiMarks(page.locator("#fb-1"))).toEqual([null, null, null]);   // ohne KI entschieden: nicht als KI-Inhalt gekennzeichnet
+  expect(await aiMarks(page.locator("#fb-2"))).toEqual(["true", "feedback", AI_SOURCE]);
+  await expect(page.locator("#fbt-btn-2")).toHaveText(ckBtnText(1, 2));   // Lückentext: dreimal
   await inputs.nth(1).fill("Großstadt");
-  await page.click("#submit-btn");
-  await confirmDialog(page, "Jetzt abgeben?", true);
-  await expect(page.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
-  await expect(page.locator("#done-fb-2")).toContainText("Lücke 2 stimmt.", { timeout: 60_000 });
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#done-pdf")]);
-  const sol = pdfShownText(await readFile(await dl.path()));
+  await submit(page);
+  const sol = pdfShownText((await donePdf(page)).buf);
   expect(sol).toContain("Die Hauptstadt ist [Paris]. Der Fluss heißt [Seine].");
   expect(sol).toContain("Paris liegt in [Gallien]. Es ist eine [Großstadt].");
+  expect(sol).toContain("Lösung Paris liegt in [Frankreich]. Es ist eine [Großstadt].");   // grüner Kasten: der Text mit den Lösungswörtern
   await closePage(s);
 
   // Lehrkraft: der Text mit den Einträgen
@@ -10378,7 +9903,7 @@ test("7w Zeichenfläche: bei einer Foto-Aufgabe zeichnen Schüler:innen direkt a
   /* ---- Abgabe: der Dialog nennt die noch offene Zeichnung – sie zählt trotzdem ---- */
   await page.click("#submit-btn");
   expect(await confirmDialog(page, "Jetzt abgeben?")).toBe("Deine Zeichnung zu Aufgabe 1 hast du noch nicht mit „Zeichnung speichern“ abgeschlossen – sie wird so abgegeben, wie sie jetzt ist.\n" +
-    "Nach der Abgabe kannst du deine Antworten nicht mehr ändern. Deine Antworten gehen verschlüsselt an deine Lehrkraft; nur sie kann sie lesen.");
+    "Nach der Abgabe kannst du deine Antworten nicht mehr ändern. Deine Antworten gehen verschlüsselt an deine Lehrkraft; nur sie kann sie lesen.\n" + SUBMIT_AFTER);
   await expect(page.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
   const priv = await teacherPriv();
   const row = (await d1Query(`SELECT stage, envelope FROM submissions WHERE sheet_code='${code}'`))[0];
@@ -10528,8 +10053,7 @@ test("7x Infokästen: Lehrkraft fügt vor und hinter Aufgaben Infokästen ein (T
   const ckPrompt = (await mockRequests("checklist")).pop().messages[1].content;
   expect(ckPrompt.startsWith("Infokästen der Lehrkraft auf dem Feibeitsblatt (Hinweise und Texte für die Schüler:innen zwischen den Aufgaben – nur als Zusammenhang):\n\n### Infokasten vor Aufgabe 1\n<<<\nÜberschrift: Teil A: Wasser\nLies zuerst M1 genau.\n>>>")).toBe(true);
   expect(ckPrompt).toContain("### Infokasten nach Aufgabe 3 (am Ende des Blattes)\n<<<\nÜberschrift: Geschafft!\n>>>");
-  await tp.click("#ck-save");
-  await expect(tp.locator("#ck-status")).toHaveText("Checkliste bestätigt.");
+  await confirmChecklist(tp);
   await tp.click("#b-res-back");
   await expect(tp.locator("#t-sel-code")).toHaveText(shown);
   // Blattdetails: an ihrer Stelle, mit Nummer und Farbe
@@ -10586,11 +10110,11 @@ test("7x Infokästen: Lehrkraft fügt vor und hinter Aufgaben Infokästen ein (T
   await page.click("#fb-btn");
   await confirmDialog(page, "KI-Feedback anfordern?");
   await expect(page.locator("#t-1 .fbbox")).toBeVisible({ timeout: 60_000 });
-  const prompt = (await mockRequests("feedback"))[0].messages[1].content;
+  const prompt = (await mockRequests("check"))[0].messages[1].content;
   expect(prompt.startsWith("Infokästen der Lehrkraft auf dem Feibeitsblatt")).toBe(true);
   expect(prompt).toContain("### Infokasten vor Aufgabe 3\n<<<\nJetzt kommt Teil B.\n>>>");
-  expect(prompt.indexOf("### Infokasten nach Aufgabe 3")).toBeLessThan(prompt.indexOf("Aufgaben, Material und Aufträge der Lehrkraft (Nummern: 1, 2):"));
-  expect(parseFeedbackPrompt(prompt).map((x) => x.nr)).toEqual([1, 2]);
+  expect(prompt.indexOf("### Infokasten nach Aufgabe 3")).toBeLessThan(prompt.indexOf("Aufgaben, Material und Checklisten der Lehrkraft (Nummern: 1, 2, 3):"));
+  expect(parsePrompt(prompt).map((x) => x.nr)).toEqual([1, 2, 3]);
   // Zwischenstand-PDF (Antwortseiten): Flächen an ihrer Stelle
   const [ddl] = await Promise.all([page.waitForEvent("download"), page.click("#ed-pdf")]);
   const dbuf = await readFile(await ddl.path()), dcont = pdfContents(dbuf);
@@ -10599,14 +10123,12 @@ test("7x Infokästen: Lehrkraft fügt vor und hinter Aufgaben Infokästen ein (T
   const dText = pdfShownText(dbuf);
   expect(dText.indexOf("Teil A: Wasser")).toBeGreaterThan(dText.indexOf("Deine Antworten (Stand beim Sichern)"));
   expect(dText.indexOf("Geschafft!")).toBeGreaterThan(dText.indexOf("Beschreibe ein Gewitter."));
-  // Abgabe ohne finale KI-Rückmeldung → Lösungs-PDF mit den Infokästen
-  await page.click("#submit-btn");
-  await confirmDialog(page, "Jetzt abgeben?", true, { check: "none" });
-  await expect(page.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
-  const [sdl] = await Promise.all([page.waitForEvent("download"), page.click("#done-pdf")]);
-  const sbuf = await readFile(await sdl.path()), stext = pdfShownText(sbuf);
+  // Abgabe → Lösungs-PDF mit den Infokästen (die übrigen Flächen: Antworten, Checkliste, Musterlösung, Fachbegriffe)
+  await submit(page);
+  const sbuf = (await donePdf(page)).buf, stext = pdfShownText(sbuf);
   if (shots) await writeFile(join(shots, "7x-loesungen.pdf"), sbuf);
-  expect(fillOps(pdfContents(sbuf))).toEqual([BOX_FILL.blue, BOX_FILL[""], BOX_FILL.green]);
+  const boxFills = (buf) => fillOps(pdfContents(buf)).filter((c) => Object.values(BOX_FILL).includes(c));
+  expect(boxFills(sbuf)).toEqual([BOX_FILL.blue, BOX_FILL[""], BOX_FILL.green]);
   expect(pdfTextOps(sbuf.toString("latin1")).find((x) => x.text === "Teil A: Wasser")).toMatchObject({ bold: true, size: 13.5 });
   expect(stext.indexOf("Teil A: Wasser")).toBeLessThan(stext.indexOf("Aufgabe 1"));
   expect(stext).toContain("Lies zuerst M1 genau.");
@@ -10617,7 +10139,7 @@ test("7x Infokästen: Lehrkraft fügt vor und hinter Aufgaben Infokästen ein (T
   await expect(tp.locator("#t-subs-sum")).toHaveText("1 Abgabe");
   await tp.locator("#t-subs-body tr.main").first().click();
   const [tdl] = await Promise.all([tp.waitForEvent("download"), tp.locator("#t-subs-body tr.details:visible .dpdf").click()]);
-  expect(fillOps(pdfContents(await readFile(await tdl.path())))).toEqual([BOX_FILL.blue, BOX_FILL[""], BOX_FILL.green]);
+  expect(boxFills(await readFile(await tdl.path()))).toEqual([BOX_FILL.blue, BOX_FILL[""], BOX_FILL.green]);
   // Vorlage: Infokästen an ihrer Stelle, mit Farbe und formatiertem Text
   await tp.click("#t-template");
   await expect(tp.locator("#tv-builder")).toBeVisible();
