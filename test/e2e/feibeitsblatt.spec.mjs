@@ -1,27 +1,9 @@
 // feibeitsblatt.spec.mjs – kompletter Ablauf im echten Browser gegen den echten Worker (wrangler dev --local, lokale D1).
 // Simuliert werden nur LanguageTool (page.route) und die KI (test/mock-ai.mjs als Anbieter „custom“, eingerichtet über
 // die Oberfläche). Die Tests bauen aufeinander auf (eine Datenbank, eine Lehrkraft) → seriell, ein Worker.
-import { test, expect as baseExpect } from "@playwright/test";
-// E2E_SOFT_LOG=<Datei>: Prüfungen schlagen nicht fehl, sondern schreiben ihre Abweichung in die Datei (nur zum Sammeln beim Anpassen der Tests)
-const SOFT_LOG = process.env.E2E_SOFT_LOG || "";
-const softAt = () => [...new Error().stack.matchAll(/feibeitsblatt\.spec\.mjs:(\d+)/g)].map((m) => m[1]).filter((n) => n > 40).slice(0, 2).join("<");
-function softWrap(target, at) {
-  return new Proxy(target, { get(t, k) {
-    const v = t[k];
-    if (k === "not" || k === "resolves" || k === "rejects") return softWrap(v, at);
-    if (typeof v !== "function") return v;
-    return (...args) => {
-      const log = (e) => { appendFileSync(SOFT_LOG, "--- " + at + " [" + test.info().title.slice(0, 30) + "] " + String((e && e.message) || e).replace(/\x1b\[[0-9;]*m/g, "").split("\n").slice(0, 14).join("\n    ") + "\n"); };
-      try { const r = v.apply(t, args); return r && typeof r.then === "function" ? r.catch(log) : r; } catch (e) { log(e); return undefined; }
-    };
-  } });
-}
-const expect = SOFT_LOG ? new Proxy(baseExpect, {
-  apply: (t, th, args) => softWrap(baseExpect(...args), softAt()),
-  get: (t, k) => (k === "poll" ? (...a) => softWrap(baseExpect.poll(...a), softAt()) : t[k]),
-}) : baseExpect;
+import { test, expect } from "@playwright/test";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { readFileSync, appendFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inflateSync, deflateSync } from "node:zlib";
 import { createHash, pbkdf2Sync, hkdfSync, createDecipheriv } from "node:crypto";
@@ -32,7 +14,7 @@ import { makePng } from "../png.mjs";
 import { escHull, b64url, overviewPdf } from "../escape-fixture.mjs";
 import { MOCK_URL, MOCK_PORT, BASE_URL } from "./env.mjs";
 import {
-  PASTE_MSG, UNKNOWN_CODE_MSG, NO_SOLUTION_NOTE, GREEN, RED, openPage, closePage, confirmDialog, teacherLogin,
+  UNKNOWN_CODE_MSG, NO_SOLUTION_NOTE, GREEN, RED, openPage, closePage, confirmDialog, teacherLogin,
   lineHeightOf, gapAfterTask, mockState, mockReset, mockMode, mockRequests, mockCount, d1Query, scanState, isYouTubeUrl,
   LIVE_OFF_MSG, LIVE_SETUP_FAIL, liveUnavailable, chooseGroupHost, fillGroup, startGroupHost, openGroupSheet, joinGroup, startGroupLocal,
 } from "./helpers.mjs";
@@ -169,14 +151,14 @@ const TT_SWITCH = "Tippzeiten für dieses Feibeitsblatt nicht messen", TT_SWITCH
 // Tippzeiten im ausführlichen Hinweis (du-Form, Blatt mit KI-Feedback): Zweck, Wirkung und Geltungsbereich des Schalters für den
 // Widerspruch – was zum Zwischenstand gesagt wird, folgt dem Schalter TT_KEEP_IN_DRAFT (beide Stellungen)
 const TT_PURPOSE = "Beim Schreiben misst diese Seite außerdem die Tippzeiten – wie viel Zeit zwischen zwei eingegebenen Zeichen vergeht –, um den Schreibprozess sichtbar zu machen: " +
-  "Deine Lehrkraft sieht deine Antworten farbig markiert und den Anteil roter Zeichen in Prozent (je Aufgabe und für die ganze Abgabe); rot sind Zeichen, die sehr schnell oder zusammen mit anderen in einem Zug entstanden sind, zum Beispiel " +
-  "durch Wortvorschläge, Autokorrektur, Diktat oder einen übernommenen Korrekturvorschlag des Browsers. So kann sie bei Auffälligkeiten mit dir über deine Arbeitsweise sprechen. " +
+  "Deine Lehrkraft sieht deine Antworten farbig markiert und den Anteil roter und eingefügter Zeichen in Prozent (je Aufgabe und für die ganze Abgabe); rot sind Zeichen, die sehr schnell oder zusammen mit anderen in einem Zug entstanden sind, zum Beispiel " +
+  "durch Wortvorschläge, Autokorrektur, Diktat oder einen übernommenen Korrekturvorschlag des Browsers. Text einzufügen ist erlaubt; was du aus der Zwischenablage einfügst, sieht deine Lehrkraft zusätzlich gelb markiert. So kann sie bei Auffälligkeiten mit dir über deine Arbeitsweise sprechen. " +
   "Die Färbung dient " + TT_USE + "; sie ist kein Beweis, und es gibt keine automatische Entscheidung. Beim Schreiben zeigt dir die Seite die Messung nicht an.";
 // erste Ebene (Kurzfassung auf dem Angaben-Bildschirm und in der Vorschau der Lehrkraft, Hinweis im Schreibbereich): zur Tippzeit-Messung
 // genau dieser eine neutrale Satz (Gruppe auf dem Angaben-Bildschirm: „ihr“-Form) – Schalter, Wirkung und Geltungsbereich stehen im
 // eigenen Abschnitt „Widerspruch gegen die Tippzeit-Messung“ des ausführlichen Hinweises (Entscheidung des Betreibers, zweite Fassung)
-const TT_SHORT = "Beim Schreiben misst diese Seite außerdem die Tippzeiten; widersprechen kannst du unter „Alle Informationen zum Datenschutz“.";
-const TT_SHORT_G = "Beim Schreiben misst diese Seite außerdem die Tippzeiten; widersprechen könnt ihr unter „Alle Informationen zum Datenschutz“.";
+const TT_SHORT = "Beim Schreiben misst diese Seite außerdem die Tippzeiten und markiert eingefügten Text für deine Lehrkraft; widersprechen kannst du unter „Alle Informationen zum Datenschutz“.";
+const TT_SHORT_G = "Beim Schreiben misst diese Seite außerdem die Tippzeiten und markiert eingefügten Text für eure Lehrkraft; widersprechen könnt ihr unter „Alle Informationen zum Datenschutz“.";
 const TT_OBJ_HEAD = "Widerspruch gegen die Tippzeit-Messung";
 const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const NO_TT = /Tippzeit|misst|Messung|gemessen|Zeitmess|Schreibprozess|widersprech|Widerspruch|Schalter|Haken/i;
@@ -228,7 +210,7 @@ async function expectOnlyTtShort(page, where, n = 1) {
   expect(r.count, where).toBe(n);
 }
 const BACKUP = "bis zu 7 Tage (bei einem bezahlten Cloudflare-Tarif bis zu 30 Tage)";
-const TT_EFFECT = "Setzt du den Haken, misst diese Seite bei diesem Feibeitsblatt keine Tippzeiten mehr und verwirft die schon gemessenen" + (TT_KEEP ? " – auch in deinem Zwischenstand" : "") + ". " +
+const TT_EFFECT = "Setzt du den Haken, misst diese Seite bei diesem Feibeitsblatt keine Tippzeiten mehr, markiert eingefügten Text nicht mehr und verwirft die schon gemessenen Tippzeiten" + (TT_KEEP ? " – auch in deinem Zwischenstand" : "") + ". " +
   "Einen schon an deine Lehrkraft gesendeten Erstversuch ersetzt sie durch einen ohne Tippzeiten; die alte Fassung bleibt verschlüsselt noch " + BACKUP + " in der Datensicherung der Datenbank. " +
   "Bei deiner Abgabe sieht deine Lehrkraft dann „ohne Messung (widersprochen)“ – das ist dein Recht und für deine Lehrkraft kein Anlass für einen Verdacht. " +
   "Nimmst du den Haken wieder weg, misst die Seite erst ab dann wieder.";
@@ -239,7 +221,7 @@ const TT_SCOPE = "Der Haken gilt für deine Bearbeitung auf diesem Gerät und f�
   "Nach der Abgabe lassen sich die Tippzeiten nur zusammen mit deiner ganzen Abgabe löschen – wende dich für einen Widerspruch dann an deine Lehrkraft oder an den Betreiber.";
 // „Welche Daten?“: Zugriff auf das Gerät im Sinne von § 25 TDDDG – nur die Tatsache (Zwischenstand nur mit TT_KEEP_IN_DRAFT); nach der
 // Abgabe hält die Seite keine Tippzeiten mehr (nach der Abgabe wird nichts nachgereicht)
-const TT_ACCESS = "Für die Tippzeiten liest diese Seite beim Schreiben in deinem Browser die Zeitpunkte deiner Eingaben aus" +
+const TT_ACCESS = "Für die Tippzeiten liest diese Seite beim Schreiben in deinem Browser die Zeitpunkte deiner Eingaben und ob du Text eingefügt hast aus" +
   (TT_KEEP ? ", hält sie bis zur Abgabe im Arbeitsspeicher und speichert die Tippzeiten bis zur Abgabe auch in deinem Zwischenstand in diesem Browser" : " und hält sie bis zur Abgabe im Arbeitsspeicher") +
   " (nach einem Widerspruch nicht mehr) – das ist ein Zugriff auf dein Gerät im Sinne von § 25 TDDDG.";
 // „Wie lange …?“: Tippzeiten im Zwischenstand und in einer Zwischenstand-PDF (die bleibt, bis sie gelöscht wird) – nur mit TT_KEEP_IN_DRAFT
@@ -254,7 +236,7 @@ const privBases = (withAi, deliver) => [
   "Bearbeiten und Abgeben – deine Angaben (bei Partner- oder Gruppenarbeit auch die Kürzel der anderen), dein Zwischenstand (auch der online gesicherte)" + (withAi ? ", der Erstversuch" : "") + " und die Abgabe" + ttOutB(withAi) +
     (withAi ? " – und das KI-Feedback, wenn du es anforderst: " : ": ") + "Art. 6 Abs. 1 Buchst. b DSGVO. Du nutzt dieses kostenlose Angebot und forderst " +
     (withAi ? "das KI-Feedback selbst an." : "es selbst an."),
-  "Tippzeiten (wie viel Zeit zwischen zwei eingegebenen Zeichen vergeht; sie stehen " + ttWhere("deinem", withAi) + "): " +
+  "Tippzeiten (wie viel Zeit zwischen zwei eingegebenen Zeichen vergeht und ob Text eingefügt wurde; sie stehen " + ttWhere("deinem", withAi) + "): " +
     "Art. 6 Abs. 1 Buchst. f DSGVO – das berechtigte Interesse, den Schreibprozess sichtbar zu machen, damit deine Lehrkraft bei Auffälligkeiten mit dir über deine Arbeitsweise sprechen kann; " +
     "die Tippzeiten dienen " + TT_USE + ". Der Messung kannst du widersprechen – mit dem Schalter „" + TT_SWITCH + "“ (siehe „" + TT_OBJ_HEAD + "“).",
   "Rechtschreibprüfung (LanguageTool): deine Einwilligung, Art. 6 Abs. 1 Buchst. a DSGVO. Du gibst sie mit dem Klick auf „Rechtschreibung und Grammatik prüfen“ und deiner Bestätigung im Dialog – ohne Bestätigung wird nichts gesendet. " +
@@ -472,6 +454,8 @@ async function requestFeedback(page, inDialog, title = "KI-Feedback anfordern?")
   if (inDialog) { await expect(page.locator("#dlg.open")).toBeVisible(); await inDialog(); }
   await confirmDialog(page, title);
   await expect(page.locator("#fb-btn")).toHaveText(new RegExp("^(" + CK_ALL_AGAIN + "|" + CK_ALL_DONE + ")$"), { timeout: 60_000 });
+  // der Fokus wandert 50 ms nach der Antwort in die Box der geprüften Aufgabe (wie in checkAgain) – abwarten, bevor ein Test weitertippt
+  await page.waitForFunction(() => /^fb-\d+$/.test((document.activeElement && document.activeElement.id) || ""), null, { timeout: 3000 }).catch(() => {});
 }
 // erneute Prüfung (ohne Dialog) über den Button unten bzw. an einer Aufgabe (n) – wartet, bis die Antwort da ist
 async function checkAgain(page, n) {
@@ -481,6 +465,9 @@ async function checkAgain(page, n) {
   await expect(page.locator("#dlg.open")).toHaveCount(0);
   await resp;
   await expect(page.locator((n ? "#fbt-st-" + n : "#fb-status") + " .spinner")).toHaveCount(0, { timeout: 60_000 });
+  // 50 ms nach der Antwort wandert der Fokus in die Box der geprüften Aufgabe (requestFeedback) – erst danach weitertippen, sonst gehen
+  // Tasten an die Box verloren
+  await expect.poll(() => page.evaluate(() => (document.activeElement && document.activeElement.id) || ""), { timeout: 5000 }).toMatch(/^fb-\d+$/);
 }
 // Blatt-Editor: Jahrgangsstufe (Pflichtfeld) wählen, falls noch keine gewählt ist, dann „Code generieren“
 const GRADE = "8";
@@ -1146,7 +1133,7 @@ async function checkLegal(lp, { days = 30, deliver = DELIVER_WORKER, github = CH
   const auth = lpriv.locator(`a[href="${OP_AUTH_URL}"]`);
   await expect(auth).toHaveAttribute("target", "_blank");
   await expect(auth).toHaveAttribute("rel", "noopener noreferrer");
-  await expect(lp.locator("#legal-other")).toHaveText("Bei Feibeitsblättern ohne KI-Feedback (ohne Auftrag an die KI) entfallen die Angaben zum KI-Feedback – deine Antworten gehen dann an keine KI. " +
+  await expect(lp.locator("#legal-other")).toHaveText("Bei Feibeitsblättern ohne KI-Feedback (ohne bestätigte Checkliste der Lehrkraft und ohne Lückentext) entfallen die Angaben zum KI-Feedback – deine Antworten gehen dann an keine KI. " +
     "Bei Partner- oder Gruppenarbeit gilt es ebenso für alle in der Gruppe – mit den Besonderheiten im Abschnitt „Partner- und Gruppenarbeit live“ weiter unten; wer die Angaben einträgt, trägt die Kürzel der anderen mit ein. " +
     "Was für dein Feibeitsblatt gilt, steht nach der Eingabe des Codes auf der Seite „Deine Angaben“ und im Schreibbereich unter den Aufgaben.");
   // Feibeitsblatt als Finale eines Escape-Rooms: eigener Abschnitt in allgemeiner Form (der Hinweis darüber bleibt unverändert)
@@ -1273,7 +1260,7 @@ test("1b Datenschutz: verantwortlich ist der Betreiber (privates Angebot) – �
   // Freiwilligkeit – und der Schalter im eigenen Abschnitt „Widerspruch gegen die Tippzeit-Messung“ vor „Deine Rechte“
   await expect(full).toContainText(TT_PURPOSE);
   await expect(full.locator('h2.privh:text-is("Welche Daten?") + p + p')).toHaveText(TT_ACCESS);
-  await expect(full).toContainText("Außerdem deine Antworten mit ihren Tippzeiten (je eingegebenem Zeichen, wie viele Millisekunden seit dem vorangehenden Zeichen vergangen sind – längere Pausen nur als „mehr als 70 Millisekunden“, keine Uhrzeiten; nach einem Widerspruch keine), die KI-Rückmeldungen");
+  await expect(full).toContainText("Außerdem deine Antworten mit ihren Tippzeiten (je eingegebenem Zeichen, wie viele Millisekunden seit dem vorangehenden Zeichen vergangen sind – längere Pausen nur als „mehr als 70 Millisekunden“, keine Uhrzeiten –, bei eingefügtem Text nur der Vermerk „eingefügt“; nach einem Widerspruch keine), die KI-Rückmeldungen");
   await expect(recipients(full, "h2").first()).toHaveText("Deine Lehrkraft – nur sie kann deine auf dem Server gespeicherten Angaben und Antworten lesen. Sie sieht auch die Tippzeiten – als Färbung deiner Antworten; an einen KI-Dienst oder an die Rechtschreibprüfung gehen die Tippzeiten nie. " +
     "Einen Zwischenstand, den du online sicherst, kann auch sie nicht lesen – ihn kann nur laden, wer deinen Zwischenstand-Code kennt.");   // online gesicherter Zwischenstand (3h)
   await expect(full).toContainText("Gespeichert werden deine Angaben und Antworten (samt Tippzeiten) dort nur verschlüsselt.");
@@ -1362,8 +1349,8 @@ test("1b Datenschutz: verantwortlich ist der Betreiber (privates Angebot) – �
   await expect(page.locator("#pv-preview-note")).toHaveText("Rufen die Schüler:innen die Seite über GitHub Pages auf (feibeitsblatt.janrickmer.de, z. B. über den Link in der Zwischenstand-PDF oder den QR-Code des analogen Arbeitsblattes), " +
     "nennt der Hinweis GitHub bei den Empfängern für die ganze Seite statt nur für die Checklisten-Seite: „GitHub, Inc. (USA) liefert diese Seite aus (GitHub Pages) und verarbeitet dabei technisch die Internetadresse deines Geräts. " +
     "Für Übermittlungen in die USA stützt sich GitHub auf das EU-US Data Privacy Framework, ersatzweise auf Standardvertragsklauseln.“ " +
-    "Bei Feibeitsblättern nur mit Weltkarten-Zuordnung entfallen der Satz zur Tippzeit-Messung in der Kurzfassung und alle Angaben dazu im ausführlichen Hinweis samt dem Abschnitt „" + TT_OBJ_HEAD + "“ – dort wird nichts gemessen. " +
-    "Bei Feibeitsblättern ohne Auftrag an die KI entfallen die Angaben zum KI-Feedback. " +
+    "Bei Feibeitsblättern nur mit Weltkarten-Zuordnung, Fotos und Lückentexten entfallen der Satz zur Tippzeit-Messung in der Kurzfassung und alle Angaben dazu im ausführlichen Hinweis samt dem Abschnitt „" + TT_OBJ_HEAD + "“ – dort wird nichts gemessen. " +
+    "Bei Feibeitsblättern ohne KI-Feedback (keine bestätigte Checkliste und kein Lückentext) entfallen die Angaben zum KI-Feedback. " +
     "Bei Feibeitsblättern für einen Escape-Room kommen Sätze zu den Daten aus dem Escape-Room hinzu (voller Name, Geburtsdatum und Bestätigungscode bleiben auf dem Gerät " +
     "der Schüler:innen – außer sie sichern ihren Zwischenstand online (dann liegen sie verschlüsselt mit darin) oder schicken nach einer technisch gescheiterten Abgabe ihre Abschluss-PDF per E-Mail; ihre Ergebnisse gehen verschlüsselt an Sie). " +
     PV_VIDEO_NOTE + " " +
@@ -1426,7 +1413,7 @@ test("1b Datenschutz: verantwortlich ist der Betreiber (privates Angebot) – �
   await closePage(t);
 });
 
-test("2 Schüler:in A: Code → Einzelarbeit → Angaben → Schreiben, Einfügen gesperrt, Feld wächst, LanguageTool, KI-Feedback, Überarbeiten, Abgabe", async ({ browser }) => {
+test("2 Schüler:in A: Code → Einzelarbeit → Angaben → Schreiben, Einfügen erlaubt, Feld wächst, LanguageTool, KI-Feedback, Überarbeiten, Abgabe", async ({ browser }) => {
   const s = await openPage(browser, { clipboard: true });
   const { page } = s;
 
@@ -1691,38 +1678,33 @@ test("2 Schüler:in A: Code → Einzelarbeit → Angaben → Schreiben, Einfüge
   expect(Math.abs((await gapAfterTask(page, 1)) - lh)).toBeLessThan(1);
   expect(await page.inputValue("#a-1")).toBe(A.first[0]);
 
-  // Einfügen gesperrt: Strg+V mit gefüllter Zwischenablage
+  // Einfügen ist erlaubt (die Lehrkraft sieht eingefügten Text markiert – Test 7l): Strg+V mit gefüllter Zwischenablage fügt ein, ohne Meldung
   const CLIP = "Kopierter Text aus dem Internet, den ich nicht selbst geschrieben habe.";
   await page.evaluate((c) => navigator.clipboard.writeText(c), CLIP);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(CLIP);
   await page.click("#a-2");
   await page.keyboard.type(A.a2start);
   await page.keyboard.press("Control+V");
-  await expect(page.locator("#pe-2")).toHaveText(PASTE_MSG);
-  expect(await page.inputValue("#a-2")).toBe(A.a2start);
-  // synthetisches paste, dragover/drop, beforeinput insertFromPaste/-Drop und der Sprung-Fallback
+  await expect(page.locator("#a-2")).toHaveValue(A.a2start + CLIP);
+  await expect(page.locator("#pe-2")).toHaveText("");
+  // synthetisches paste, drop und beforeinput insertFromPaste/-Drop: nichts abgebrochen, keine Meldung; ein Sprung ohne Eingabeart bleibt stehen
   const synth = await page.$eval("#a-2", (ta) => {
     const pe = document.getElementById("pe-2"), res = {};
-    const fire = (name, ev) => { pe.textContent = ""; const notCancelled = ta.dispatchEvent(ev); res[name] = { cancelled: !notCancelled || ev.defaultPrevented, warned: pe.textContent !== "" }; };
+    const fire = (name, ev) => { const notCancelled = ta.dispatchEvent(ev); res[name] = { cancelled: !notCancelled || ev.defaultPrevented, warned: pe.textContent !== "" }; };
     const dt = () => { const d = new DataTransfer(); d.setData("text/plain", "Fremder Text aus einer anderen Quelle"); return d; };
     fire("paste", new ClipboardEvent("paste", { clipboardData: dt(), bubbles: true, cancelable: true }));
-    fire("dragover", new DragEvent("dragover", { dataTransfer: dt(), bubbles: true, cancelable: true }));
     fire("drop", new DragEvent("drop", { dataTransfer: dt(), bubbles: true, cancelable: true }));
     fire("beforeinputPaste", new InputEvent("beforeinput", { inputType: "insertFromPaste", data: "x", bubbles: true, cancelable: true }));
     fire("beforeinputDrop", new InputEvent("beforeinput", { inputType: "insertFromDrop", data: "x", bubbles: true, cancelable: true }));
-    const prev = ta.value;
-    pe.textContent = "";
-    ta.value = prev + "Das wurde irgendwie hineinkopiert, ohne zu tippen.";
+    const prev = ta.value, more = "Das wurde irgendwie hineinkopiert, ohne zu tippen.";
+    ta.value = prev + more;
     ta.dispatchEvent(new InputEvent("input", { inputType: "", bubbles: true }));
-    res.fallback = { reverted: ta.value === prev, warned: pe.textContent !== "" };
-    res.value = ta.value;
+    res.jump = { kept: ta.value === prev + more, warned: pe.textContent !== "" };
     return res;
   });
-  for (const k of ["paste", "drop", "beforeinputPaste", "beforeinputDrop"]) expect(synth[k], k).toEqual({ cancelled: true, warned: true });
-  expect(synth.dragover.cancelled, "dragover").toBe(true);
-  expect(synth.fallback).toEqual({ reverted: true, warned: true });
-  expect(synth.value).toBe(A.a2start);
-  // echtes Ziehen von markiertem Text (Aufgabenstellung) ins Feld: Das Feld ist kein Ablageziel (dropEffect „none“)
+  for (const k of ["paste", "drop", "beforeinputPaste", "beforeinputDrop"]) expect(synth[k], k).toEqual({ cancelled: false, warned: false });
+  expect(synth.jump).toEqual({ kept: true, warned: false });
+  // echtes Ziehen von markiertem Text (Aufgabenstellung) ins Feld: wird abgelegt
   await page.evaluate(() => {
     window.__drag = [];
     for (const type of ["dragstart", "dragover", "drop"]) document.addEventListener(type, (e) => window.__drag.push(type + ":" + (e.target.id || e.target.nodeName)), true);
@@ -1733,7 +1715,15 @@ test("2 Schüler:in A: Code → Einzelarbeit → Angaben → Schreiben, Einfüge
   await page.mouse.move(to.x + 200, to.y + 20, { steps: 12 }); await page.mouse.up();
   const drag = await page.evaluate(() => window.__drag);
   expect(drag.some((d) => d.startsWith("dragstart:")), JSON.stringify(drag)).toBe(true);
-  expect(drag).toContain("dragover:a-2");
+  expect(drag).toContain("drop:a-2");
+  await expect(page.locator("#a-2")).toHaveValue(/in dem sich dein Gewissen gemeldet hat\./);
+  await expect(page.locator("#pe-2")).toHaveText("");
+  // für die folgenden Schritte wieder nur der eigene Anfang (alles markieren, löschen, neu tippen)
+  await page.click("#a-2");
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Backspace");
+  await expect(page.locator("#a-2")).toHaveValue("");
+  await page.keyboard.type(A.a2start);
   expect(await page.inputValue("#a-2")).toBe(A.a2start);
   // selbst weitertippen geht
   await typeAt(page, "#a-2", A.a2rest);
@@ -5175,7 +5165,7 @@ test("7c Antwortarten: Lehrkraft legt Weltkarten-Zuordnung (mit Kartenbild) und 
   await expect(cards.nth(2).locator(".mcard-ans")).toHaveText("✓ Elfenbeinküste");
   await expect(page.locator("#mp-1")).toHaveText("4 von 4 Karten zugeordnet");
   await expect(page.locator("#a-1 .mapw-arrows g.arrow")).toHaveCount(4);
-  // Tabelle: Tab wandert durch die Zellen, Einfügen gesperrt, „+ Zeile“
+  // Tabelle: Tab wandert durch die Zellen, Einfügen erlaubt, „+ Zeile“
   const cells = page.locator("#a-2 textarea.tcell:not(.measure)");
   await expect(page.locator("#a-2 th")).toHaveText(["Produkt", "Land"]);
   await expect(cells).toHaveCount(4);
@@ -5185,8 +5175,9 @@ test("7c Antwortarten: Lehrkraft legt Weltkarten-Zuordnung (mit Kartenbild) und 
   await page.keyboard.press("Enter");   // Enter → Zelle darunter (neue Zeile)
   await expect(cells).toHaveCount(6);
   await page.keyboard.type("Tee"); await page.keyboard.press("Shift+Tab"); await page.keyboard.type("China");   // zurück in Zeile 2, Spalte „Land“
-  await cells.nth(1).dispatchEvent("paste");
-  await expect(page.locator("#pe-2")).toHaveText(PASTE_MSG);
+  // Einfügen ist erlaubt: ein paste-Ereignis in einer Zelle wird nicht abgebrochen, keine Meldung
+  expect(await cells.nth(1).evaluate((c) => c.dispatchEvent(new ClipboardEvent("paste", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })))).toBe(true);
+  await expect(page.locator("#pe-2")).toHaveText("");
   await page.click("#a-2 .tbl-add");
   await expect(cells).toHaveCount(8);
   expect(await cells.evaluateAll((l) => l.map((x) => x.value))).toEqual(["Weizen", "Kanada", "Reis", "China", "Tee", "", "", ""]);
@@ -6960,7 +6951,7 @@ test("7q YouTube-Videos: Lehrkraft bettet unter dem Material Videos ein (Link, S
   await closePage(t);
 });
 
-test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wortvorschlag ein und füllt eine Tabelle → Werte je Zeichen im Zwischenstand, auch nach Neuladen vor und nach dem KI-Feedback; nie an die KI; Erstversuch und Abgabe tragen sie verschlüsselt; der Kasten zeigt den aktuellen Schritt; 413 → einmal ohne Messung; Lehrkraft sieht Textmarker, Rot-Anteile (ab 50 % „hoch“, auch in der Gesamtzeile) beim Erstversuch, bei der Abgabe, ohne KI-Feedback und bei einem ausgeblendeten älteren Erstversuch (lang: Gelb und Grün zusammengefasst), Legende, Hinweis und „Färbung aus“ (auch nach einem Neubau der Details); Blatt nur mit Weltkarten ohne Tippzeiten-Kasten", async ({ browser, request }) => {
+test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam, auch Leerzeichen gemessen), fügt per Wortvorschlag ein und füllt eine Tabelle → Werte je Zeichen im Zwischenstand, auch nach Neuladen vor und nach dem KI-Feedback; nie an die KI; Erstversuch und Abgabe tragen sie verschlüsselt; der Kasten zeigt den aktuellen Schritt; 413 → einmal ohne Messung; Lehrkraft sieht Textmarker, Rot-Anteile (ab 50 % „hoch“, auch in der Gesamtzeile) beim Erstversuch, bei der Abgabe, ohne KI-Feedback und bei einem ausgeblendeten älteren Erstversuch (lang: Gelb und Grün zusammengefasst), Legende, Hinweis und „Färbung aus“ (auch nach einem Neubau der Details); Blatt nur mit Weltkarten ohne Tippzeiten-Kasten; per Strg+V eingefügter Text erscheint markiert (rote Schrift auf gelbem Textmarker, „% eingefügt“)", async ({ browser, request }) => {
   const t = await openPage(browser);
   const tp = t.page;
   await teacherLogin(tp, PW);
@@ -7014,6 +7005,7 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
   await page.keyboard.type("Ich tippe ", { delay: 120 });
   await page.waitForTimeout(150);
   await page.keyboard.insertText("Wortvorschlag");
+  await page.waitForTimeout(150);   // Leerzeichen werden gemessen (seit dem 02.12.2026) – das nach dem Wortvorschlag mit Pause (grün)
   await page.keyboard.type(" ja", { delay: 120 });
   const cells = page.locator("#a-2 textarea.tcell:not(.measure)");
   await cells.nth(0).click(); await page.waitForTimeout(150);
@@ -7025,7 +7017,8 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
   expect(types).toContain("insertText:7");
   const A1 = "Ich tippe Wortvorschlag ja", A1b = A1 + " weiter", A1c = A1b + " Ende", A2 = "Begriff | Erklärung\nHaus | Gebäude";
   const rep = (v, n) => Array(n).fill(v), codesOf = (b) => Array.from(Buffer.from(b, "base64"));
-  const EXP1 = [71, 71, 71, 255, 71, 71, 71, 71, 71, 255, 71, ...rep(0, 12), 255, 71, 71], W = [255, ...rep(71, 6)], E = [255, ...rep(71, 4)];
+  // Leerzeichen werden gemessen (seit dem 02.12.2026): hier mit Pause getippt → 71
+  const EXP1 = [...rep(71, 11), ...rep(0, 12), 71, 71, 71], W = rep(71, 7), E = rep(71, 5);
   const EXP2 = [...rep(255, 20), 71, 71, 71, 71, 255, 255, 255, 71, ...rep(0, 6)];
   const draftOf = (pg) => pg.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith("feibeitsblatt:draft:")); return k ? JSON.parse(localStorage.getItem(k)) : null; });
   const draftWhen = async (pred, pg = page) => { await expect.poll(async () => { const d = await draftOf(pg); return !!d && pred(d); }, { timeout: 10_000 }).toBe(true); return draftOf(pg); };
@@ -7194,7 +7187,7 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
   const e1 = await openEnvelope(priv, JSON.parse(bodies[0]).envelope), e2 = await openEnvelope(priv, JSON.parse(bodies[1]).envelope);
   expect(e1.answers).toEqual([{ first: "Kurz da", final: "Kurz da" }, { first: "", final: "" }]);
   expect(e1.typing.answers.map((a) => a.first)).toEqual(["=", "="]);   // ohne KI-Feedback: erste = abgegebene Fassung
-  expect(codesOf(e1.typing.answers[0].final)).toEqual([...(TT_KEEP ? [71, 71, 71, 71] : [255, 255, 255, 255]), 255, 71, 71]);
+  expect(codesOf(e1.typing.answers[0].final)).toEqual([...(TT_KEEP ? [71, 71, 71, 71] : [255, 255, 255, 255]), 71, 71, 71]);   // das Leerzeichen gemessen
   expect(e1.typing.answers[1].final).toBe("");   // leere Tabelle: leerer Text, keine Werte
   expect(e2.typing).toEqual({ v: 1, omitted: "too_large" });
   const strip = (x) => { const y = { ...x }; delete y.typing; return y; };
@@ -7216,7 +7209,7 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
   // ein älterer Erstversuch von Schüler:in 1 (z. B. auf einem anderen Gerät), sehr lang und im üblichen Tempo getippt: mehr Farbwechsel,
   // als die Ansicht zeigt → Gelb und Grün zusammengefasst (grün) mit Hinweis, nie „ohne Messung“
   const pub = (await (await request.get("/api/sheet/" + code)).json()).sheet.publicKey;
-  const LONG = "ab".repeat(1100), nowIso = new Date().toISOString();
+  const LONG = "ab".repeat(3100), nowIso = new Date().toISOString();
   const olderPayload = { v: 1, stage: "first", sheetCode: code, sheetTitle: "Tippzeiten", person: { vorname: "Tim", nachname: "Ti", geburtsdatum: "--01-02", klasse: "7a" },
     answers: [{ first: LONG, final: null }, { first: "", final: null }], feedback: [{ covered: ["Ein Satz"], missing: [] }, { covered: [], missing: ["Haus"] }],
     feedbackAt: nowIso, submittedAt: null,
@@ -7228,8 +7221,11 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
   await expect(tp.locator("#t-sel-code")).toHaveText(shown);
   await expect(tp.locator("#t-subs-sum")).toHaveText("3 Abgaben · 1 älterer Erstversuch von Schüler:innen, die inzwischen abgegeben haben, wird nicht angezeigt");
   await expect(tp.locator("#t-tt")).toBeVisible();
-  await expect(tp.locator("#t-tt-legend")).toHaveText("Tippzeiten in den aufgeklappten Lösungen (je Zeichen der Abstand zum vorangehenden Zeichen): rot (unterstrichen) = höchstens 15 ms oder zusammen mit anderen Zeichen in einem Zug eingegeben (z. B. Wortvorschlag, Autokorrektur, Diktat, ein übernommener Korrekturvorschlag des Browsers) · gelb = über 15 bis 70 ms · grün = mehr als 70 ms oder erstes Zeichen · ohne Färbung = Text ohne Messung (" + (TT_KEEP ? "z. B. ältere Stände oder nach einem Widerspruch" : "z. B. ältere Stände, nach einem Widerspruch oder vor einem Neuladen der Seite geschrieben – der Zwischenstand speichert keine Tippzeiten") + "); Leerzeichen zählen nicht mit. Den Rot-Anteil nennen die Details unter jeder Aufgabe (ab 50 % mit „hoch“).");
-  await expect(tp.locator("#t-tt-hint")).toHaveText("Die Färbung zeigt nur, wie schnell Zeichen eingegeben wurden – nicht, wer sie verfasst hat. Rot entsteht z. B. durch Wortvorschläge, Wischen, Autokorrektur oder Diktat der Tastatur, durch einen per Rechtsklick übernommenen Korrekturvorschlag des Browsers, durch sehr schnelles Tippen oder gedrückt gehaltene Tasten, und wer sich technisch auskennt, kann die Messung verändern. Nutzen Sie die Färbung " + TT_USE + ". Schüler:innen können der Messung widersprechen: Die Kurzfassung des Datenschutzhinweises nennt die Messung in einem Satz, im ausführlichen Hinweis („Alle Informationen zum Datenschutz“) steht im Abschnitt „" + TT_OBJ_HEAD + "“ der Schalter „" + TT_SWITCH + "“. Nach einem Widerspruch steht in den Details „ohne Messung (widersprochen)“ – das ist ihr Recht und kein Anlass für einen Verdacht. Bei Partner- und Gruppenarbeit wird nicht gemessen: Dort steht „ohne Messung (Live-Gruppenarbeit)“ bzw. „ohne Messung (Partner- oder Gruppenarbeit)“.");
+  await expect(tp.locator("#t-tt-legend")).toHaveText("Tippzeiten in den aufgeklappten Lösungen (je Zeichen der Abstand zum vorangehenden Zeichen), als Schriftfarbe: rot (unterstrichen) = höchstens 15 ms oder zusammen mit anderen Zeichen in einem Zug eingegeben (z. B. Wortvorschlag, Autokorrektur, Diktat, ein übernommener Korrekturvorschlag des Browsers) · gelb = über 15 bis 70 ms · grün = mehr als 70 ms oder erstes Zeichen · rot auf gelbem Textmarker = aus der Zwischenablage eingefügt. " +
+    "Leerzeichen haben keine sichtbare Schrift und stehen deshalb als Textmarker in ihrer Farbe: rot (auch eingefügte), gelb, grün. Ohne Färbung = Text ohne Messung (" + (TT_KEEP ? "z. B. ältere Stände oder nach einem Widerspruch" : "z. B. ältere Stände, nach einem Widerspruch oder vor einem Neuladen der Seite geschrieben – der Zwischenstand speichert keine Tippzeiten") + "). " +
+    "Den Rot-Anteil (eingefügte Zeichen zählen mit, Leerzeichen nicht) und den eingefügten Anteil nennen die Details unter jeder Aufgabe (Rot-Anteil ab 50 % mit „hoch“).");
+  await expect(tp.locator("#t-tt-hint")).toHaveText("Die Färbung zeigt nur, wie schnell Zeichen eingegeben wurden und ob sie aus der Zwischenablage eingefügt wurden – nicht, wer sie verfasst hat. Einfügen ist erlaubt; eingefügt kann z. B. auch eigener Text aus Notizen oder aus einer anderen Aufgabe sein. In Lückentexten wird nichts gemessen. " +
+    "Rot entsteht z. B. durch Wortvorschläge, Wischen, Autokorrektur oder Diktat der Tastatur, durch einen per Rechtsklick übernommenen Korrekturvorschlag des Browsers, durch sehr schnelles Tippen oder gedrückt gehaltene Tasten, und wer sich technisch auskennt, kann die Messung verändern. Nutzen Sie die Färbung " + TT_USE + ". Schüler:innen können der Messung widersprechen: Die Kurzfassung des Datenschutzhinweises nennt die Messung in einem Satz, im ausführlichen Hinweis („Alle Informationen zum Datenschutz“) steht im Abschnitt „" + TT_OBJ_HEAD + "“ der Schalter „" + TT_SWITCH + "“. Nach einem Widerspruch steht in den Details „ohne Messung (widersprochen)“ – das ist ihr Recht und kein Anlass für einen Verdacht. Bei Partner- und Gruppenarbeit wird nicht gemessen: Dort steht „ohne Messung (Live-Gruppenarbeit)“ bzw. „ohne Messung (Partner- oder Gruppenarbeit)“.");
   const off = tp.locator("#t-tt-off");
   await expect(off).toHaveAttribute("aria-pressed", "false");
   const mains = tp.locator("#t-subs-body tr.main");
@@ -7244,9 +7240,12 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
   const td1 = dt(0).locator("table.cmp tbody td");
   expect(await td1.nth(0).textContent()).toBe(A1b);
   expect(await td1.nth(1).textContent()).toBe(A1c);
-  await expect(td1.nth(0).locator(".tt-g")).toHaveText(["Ich tippe W", "ja weiter"]);
-  await expect(td1.nth(1).locator(".tt-g")).toHaveText(["Ich tippe W", "ja weiter Ende"]);
+  // Leerzeichen eigene Abschnitte (Textmarker in ihrer Farbe, hier grün: mit Pause getippt)
+  await expect(td1.nth(0).locator(".tt-g")).toHaveText(["Ich", "tippe", "W", "ja", "weiter"]);
+  await expect(td1.nth(1).locator(".tt-g")).toHaveText(["Ich", "tippe", "W", "ja", "weiter", "Ende"]);
+  await expect(td1.nth(1).locator(".tt-sg")).toHaveCount(5);
   await expect(td1.nth(1).locator(".tt-r")).toHaveText(["ortvorschlag"]);
+  await expect(dt(0).locator(".tt-p, .tt-sr, .tt-sy")).toHaveCount(0);
   await expect(dt(0).locator(".tt-y")).toHaveCount(0);
   await expect(dt(0).locator(".dtt")).toHaveText("Tippzeiten – Rot-Anteil: erste Eingabe 41 % (von 29 Zeichen) · nach dem KI-Feedback 36 % (von 33 Zeichen)");
   await expect(dt(0).locator(".dtt .tt-high")).toHaveCount(0);
@@ -7263,24 +7262,29 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
   await expect(older.locator("summary")).toHaveText("1 älterer Erstversuch dieser Person (in der Liste ausgeblendet)");
   await older.locator("summary").click();
   const olderBox = older.locator(".detbox.older");
-  await expect(older.locator(".detbox.older > .dtt-sum")).toHaveText("Tippzeiten – Rot-Anteil über alle Aufgaben: erste Fassung 0 % (von 2.200 Zeichen)");
-  await expect(olderBox.locator(".dtask").nth(0).locator(".dtt")).toHaveText("Tippzeiten – Rot-Anteil: erste Eingabe 0 % (von 2.200 Zeichen). Wegen der Länge sind Gelb und Grün in der Färbung zusammengefasst (beides grün).");
+  await expect(older.locator(".detbox.older > .dtt-sum")).toHaveText("Tippzeiten – Rot-Anteil über alle Aufgaben: erste Fassung 0 % (von 6.200 Zeichen)");
+  await expect(olderBox.locator(".dtask").nth(0).locator(".dtt")).toHaveText("Tippzeiten – Rot-Anteil: erste Eingabe 0 % (von 6.200 Zeichen). Wegen der Länge sind Gelb und Grün in der Färbung zusammengefasst (beides grün).");
   await expect(olderBox.locator(".dtask").nth(0).locator("table.cmp tbody td").first().locator(".tt-g")).toHaveText([LONG]);
-  await expect(olderBox.locator(".tt-y, .tt-r")).toHaveCount(0);
+  await expect(olderBox.locator(".tt-y, .tt-r, .tt-p")).toHaveCount(0);
   await expect(olderBox.locator(".dtask").nth(1).locator(".dtt")).toHaveCount(0);   // leere Antwort: keine Zeile
   await older.locator("summary").click();
   const red = dt(0).locator(".tt-r").first();
-  const look = (loc) => loc.evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.textDecorationLine]; });
-  expect(await look(red)).toEqual(["rgb(255, 196, 189)", "underline"]);   // Rot nicht nur über die Farbe: unterstrichen
+  // Schriftfarbe (seit dem 02.12.2026; Textmarker nur für Leerzeichen und eingefügten Text); Rot nicht nur über die Farbe: unterstrichen
+  const look = (loc) => loc.evaluate((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.textDecorationLine]; });
+  const INK = await td1.nth(1).evaluate((e) => getComputedStyle(e).color);
+  expect(await look(red)).toEqual(["rgb(179, 38, 30)", "rgba(0, 0, 0, 0)", "underline"]);
+  expect(await look(td1.nth(1).locator(".tt-sg").first())).toEqual([INK, "rgb(205, 238, 198)", "none"]);
   // „Färbung aus“: gedrückt (sichtbar gefüllt), alle Details ohne Farben, der Text bleibt; die Legende bleibt farbig; übersteht Aktualisieren
   await off.click();
   await expect(off).toHaveAttribute("aria-pressed", "true");
   await expect(tp.locator("#t-subs")).toHaveClass(/\btt-off\b/);
   await tp.mouse.move(0, 0);   // ohne Hover; die Farbe geht mit einem Übergang über
   await expect(off).toHaveCSS("background-color", "rgb(34, 31, 26)");
-  expect(await look(red)).toEqual(["rgba(0, 0, 0, 0)", "none"]);
+  expect(await look(red)).toEqual([INK, "rgba(0, 0, 0, 0)", "none"]);
+  expect(await look(td1.nth(1).locator(".tt-sg").first())).toEqual([INK, "rgba(0, 0, 0, 0)", "none"]);
   expect(await td1.nth(1).textContent()).toBe(A1c);
-  expect(await tp.locator("#t-tt-legend .tt-r").evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(255, 196, 189)");
+  expect(await tp.locator("#t-tt-legend .tt-r").evaluate((e) => getComputedStyle(e).color)).toBe("rgb(179, 38, 30)");
+  expect(await tp.locator("#t-tt-legend .tt-p").evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor])).toEqual(["rgb(179, 38, 30)", "rgb(255, 240, 160)"]);
   // aufgeklappte Details werden neu gebaut (renderRetentionHint – hier über „Datenschutz und Löschfrist“ und zurück): auch dann ohne Farben
   const builtBefore = await dt(0).elementHandle();
   await tp.click("#t-privacy");
@@ -7289,7 +7293,7 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
   await expect(tp.locator("#t-subs")).toBeVisible();
   expect(await builtBefore.evaluate((e) => e.isConnected)).toBe(false);   // wirklich neu gebaut
   await expect(dt(0).locator(".dtt")).toHaveCount(1);
-  expect(await look(dt(0).locator(".tt-r").first())).toEqual(["rgba(0, 0, 0, 0)", "none"]);
+  expect(await look(dt(0).locator(".tt-r").first())).toEqual([INK, "rgba(0, 0, 0, 0)", "none"]);
   expect(await td1.nth(1).textContent()).toBe(A1c);
   await tp.click("#t-refresh");
   await expect(mains).toHaveCount(3);
@@ -7386,6 +7390,51 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam), fügt per Wo
   expect(rows4[0].final_env).toBeNull();
   expect(await fb2Posts(x4)).toEqual([]);
   await closePage(x4);
+
+  /* ---------- Schüler:in 5: Einfügen ist erlaubt (seit dem 02.12.2026) – der eingefügte Satz erscheint bei der Lehrkraft markiert (rote
+     Schrift auf gelbem Textmarker, Leerzeichen darin rot), ein danach mit Pause getipptes Leerzeichen grün; „% eingefügt“ im Rot-Anteil ---------- */
+  const x5 = await openPage(browser, { clipboard: true }), p5 = x5.page;
+  await enterCode(p5, shown);
+  await fillPerson(p5, { vorname: "pia", nachname: "pa", geb: "--06-07", klasse: "7b" });
+  const PASTED = "Das habe ich kopiert.", A5 = "Zitat: " + PASTED + " Gut";
+  await p5.evaluate((c) => navigator.clipboard.writeText(c), PASTED);
+  await typeAt(p5, "#a-1", "Zitat: ", { delay: 120 });
+  await p5.keyboard.press("Control+V");
+  await expect(p5.locator("#a-1")).toHaveValue("Zitat: " + PASTED);
+  await expect(p5.locator("#pe-1")).toHaveText("");   // keine Meldung
+  await p5.waitForTimeout(1500);   // langsam: das Leerzeichen danach misst den Abstand zum Einfügen (grün)
+  await p5.keyboard.type(" Gut", { delay: 120 });
+  await expect(p5.locator("#a-1")).toHaveValue(A5);
+  await p5.click("#submit-btn");
+  await confirmDialog(p5, "Ohne KI-Feedback abgeben?", true, { check: "none" });
+  await expect(p5.locator("#screen-done")).toHaveClass(/active/, { timeout: 30_000 });
+  const sub5 = (await x5.calls((e) => e.path === "/api/submit" && e.status === 200)).map((e) => JSON.parse(e.reqBody)).filter((b) => b.stage === "final");
+  expect(sub5).toHaveLength(1);
+  const fin5 = await openEnvelope(priv, sub5[0].envelope);
+  expect(fin5.answers[0]).toEqual({ first: A5, final: A5 });
+  // je UTF-16-Einheit: getippt mit Pause 71 (auch die Leerzeichen), eingefügt 254 (auch die Leerzeichen darin)
+  expect(codesOf(fin5.typing.answers[0].final)).toEqual([...rep(71, 7), ...rep(254, PASTED.length), ...rep(71, 4)]);
+  await closePage(x5);
+  await tp.click("#t-refresh");
+  await expect(tp.locator("#t-sel-code")).toHaveText(shown);
+  await tp.locator("#t-subs-body tr.main").filter({ hasText: "Pia" }).click();
+  const det5 = tp.locator("#t-subs-body tr.details:visible").filter({ hasText: "kopiert" });
+  const td5 = det5.locator("table.cmp.one tbody td").first();
+  expect(await td5.textContent()).toBe(A5);   // der Text der Zelle bleibt genau die Antwort
+  await expect(td5.locator(".tt-p")).toHaveText(["Das", "habe", "ich", "kopiert."]);
+  await expect(td5.locator(".tt-sr")).toHaveCount(3);   // Leerzeichen im eingefügten Text
+  await expect(td5.locator(".tt-g")).toHaveText(["Zitat:", "Gut"]);
+  await expect(td5.locator(".tt-sg")).toHaveCount(2);   // getippt mit Pause – auch das langsam getippte nach dem Einfügen
+  expect(await td5.evaluate((e) => Array.from(e.querySelectorAll("span"), (x) => x.className + ":" + x.textContent))).toEqual(
+    ["tt-g:Zitat:", "tt-sg: ", "tt-p:Das", "tt-sr: ", "tt-p:habe", "tt-sr: ", "tt-p:ich", "tt-sr: ", "tt-p:kopiert.", "tt-sg: ", "tt-g:Gut"]);
+  await expect(td5.locator(".tt-r, .tt-y, .tt-sy")).toHaveCount(0);
+  const look5 = (loc) => loc.evaluate((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.textDecorationLine]; });
+  expect(await look5(td5.locator(".tt-p").first())).toEqual(["rgb(179, 38, 30)", "rgb(255, 240, 160)", "underline"]);
+  expect((await look5(td5.locator(".tt-sr").first()))[1]).toBe("rgb(255, 196, 189)");
+  // eingefügte Zeichen zählen als rot und dazu als eingefügt (18 von 27 Zeichen ohne Leerzeichen); getippt war nichts rot → kein Hinweis
+  await expect(det5.locator(".dtask").nth(0).locator(".dtt")).toHaveText("Tippzeiten – Rot-Anteil: 67 % (von 27 Zeichen; 67 % eingefügt) – hoch");
+  await expect(det5.locator(".dtask").nth(0).locator(".dtt")).toContainText("% eingefügt");
+  await expect(det5.locator(".dtt-sum")).toHaveText("Tippzeiten – Rot-Anteil über alle Aufgaben: 67 % (von 27 Zeichen; 67 % eingefügt) – hoch");
   // aufräumen
   await tp.click("#t-del-sheet");
   await confirmDialog(tp, "Feibeitsblatt löschen?");
@@ -7452,12 +7501,12 @@ test("7m Widerspruch gegen die Tippzeit-Messung: Schalter im Datenschutzhinweis 
   await page.keyboard.type("Haus", { delay: 120 });
   const A2 = "Begriff | Erklärung\nHaus |";
   let d = await draftWhen(page, (x) => x.answers[0] === "Ich tippe" && x.answers[1] === A2);
-  if (TT_KEEP) expect(codesOf(d.typing.answers[0])).toEqual([71, 71, 71, 255, 71, 71, 71, 71, 71]);
+  if (TT_KEEP) expect(codesOf(d.typing.answers[0])).toEqual(Array(9).fill(71));   // auch das Leerzeichen gemessen (seit dem 02.12.2026)
   await requestFeedback(page);
   await expect.poll(async () => (await rows()).map((x) => x.stage), { timeout: 30_000 }).toEqual(["first"]);
   const [r1] = await rows();
   expect(r1.p.answers).toEqual([{ first: "Ich tippe", final: null }, { first: A2, final: null }]);
-  expect(codesOf(r1.p.typing.answers[0].first)).toEqual([71, 71, 71, 255, 71, 71, 71, 71, 71]);
+  expect(codesOf(r1.p.typing.answers[0].first)).toEqual(Array(9).fill(71));   // auch das Leerzeichen gemessen (seit dem 02.12.2026)
   d = await draftWhen(page, (x) => x.firstSent === true);
   if (TT_KEEP) expect(d.typing.first.map((b) => Buffer.from(b, "base64").length)).toEqual(["Ich tippe".length, A2.length]);
 
@@ -7528,7 +7577,7 @@ test("7m Widerspruch gegen die Tippzeit-Messung: Schalter im Datenschutzhinweis 
   d = await draftWhen(page, (x) => x.answers[0] === "Ich tippe neu ja");
   expect(d.ttOptOut).toBeUndefined();
   if (TT_KEEP) {
-    expect(codesOf(d.typing.answers[0])).toEqual([...Array(13).fill(255), 255, 71, 71]);
+    expect(codesOf(d.typing.answers[0])).toEqual([...Array(13).fill(255), 71, 71, 71]);
     expect(codesOf(d.typing.answers[1]).every((c) => c === 255)).toBe(true);
     expect(d.typing.first).toEqual([null, null]);
   }
@@ -10102,7 +10151,7 @@ test("7x Infokästen: Lehrkraft fügt vor und hinter Aufgaben Infokästen ein (T
     await page.locator("#tasks").screenshot({ path: join(shots, "7x-schueler.png") });
     await page.setViewportSize({ width: 1280, height: 800 });
   }
-  await typeAt(page, "#a-1", "Wasser verdunstet, bildet Wolken und regnet ab.");   // getippt (Einfügen ist gesperrt)
+  await typeAt(page, "#a-1", "Wasser verdunstet, bildet Wolken und regnet ab.");
   await typeAt(page, "#a-2", "Kumulus und Stratus.");
   await typeAt(page, "#a-3", "Es blitzt und donnert.");
   // KI-Feedback: die Infokästen ganz vorn als Zusammenhang, Aufgaben und Antworten wie bisher

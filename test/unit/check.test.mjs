@@ -177,3 +177,15 @@ test("check: Stellen im Skript – Box mit Haken bzw. Sanduhr, Hinweise-Knopf, Z
   assert.ok(body("function loadSolution(sub) {", "\n}\n").includes('api("POST", "/api/solution", { body: { code: sub.code, attempt: sub.attempt, receivedAt: sub.serverAt }'));
   assert.ok(html.includes("const SOL_WINDOW_MS = 15 * 60e3;"));
 });
+
+test("check: CHECK_MAX und GAP_CHECK_MAX stehen vor ihrer ersten Verwendung im Skript (sonst bricht die Seite beim Laden mit einem ReferenceError ab)", () => {
+  // const im selben Skript: eine Verwendung auf oberster Ebene vor der Definition (z. B. in CK_SEND) wirft „Cannot access … before initialization“
+  const script = html.slice(html.indexOf("<script>", html.indexOf("FEIBEITSBLATT_ESCAPE_LINK")));
+  for (const name of ["CHECK_MAX", "GAP_CHECK_MAX"]) {
+    const def = script.search(new RegExp("\\b(const|let) [^;]*\\b" + name + " = "));
+    const re = new RegExp("\\b" + name + "\\b", "g"); let m, first = -1;
+    while ((m = re.exec(script))) { const line = script.slice(script.lastIndexOf("\n", m.index) + 1, m.index); if (!/^\s*(\/\/|\*)/.test(line)) { first = m.index; break; } }
+    assert.ok(def >= 0, name + " definiert");
+    assert.ok(first >= def, name + " wird vor seiner Definition benutzt");
+  }
+});

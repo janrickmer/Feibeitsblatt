@@ -6650,13 +6650,15 @@ function gapWidget(i, spec, pe) {
     at[k] = j; sel = -1; render(); answerChanged(w);
   };
   if (bank) {
-    chips.forEach((c) => c.addEventListener("click", () => {
-      if (ro || noClick) return;
+    // noClick schluckt nur den Klick des Zeigers, der ein Ziehen beendet hat – nie eine Aktivierung per Tastatur (detail 0): Eingaben haben im
+    // Browser Vorrang vor Zeitgebern, ein schnelles Enter direkt nach dem Ziehen käme sonst noch vor dem Zurücksetzen an und ginge verloren
+    chips.forEach((c) => c.addEventListener("click", (e) => {
+      if (ro || (noClick && e.detail !== 0)) return;
       sel = sel === c._j ? -1 : c._j; render();
       if (sel >= 0) say(`„${bank[sel]}“ gewählt – jetzt die Lücke antippen.`);
     }));
-    slots.forEach((sl) => sl.addEventListener("click", () => {
-      if (ro || noClick) return;
+    slots.forEach((sl) => sl.addEventListener("click", (e) => {
+      if (ro || (noClick && e.detail !== 0)) return;
       const k = sl._k;
       if (sel >= 0) { const word = bank[sel]; place(k, sel); say(`„${word}“ in Lücke ${k + 1} eingesetzt.`); }
       else if (at[k] >= 0) { const word = bank[at[k]]; place(k, -1); say(`„${word}“ aus Lücke ${k + 1} zurückgelegt.`); }

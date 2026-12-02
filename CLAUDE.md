@@ -2016,20 +2016,18 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   (`ttDraftStrip`), Text von vor dem Neuladen geht als 255 („ohne Messung“) in die Abgabe; nur mit umgelegtem Schalter Werte je
   Zeichen im Zwischenstand vor und nach dem Feedback samt Neuladen; nie an die KI, Erstversuch/Abgabe aus D1
   entschlüsselt – `openPrivateKey`/`openEnvelope` aus smoke.mjs –, Ablauf-Kasten, 413 → einmal ohne, Lehrkraft-Färbung, „Färbung
-  aus“, lange Antworten, nur Weltkarten – auch bei den Schüler:innen ohne `TT_SHORT` und ohne Abschnitt; die finale KI-Rückmeldung in D1
-  als `final_env` (entschlüsselt nur `kind`, `v`, `at`, `results` – keine Tippzeiten), der Umschlag der Abgabe samt Tippzeiten unverändert,
-  kein `feedback2`-Aufruf von `/api/submit`; Schüler:in 4: Abgabe erst nach 413 ohne Tippzeit-Werte angekommen – `final_env` trotzdem
-  gespeichert, die Abgabe bleibt, wie sie angekommen ist; dass nach der Abgabe nichts gehalten wird, prüft nur `typing.test.mjs` über den
-  Quelltext) und 7m (Widerspruch: Schalter per Tastatur, Zwischenstand und -PDF, Ersetzen des
+  aus“, lange Antworten, nur Weltkarten – auch bei den Schüler:innen ohne `TT_SHORT` und ohne Abschnitt; Leerzeichen gemessen (eigene Textmarker
+  `tt-sg` usw.), Schriftfarben der Zeichen; Schüler:in 5: getippt, per Strg+V eingefügt, 1,5 s später weitergetippt → im Umschlag 71/254/71, in der
+  Lehrkraft-Ansicht `tt-p` je eingefügtem Wort mit `tt-sr` dazwischen, das langsam getippte Leerzeichen `tt-sg`, `.dtt` „… (von 27 Zeichen;
+  67 % eingefügt) – hoch“; dass nach der Abgabe nichts gehalten wird, prüft nur `typing.test.mjs` über den Quelltext) und 7m (Widerspruch: Schalter per Tastatur, Zwischenstand und -PDF, Ersetzen des
   Erstversuchs scheitert erst und wird beim nächsten Öffnen nachgeholt, PDF auf einem anderen Gerät, Zurücknehmen, Ablehnung
   während des Sendens (angehaltenes bzw. scheiterndes `/api/submit`, Farbe), Abgabe `optOut`; Haken auf „Deine Angaben“ bei
   getipptem Stand mit Erstversuch → sofort gespeichert und ersetzt; anderes Gerät ohne Widerspruch; zweiter Tab übernimmt ihn
   sofort; an und aus während einer angehaltenen KI-Anfrage → erste Fassung ohne Werte; ältere Zwischenstand-PDF auf demselben
   Gerät → Widerspruch bleibt; Gruppe in der „ihr“-Form, Neuladen ohne Eingabe, `_tt` aller Felder; Lehrkraft „ohne Messung
-  (widersprochen)“ bei Abgaben, Erstversuch und ausgeblendetem älterem Erstversuch; nach der finalen KI-Rückmeldung bleibt `{optOut:true}`
-  im Umschlag in D1 (die Rückmeldung liegt getrennt in `final_env`, ohne Tippzeiten); Schüler:in 5: zwei Tabs, der erste gibt ab, der zweite
-  widerspricht danach, während die finale Rückmeldung noch aussteht → die Abgabe in D1 bleibt samt Tippzeit-Werten unverändert, `final_env`
-  ohne Tippzeiten (Entscheidung des Betreibers vom 08.11.2026, siehe Tippzeit-Messung, „Nach der Abgabe“)); die wörtlichen Hinweise prüfen 1b
+  (widersprochen)“ bei Abgaben, Erstversuch und ausgeblendetem älterem Erstversuch; `{optOut:true}` im Umschlag in D1; zwei Tabs, der erste
+  gibt ab, der zweite widerspricht danach → die Abgabe in D1 bleibt samt Tippzeit-Werten unverändert (Entscheidung des Betreibers vom 08.11.2026,
+  siehe Tippzeit-Messung, „Nach der Abgabe“)); die wörtlichen Hinweise prüfen 1b
   (`TT_PURPOSE`, `TT_EFFECT`/`TT_SCOPE`, `TT_STAY`, `TT_ACCESS`, Kurzfassung und Vorschau mit genau `TT_SHORT`, Abschnitt
   `TT_OBJ_HEAD` vor „Deine Rechte“, auf „Impressum & Datenschutz“ nur als Absatz, Vorschau gesperrt), 2 (`renderPrivacy` mit
   `TT_SHORT`, `#privfull-ed` mit Abschnitt), 2b (Kurzfassung der Gruppe mit `TT_SHORT_G`, `TT_ACCESS_G`) und `privBases` – die Erwartungen folgen `TT_KEEP` (aus index.html gelesen); beim Umlegen von
@@ -2045,16 +2043,19 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Sandbox: echte KI-Anbieter, LanguageTool und YouTube nicht erreichbar, Browser unter `/opt/pw-browsers` – **nie `playwright
   install`**. Passt die Revision dort nicht zu Playwright 1.56.1 (erwartet 1194; am 10.11.2026 lag dort 1243), laufen die Tests nur mit einer
   lokalen Kopie der Konfiguration außerhalb des Repositorys, die `launchOptions.executablePath` auf das vorhandene Chromium setzt (testDir/cwd
-  absolut); belegen andere Sitzungen 8787/8790, `E2E_PORT`/`E2E_MOCK_PORT` setzen (env.mjs). Gestartete Server immer beenden. **Finale KI-Rückmeldung in E2E-Tests:** Nach jeder Abgabe mit KI startet sie im Hintergrund
-  (vorausgewählt) und sperrt den Download bis zur Wartezeit – in den Tests die Vorgabe 30 s, länger als `expect.timeout` (20 s); der Mock-Modus ist global, eine finale Anfrage kann
-  in den Modus eines späteren Schritts oder Tests fallen. Tests, die das nicht prüfen, wählen sie im Abgabe-Dialog ab (`confirmDialog(page, title,
-  true, {check: false})` in `helpers.mjs`), warten auf sie oder halten `/api/feedback` per `page.route` an; nach 30 s gedrückte Downloads
-  brauchen ein eigenes Timeout bzw. `page.clock`. E2E 7r: siehe Finale KI-Rückmeldung. KI-Feedback je Aufgabe: Unit `fbtask.test.mjs` (Block
-  FBTASK per `new Function`, Texte ohne Tippzeit-Wörter, `recipientSentence` ohne Argument unverändert, `ttDetail` je Aufgabe, `fbtBusyIn`/
-  `fbtArrived` samt Reihenfolge Prüfen → Scrollen → erneut Prüfen → Fokus, `fb2Known`/`fb2Offer`/`submitDialog` ausgewertet mit `FB_QUOTA`/
-  `FB_NO_AI`), worker/lib/ai
-  (`aiTasks`, `only` mit leeren übrigen Antworten, wachsender Erstversuch, Grenzen 1200/720), Smoke (`aiTasks`, Rest-Anfrage, `submit` bis 720),
-  E2E 7t (siehe KI-Feedback je Aufgabe).
+  absolut); belegen andere Sitzungen 8787/8790, `E2E_PORT`/`E2E_MOCK_PORT` setzen (env.mjs). Gestartete Server immer beenden. **KI-Feedback in E2E-Tests:** Ohne bestätigte Checkliste
+  gibt es zu Text- und Tabellenaufgaben kein KI-Feedback – die Tests bestätigen sie nach „Code generieren“ (`clickGen` setzt `#b-grade`,
+  `confirmChecklist(page, {solution})` bestätigt Checkliste und – mit `solution: true` – den Lösungsteil); `requestFeedback`/`checkAgain`/`checkOf`
+  (Abgleich mit der Checkliste, warten auf den Fokus in `#fb-n`), `expectSolPdf`/`pdfTaskText` (Lösungs-PDF), `confirmDialog` ohne Kästchen
+  (`check: "none"` prüft, dass es fehlt). Einfügen: Test 2 (Strg+V, synthetisches paste/drop/beforeinput, Ziehen – nichts gesperrt), 7c (Tabellenzelle),
+  7l (Markierung). E2E 7r: Lösungen und Checklisten-Abgleich (Jahrgangsstufe, Text, Tabelle, Lückentext, Bild, PDF-Datei, Video; grün/rot,
+  Hinweise, fünf Prüfungen, Lückentext mit Vorsagen, `/api/solution`, Lösungs-PDF mit Kästen, Sachlage, Fachbegriffen und Anhang samt Seiten der
+  PDF-Datei, Sperre nach den Lösungen). Die früheren Tests 7b und 7p (finale KI-Rückmeldung) sind entfallen. KI-Feedback je Aufgabe: Unit
+  `fbtask.test.mjs` (Block FBTASK per `new Function`, Texte ohne Tippzeit-Wörter, `recipientSentence` ohne Argument unverändert, `ttDetail` je
+  Aufgabe, `fbtBusyIn`), `check.test.mjs` (Block CHECK, Texte, `CHECK_MAX`/`GAP_CHECK_MAX` vor ihrer ersten Verwendung – ein Verstoß bricht die Seite
+  beim Laden ab, und nur E2E-Tests würden es sonst merken), worker/lib/ai (`aiTasks`, `only` mit leeren übrigen Antworten, wachsender Erstversuch,
+  Prüfung, Hinweise, Lösungsteil, Grenzen), Smoke, E2E 7t (Prüfungen je Aufgabe gegen die Checkliste). Ausgeführt wurde die Suite mit
+  `TT_KEEP_IN_DRAFT = false`; die Zweige für `true` in 1/1b/2/2b/7l/7m sind angepasst, aber am 02.12.2026 nicht gelaufen.
 - **Deployment:** `.github/workflows/deploy.yml` (push auf `main` + `workflow_dispatch`): ohne Secret
   `CLOUDFLARE_API_TOKEN` nur Hinweis (CI bleibt grün). Sonst `npm ci` → `npm test` → `npm run build` →
   workers.dev-Subdomain sicherstellen → D1 `--jurisdiction eu` anlegen, falls nicht vorhanden (Ort nur beim
