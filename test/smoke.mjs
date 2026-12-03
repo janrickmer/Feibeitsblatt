@@ -338,7 +338,7 @@ async function main() {
     const tasks = [
       { text: "Erkläre, wie Pflanzen Energie gewinnen.", solution: "- Photosynthese findet in den Chloroplasten statt\n- Licht wird als Energiequelle benötigt\n- Sauerstoff entsteht als Nebenprodukt" },
       { text: "Was hat dir heute am besten gefallen?", solution: "" },
-      { text: "Warum trocknet eine Pfütze?", solution: "Achte darauf, ob die Verdunstung durch Wärme erklärt wird. Verrate die Lösung nicht." },   // Auftrag an die KI
+      { text: "Warum trocknet eine Pfütze?", solution: "Achte darauf, ob die Verdunstung durch Wärme erklärt wird. Verrate die Lösung nicht." },   // Vorschläge für die Checkliste
     ];
     // bestätigte Checkliste (Schritt „Öffentlicher Abruf“): die Mock-KI hält einen Punkt für erfüllt, wenn die Antwort sein letztes
     // bedeutungstragendes Wort enthält – Chloroplasten, Licht, Sauerstoff, Wärme
@@ -449,7 +449,7 @@ async function main() {
     assert.deepEqual(r.json.sheet.tasks.map((t) => Object.keys(t).sort().join()), Array(3).fill("answer,files,images,material,text,textFmt,videos"));
     assert.equal(r.json.sheet.tasks[0].images.length, 5); assert.deepEqual(r.json.sheet.tasks[1].images, [{ id: img3.id, mode: "thumb", w: 640, h: 400, alt: "" }]); assert.deepEqual(r.json.sheet.tasks.map((t) => t.files), [[], [{ id: fileId, name: "Arbeitsblatt- Zelle.pdf", bytes: pdf.length }], []]);
     assert.equal(r.json.sheet.publicKey, T.publicKey); assert.equal(r.json.sheet.aiProvider, "127.0.0.1:" + MOCK_PORT);
-    // KI-Feedback gibt es erst mit der bestätigten Checkliste (Abgleich je Punkt) – auch zu Aufgaben mit Auftrag an die KI
+    // KI-Feedback gibt es erst mit der bestätigten Checkliste (Abgleich je Punkt) – auch zu Aufgaben mit Vorschlägen für die Checkliste
     assert.deepEqual([r.json.sheet.aiFeedback, r.json.sheet.aiTasks], [false, []]);
     r = await api("PUT", "/api/teacher/sheets/" + code + "/checklist", { ai: false, tasks: CK_MAIN.map((points, i) => ({ n: i + 1, points })) }, { auth });
     assert.equal(r.status, 200, r.text);
@@ -464,13 +464,13 @@ async function main() {
     assert.deepEqual(r.json.sheet.privacy, { retentionDays: 30 });
     assert.equal("finalWaitSec" in r.json.sheet, false);   // keine Wartezeit auf eine finale KI-Rückmeldung mehr
     assert.equal(r.json.sheet.title, "Smoke-Test: Pflanzen");
-    for (const t of tasks) if (t.solution) for (const part of t.solution.split("\n")) assert.equal(r.text.includes(part.replace(/^- /, "")), false, "Auftrag an die KI im öffentlichen JSON!");
+    for (const t of tasks) if (t.solution) for (const part of t.solution.split("\n")) assert.equal(r.text.includes(part.replace(/^- /, "")), false, "Vorschläge für die Checkliste im öffentlichen JSON!");
     assert.equal(/solution|musterl/i.test(r.text), false);
     r = await api("GET", "/api/sheet/ZZZZZ9"); misses++;
     expectErr(r, 404, "not_found", UNKNOWN_CODE_MSG);
     r = await api("GET", "/api/sheet/1104"); misses++;
     expectErr(r, 404, "not_found", UNKNOWN_CODE_MSG);
-    ok("GET /api/sheet: nur Aufgabentexte (kein Auftrag an die KI, keine Punkte), Schlüssel, Anbieter, KI-Feedback erst mit bestätigter Checkliste; unbekannt → 404");
+    ok("GET /api/sheet: nur Aufgabentexte (keine Vorschläge für die Checkliste, keine Punkte), Schlüssel, Anbieter, KI-Feedback erst mit bestätigter Checkliste; unbekannt → 404");
 
     step = "Antwortarten";
     {
@@ -496,7 +496,7 @@ async function main() {
       assert.equal(pa.items[0].checks[0], createHash("sha256").update(wc + "|kaffee|076").digest("hex"));
       assert.deepEqual(r.json.sheet.tasks[1].answer, { type: "table", columns: ["Produkt", "Land / Ort"], rows: 2 });
       assert.deepEqual(r.json.sheet.aiTasks, [2]);   // die Weltkarte nie, auch nicht mit einem Auftrag beim Anlegen oder Punkten in der Checkliste
-      assert.equal(/Brasilien|Vietnam|Indien|countries|verworfen/.test(r.text), false, "Länder oder Auftrag an die KI im öffentlichen JSON");
+      assert.equal(/Brasilien|Vietnam|Indien|countries|verworfen/.test(r.text), false, "Länder oder Vorschläge für die Checkliste im öffentlichen JSON");
       assert.equal(r.json.sheet.tasks[0].images.filter((m) => m.mode === "card").length, 2);
       r = await api("GET", "/api/teacher/sheets/" + wc, undefined, { auth });
       assert.deepEqual(r.json.sheet.tasks[0].answer, answer); assert.equal(r.json.sheet.tasks[0].solution, "");
@@ -747,14 +747,16 @@ async function main() {
       mock.reset();
       r = await api("POST", ckPath, { grade: 8 }, { auth });   // mit Jahrgangsstufe der Lerngruppe
       assert.equal(r.status, 200, r.text);
-      // Vorschlag zu jeder Text- und Tabellenaufgabe – ohne Auftrag an die KI aus der Aufgabenstellung
+      // Vorschlag zu jeder Text- und Tabellenaufgabe – ohne Vorschläge aus Aufgabenstellung und Material
       assert.deepEqual(r.json, { ok: true, generated: true, final: null,
         draft: { v: 1, ai: true, grade: 8, tasks: [{ n: 1, points: expectedChecklist(ckTasks[0].solution) }, { n: 2, points: expectedChecklist(ckTasks[1].text) }, { n: 3, points: expectedChecklist(ckTasks[2].solution) }] } });
       assert.equal(mock.state.requests.length, 1); assert.equal(mock.state.requests[0].kind, "checklist");
       const ckPrompt = mock.state.requests[0].messages.map((m) => m.content).join("\n");
-      assert.ok(mock.state.requests[0].messages[1].content.startsWith("Lerngruppe: Klasse 8 (Sekundarstufe I)\n\nAufgaben, Material und Erwartungen der Lehrkraft (Nummern: 1, 2, 3):"), ckPrompt);
+      assert.ok(mock.state.requests[0].messages[1].content.startsWith("Lerngruppe: Klasse 8 (Sekundarstufe I)\n\nAufgaben, Material und Vorschläge der Lehrkraft (Nummern: 1, 2, 3):"), ckPrompt);
       assert.ok(ckPrompt.includes("Die Antwort ist eine Tabelle mit den Spalten:\n<<<\nProdukt | Land\n>>>"), ckPrompt);
-      assert.ok(ckPrompt.includes("### Aufgabe 2\nAufgabenstellung:\n<<<\nWas denkst du?\n>>>\nErwartungen der Lehrkraft: keine"), ckPrompt);
+      assert.ok(ckPrompt.includes("Vorschläge der Lehrkraft für die Checkliste (mach sie konkret und ergänze, was fehlt):\n<<<\nWeizen. Reis.\n>>>"), ckPrompt);
+      assert.ok(mock.state.requests[0].messages[0].content.includes("Formuliere konkret: Nenne die erwarteten Inhalte selbst"), "konkrete Punkte verlangt");
+      assert.ok(ckPrompt.includes("### Aufgabe 2\nAufgabenstellung:\n<<<\nWas denkst du?\n>>>\nVorschläge der Lehrkraft für die Checkliste: keine – leite die Punkte aus Aufgabenstellung und Material ab."), ckPrompt);
       assert.equal(/Antwort zu Aufgabe|Antworten der Schülerin/.test(ckPrompt), false, "nie Antworten");
       expectErr(await api("POST", ckPath, { grade: 14 }, { auth }), 400, "bad_request", "Bitte wählen Sie eine Jahrgangsstufe zwischen 1 und 13.");
       r = await api("POST", ckPath, {}, { auth });
@@ -771,7 +773,7 @@ async function main() {
       r = await api("GET", "/api/sheet/" + ck.toLowerCase() + "/checklist");
       assert.equal(r.status, 200, r.text); assert.equal(r.headers.get("cache-control"), "no-store");
       assert.deepEqual(r.json, { ok: true, code: ck, title: "Smoke: Checkliste", ai: true, tasks: ckTasks.map((t, i) => ({ n: i + 1, text: t.text, points: i === 0 ? points : [] })) });
-      assert.equal(/Du beachtest|Weizen|solution|draft|"grade"/.test(r.text), false, "nie Entwurf, Auftrag an die KI oder Jahrgangsstufe");
+      assert.equal(/Du beachtest|Weizen|solution|draft|"grade"/.test(r.text), false, "nie Entwurf, Vorschläge für die Checkliste oder Jahrgangsstufe");
       r = await api("POST", ckPath, { force: true }, { auth });
       assert.equal(r.status, 200, r.text); assert.equal(r.json.generated, true); assert.deepEqual(r.json.final.tasks[0].points, points);
       assert.deepEqual((await api("GET", "/api/sheet/" + ck + "/checklist")).json.tasks[0].points, points, "neuer Vorschlag ersetzt die gespeicherte Checkliste nicht");
@@ -877,15 +879,15 @@ async function main() {
     ok("Abgabe: Umschlag-Prüfungen; gespeicherter Umschlag mit dem privaten Schlüssel entschlüsselt = payload");
     step = "Antwortart Foto";
     {
-      r = await api("POST", "/api/teacher/sheets", { title: "Smoke: Plakat", tasks: [{ text: "Fotografiere dein Plakat.", solution: "verworfen", answer: { type: "photo", hint: "weg" } },
+      r = await api("POST", "/api/teacher/sheets", { title: "Smoke: Plakat", tasks: [{ text: "Fotografiere dein Plakat.", solution: "Plakat-Vorschlag", answer: { type: "photo", hint: "weg" } },
         { text: "Erkläre es.", solution: "- Begründung" }] }, { auth });
       assert.equal(r.status, 200, r.text);
       const pc = r.json.code;
       r = await api("GET", "/api/sheet/" + pc);
       assert.deepEqual(r.json.sheet.tasks.map((t) => t.answer), [{ type: "photo" }, { type: "text" }]);
-      assert.equal(/verworfen|"hint"/.test(r.text), false);
+      assert.equal(/Plakat-Vorschlag|"hint"/.test(r.text), false);   // Vorschläge für die Checkliste nie öffentlich
       r = await api("GET", "/api/teacher/sheets/" + pc, undefined, { auth });
-      assert.deepEqual([r.json.sheet.tasks[0].answer, r.json.sheet.tasks[0].solution], [{ type: "photo" }, ""]);
+      assert.deepEqual([r.json.sheet.tasks[0].answer, r.json.sheet.tasks[0].solution], [{ type: "photo" }, "Plakat-Vorschlag"]);   // seit 03.12.2026 gespeichert (für die Checkliste der Lösungs-PDF)
       expectErr(await api("POST", "/api/teacher/sheets", { tasks: [1, 2, 3, 4].map((k) => ({ text: "Foto " + k, answer: { type: "photo" } })) }, { auth }), 400, "bad_request");
       // Umschlag mit Foto (≈ 300 KB als data:-URL, dazu Text) – größer als LIMITS.envelopeBytes: nur beim Blatt mit Foto-Aufgabe (D1 sieht in den Aufgaben nach)
       const photo = "data:image/jpeg;base64,/9j/" + b64(crypto.getRandomValues(new Uint8Array(60000))).repeat(5).slice(0, 4 * 90000);
@@ -901,7 +903,7 @@ async function main() {
       assert.deepEqual(await openEnvelope(privateKey, r.json.submissions[0].envelope), pPayload);
       assert.equal((await api("DELETE", "/api/teacher/sheets/" + pc, undefined, { auth })).status, 200);
     }
-    ok("Antwortart Foto: {type:\"photo\"} ohne Auftrag an die KI (höchstens 3 je Blatt); Umschläge über 400 KB nur bei Blättern mit Foto-Aufgabe, entschlüsselt unverändert");
+    ok("Antwortart Foto: {type:\"photo\"} mit Vorschlägen für die Checkliste, nie öffentlich (höchstens 3 je Blatt); Umschläge über 400 KB nur bei Blättern mit Foto-Aufgabe, entschlüsselt unverändert");
 
     step = "Online-Zwischenstand";
     {

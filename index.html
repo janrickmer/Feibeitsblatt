@@ -911,7 +911,7 @@
   @media (forced-colors: active){ :is(.tt-r,.tt-y,.tt-g,.tt-p,.tt-sr,.tt-sy,.tt-sg){forced-color-adjust:none} }
   .dfb2{margin-top:10px; padding-left:10px; border-left:3px solid var(--line)}
   .dangerzone{margin-top:34px; padding-top:20px; border-top:1px solid var(--line); display:flex; flex-direction:column; align-items:flex-start; gap:12px}
-  /* Neues Feibeitsblatt: Tabelle mit Aufgabenstellung | Auftrag an die KI (intern: solution) */
+  /* Neues Feibeitsblatt: Tabelle mit Aufgabenstellung | Vorschläge für die Checkliste (intern: solution; bis 03.12.2026 „Auftrag an die KI“) */
   table.builder td{padding:10px 12px}
   table.builder th:first-child, table.builder td.c1{width:44%}
   table.builder th.act, table.builder td.act{width:52px; padding-left:4px; padding-right:10px}
@@ -967,6 +967,10 @@
   .row input[type=text].narrow{flex:1 1 260px; width:auto}
   /* Analoges Arbeitsblatt: Checklisten-Editor der Lehrkraft */
   .ckstate{margin:0 0 12px}
+  .claudebox{margin:0 0 16px}
+  .claudebox .row{margin:6px 0 0}
+  .cksugg{font-size:14px; color:var(--muted); margin:0 0 8px; overflow-wrap:anywhere; white-space:pre-line}
+  .cksugg b{color:var(--ink)}
   .ckstate:empty{display:none}
   .cktask{padding:14px 0 16px; border-top:1px solid var(--line)}
   .cktask:first-child{border-top:0; padding-top:2px}
@@ -1471,7 +1475,7 @@
         <p class="fhint hidden" id="t-sel-esc"></p>
         <div class="moodle-hint aiwarn hidden" id="t-sel-ckwarn"></div>
         <details class="tasksdet" id="t-sel-det">
-          <summary>Aufgaben und Aufträge an die KI</summary>
+          <summary>Aufgaben und Vorschläge für die Checkliste</summary>
           <div class="solist" id="t-sel-tasks"></div>
         </details>
         <div class="row">
@@ -1480,9 +1484,10 @@
           <button type="button" class="btn ghost small" id="t-export">Als PDF-Datei herunterladen</button>
           <button type="button" class="btn ghost small" id="t-analog">Notfall-Feibeitsblatt (analog) als PDF herunterladen</button>
           <button type="button" class="btn ghost small" id="t-ck-edit">Checkliste und Lösungsteil bearbeiten</button>
+          <a class="btn ghost small" id="t-ck-claude" target="_blank" rel="noopener">Mit Claude überarbeiten<span class="sr-only"> (öffnet Unterricks in neuem Tab)</span></a>
         </div>
         <p class="status" id="t-export-status" aria-live="polite"></p>
-        <p class="fhint">„Als PDF-Datei herunterladen“ sichert das Feibeitsblatt vollständig: Die Datei zeigt Aufgaben, Material und Bilder und enthält im Hintergrund auch Ihre Aufträge an die KI und die PDF-Dateien (keine Abgaben). Mit „Feibeitsblatt aus PDF-Datei laden“ (oben) verwenden Sie es später wieder, etwa in einer Parallelklasse: Es bekommt dann einen neuen Code, und seine Abgaben erscheinen getrennt.<span id="t-analog-hint"> „Notfall-Feibeitsblatt (analog) als PDF herunterladen“ erstellt ein Arbeitsblatt zum Ausdrucken mit Schreiblinien und einem QR-Code, der zur Checkliste zum Abhaken führt – zu der Checkliste, die Sie beim Anlegen bestätigt haben.</span> „Checkliste und Lösungsteil bearbeiten“ ändert die Checkliste (Grundlage des KI-Feedbacks) und den Lösungsteil (Musterlösungen, Informationen zur Sachlage, Fachbegriffe) – beides steht nach der Abgabe in der Lösungs-PDF der Schüler:innen.</p>
+        <p class="fhint">„Als PDF-Datei herunterladen“ sichert das Feibeitsblatt vollständig: Die Datei zeigt Aufgaben, Material und Bilder und enthält im Hintergrund auch Ihre Vorschläge für die Checkliste und die PDF-Dateien (keine Abgaben). Mit „Feibeitsblatt aus PDF-Datei laden“ (oben) verwenden Sie es später wieder, etwa in einer Parallelklasse: Es bekommt dann einen neuen Code, und seine Abgaben erscheinen getrennt.<span id="t-analog-hint"> „Notfall-Feibeitsblatt (analog) als PDF herunterladen“ erstellt ein Arbeitsblatt zum Ausdrucken mit Schreiblinien und einem QR-Code, der zur Checkliste zum Abhaken führt – zu der Checkliste, die Sie beim Anlegen bestätigt haben.</span> „Checkliste und Lösungsteil bearbeiten“ ändert die Checkliste (Grundlage des KI-Feedbacks) und den Lösungsteil (Musterlösungen, Informationen zur Sachlage, Fachbegriffe) – beides steht nach der Abgabe in der Lösungs-PDF der Schüler:innen. „Mit Claude überarbeiten“ öffnet Unterricks mit diesem Feibeitsblatt in einem neuen Tab: Dort schreibt Claude (in claude.ai, mit dem Unterricks-Connector) Checkliste und Musterlösungen neu oder ändert sie nach Ihren Wünschen; Sie prüfen und bestätigen sie in Unterricks.</p>
 
         <div class="subhead">
           <h3>Abgaben</h3>
@@ -1520,7 +1525,7 @@
     <div id="tv-builder" class="hidden">
       <button type="button" class="backlink" id="b-back">← zurück zur Übersicht</button>
       <h1>Neues Feibeitsblatt</h1>
-      <p class="sub">Tragen Sie links die Aufgabenstellungen ein und rechts jeweils einen Auftrag an die KI: worauf es bei dieser Aufgabe ankommt (siehe Hinweis unten). Daraus schlägt die KI nach „Code generieren“ eine Checkliste und einen Lösungsteil vor, die Sie prüfen und bestätigen. Beim KI-Feedback vergleicht die KI die Antworten der Schüler:innen mit der bestätigten Checkliste: Erfüllte Punkte sehen sie grün, fehlende rot. Den Auftrag sehen die Schüler:innen nicht. Zu jeder Aufgabe können Sie bis zu fünf Bilder hochladen (JPG, PNG, WebP) und je Bild wählen: „Miniatur rechts“ (neben Aufgabenstellung und Antwortfeld, Klick vergrößert) oder „Groß zwischen Aufgabe und Antwortfeld“. Eine kurze Bildbeschreibung wird Schüler:innen vorgelesen, die das Bild nicht sehen können. Unter „Material“ können Sie zu jeder Aufgabe einen Text hinterlegen (fett, kursiv, unterstrichen) und Links einfügen; Schüler:innen öffnen Links immer in einem neuen Tab. Außerdem können Sie je Aufgabe bis zu drei PDF-Dateien (je höchstens 6 MB) als Material hochladen – Schüler:innen laden eine Datei mit einem Klick herunter. Unter dem Material können Sie je Aufgabe bis zu drei YouTube-Videos einbetten: Schüler:innen sehen zuerst nur einen Platzhalter und laden ein Video erst mit einem Klick (mit Hinweis zum Datenschutz); auf dem analogen Arbeitsblatt steht stattdessen ein QR-Code mit dem Link.</p>
+      <p class="sub">Tragen Sie links die Aufgabenstellungen ein und rechts jeweils Ihre Vorschläge für die Checkliste: was eine gute Antwort enthalten soll (siehe Hinweis unten). Nach „Code generieren“ schreibt Claude daraus die Checkliste und die Musterlösungen – über Unterricks, in claude.ai –; Sie prüfen und bestätigen beides. Beim KI-Feedback vergleicht eine KI die Antworten der Schüler:innen mit der bestätigten Checkliste: Erfüllte Punkte sehen sie grün, fehlende rot. Ihre Vorschläge selbst sehen die Schüler:innen nicht. Zu jeder Aufgabe können Sie bis zu fünf Bilder hochladen (JPG, PNG, WebP) und je Bild wählen: „Miniatur rechts“ (neben Aufgabenstellung und Antwortfeld, Klick vergrößert) oder „Groß zwischen Aufgabe und Antwortfeld“. Eine kurze Bildbeschreibung wird Schüler:innen vorgelesen, die das Bild nicht sehen können. Unter „Material“ können Sie zu jeder Aufgabe einen Text hinterlegen (fett, kursiv, unterstrichen) und Links einfügen; Schüler:innen öffnen Links immer in einem neuen Tab. Außerdem können Sie je Aufgabe bis zu drei PDF-Dateien (je höchstens 6 MB) als Material hochladen – Schüler:innen laden eine Datei mit einem Klick herunter. Unter dem Material können Sie je Aufgabe bis zu drei YouTube-Videos einbetten: Schüler:innen sehen zuerst nur einen Platzhalter und laden ein Video erst mit einem Klick (mit Hinweis zum Datenschutz); auf dem analogen Arbeitsblatt steht stattdessen ein QR-Code mit dem Link.</p>
       <div id="b-form">
         <p class="note hidden" id="b-import" style="margin:0 0 14px"></p>
         <div class="field" style="max-width:640px">
@@ -1531,7 +1536,7 @@
         <div class="field" style="max-width:640px">
           <label for="b-grade">Jahrgangsstufe der Lerngruppe</label>
           <select id="b-grade" aria-describedby="b-grade-hint"><option value="">Bitte wählen</option></select>
-          <p class="fhint" id="b-grade-hint">Die KI schreibt Checkliste, Musterlösungen, Informationen zur Sachlage, Fachbegriffe und ihre Hinweise an die Schüler:innen in einer Sprache, die zu diesem Alter passt.</p>
+          <p class="fhint" id="b-grade-hint">Claude schreibt Checkliste, Musterlösungen, Informationen zur Sachlage und Fachbegriffe – und die KI des KI-Feedbacks ihre Hinweise an die Schüler:innen – in einer Sprache, die zu diesem Alter passt.</p>
         </div>
         <fieldset class="field escfield" style="max-width:640px">
           <legend class="sr-only">Escape-Room</legend>
@@ -1545,15 +1550,15 @@
               <label for="b-esc-id">Kennung des Escape-Rooms</label>
               <input type="text" id="b-esc-id" maxlength="60" placeholder="z. B. powi-jg10-fastfashion" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="b-esc-hint">
             </div>
-            <p class="fhint" id="b-esc-hint">Kennung genau wie im Quelltext des Escape-Rooms (ESCAPE_ROOM.id): 3 bis 60 Zeichen, nur a–z, 0–9 und Bindestrich. Schüler:innen öffnen dieses Feibeitsblatt dann nur über den Escape-Room – über den Link am Ende oder mit ihrer Überblick-PDF; die Eingabe des Codes auf der Startseite ist gesperrt, es gibt nur Einzelarbeit und kein analoges Arbeitsblatt. Den Code tragen Sie nach dem Anlegen im Quelltext des Escape-Rooms ein (FEIBEITSBLATT_CODE). Liegt der Quelltext öffentlich (z. B. GitHub Pages), kann jede:r mit dem Code das Feibeitsblatt öffnen und abgeben – schreiben Sie in die Aufgaben und Aufträge an die KI nichts Vertrauliches. Nach einer (auch erfundenen) Abgabe bekommt jede:r den bestätigten Lösungsteil mit den Musterlösungen, und die bestätigte Checkliste ist mit dem Code abrufbar – beides verrät, worauf Ihre Aufträge an die KI hinauslaufen.</p>
+            <p class="fhint" id="b-esc-hint">Kennung genau wie im Quelltext des Escape-Rooms (ESCAPE_ROOM.id): 3 bis 60 Zeichen, nur a–z, 0–9 und Bindestrich. Schüler:innen öffnen dieses Feibeitsblatt dann nur über den Escape-Room – über den Link am Ende oder mit ihrer Überblick-PDF; die Eingabe des Codes auf der Startseite ist gesperrt, es gibt nur Einzelarbeit und kein analoges Arbeitsblatt. Den Code tragen Sie nach dem Anlegen im Quelltext des Escape-Rooms ein (FEIBEITSBLATT_CODE). Liegt der Quelltext öffentlich (z. B. GitHub Pages), kann jede:r mit dem Code das Feibeitsblatt öffnen und abgeben – schreiben Sie in die Aufgaben und Vorschläge für die Checkliste nichts Vertrauliches. Nach einer (auch erfundenen) Abgabe bekommt jede:r den bestätigten Lösungsteil mit den Musterlösungen, und die bestätigte Checkliste ist mit dem Code abrufbar.</p>
           </div>
         </fieldset>
-        <p class="note" id="b-soltip" style="margin:0 0 14px"><b>Auftrag an die KI:</b> Schreiben Sie der KI, worauf es bei dieser Aufgabe ankommt – etwa welche Inhalte, Begriffe oder Argumente zu einer guten Antwort gehören, welche Fehler häufig vorkommen und worauf es nicht ankommt. Daraus schlägt die KI nach „Code generieren“ die Checkliste (die Punkte, die eine gute Antwort erfüllt) und eine Musterlösung vor; beides prüfen, ändern und bestätigen Sie. Beim KI-Feedback gleicht die KI die Antworten nur mit der bestätigten Checkliste ab – je Punkt erfüllt (grün) oder noch nicht (rot); Ihr Auftrag hilft ihr dabei als Erwartung, eigene Worte der Schüler:innen zählen genauso wie Ihre Formulierung. Auf Wunsch erklärt die KI nach jeder Prüfung in höchstens fünf Sätzen, wie die Einfärbung zustande kommt und was noch fehlt; die richtige Lösung – auch einzelne Begriffe oder Zahlen daraus – verrät sie dabei nur, wenn Ihr Auftrag es ausdrücklich erlaubt. Noten vergibt sie nicht. Sie sieht nur Texte (Aufgabenstellung, Material, Ihren Auftrag, die Checkliste und die Antwort, dazu als Zusammenhang die Infokästen des Feibeitsblattes), keine Bilder, Videos, PDF-Dateien oder Inhalte verlinkter Seiten. Den Auftrag sehen die Schüler:innen nicht – schreiben Sie trotzdem nichts hinein, was geheim bleiben muss (z. B. für eine Klassenarbeit). Ohne Auftrag leitet die KI die Checkliste aus Aufgabenstellung und Material ab. Ohne bestätigte Checkliste gibt es zu einer Text- oder Tabellenaufgabe kein KI-Feedback; beim Lückentext prüft die KI jede Lücke (bis zu dreimal, danach wird das richtige Wort vorgesagt).<br><b>Beispiel</b> zur Aufgabe „Erkläre, wozu Pflanzen Licht brauchen.“: „Eine gute Antwort erklärt, dass Licht die Energie für die Fotosynthese liefert und die Pflanze damit Zucker herstellt. Der Begriff ‚Fotosynthese‘ soll fallen. Rechtschreibung ist hier nicht wichtig. Verrate die Lösung in den Hinweisen nicht.“</p>
+        <p class="note" id="b-soltip" style="margin:0 0 14px"><b>Vorschläge für die Checkliste:</b> Schreiben Sie je Aufgabe auf, was eine gute Antwort enthalten soll – am besten eine Zeile je Punkt, etwa welche Inhalte, Begriffe, Beispiele oder Argumente vorkommen sollen. Nach „Code generieren“ macht Claude daraus eine konkrete Checkliste (die Punkte, die eine gute Antwort erfüllt), ergänzt, was fehlt, und schreibt die Musterlösungen; beides prüfen, ändern und bestätigen Sie. Bis dahin steht die Checkliste mit Ihren Vorschlägen vorausgefüllt da – Sie können sie auch selbst fertig schreiben. Beim KI-Feedback gleicht eine KI die Antworten nur mit der bestätigten Checkliste ab – je Punkt erfüllt (grün) oder noch nicht (rot); eigene Worte der Schüler:innen zählen genauso wie Ihre Formulierung. Die Punkte sehen die Schüler:innen beim KI-Feedback und in ihrer Lösungs-PDF; Ihre Vorschläge selbst sehen sie nicht – schreiben Sie trotzdem nichts hinein, was geheim bleiben muss (z. B. für eine Klassenarbeit). Ohne Vorschläge leitet Claude die Checkliste aus Aufgabenstellung und Material ab. Ohne bestätigte Checkliste gibt es zu einer Text- oder Tabellenaufgabe kein KI-Feedback; beim Lückentext prüft die KI jede Lücke anhand Ihrer Lösungen (bis zu dreimal, danach wird das richtige Wort vorgesagt).<br><b>Beispiel</b> zur Aufgabe „Erkläre, wozu Pflanzen Licht brauchen.“: „Licht liefert die Energie für die Fotosynthese“ · „Die Pflanze stellt damit Zucker her“ · „Der Begriff Fotosynthese fällt“ – je in einer eigenen Zeile.</p>
         <div class="tablewrap">
           <table class="batch builder">
             <thead><tr>
               <th>Aufgabenstellung</th>
-              <th>Auftrag an die KI (Grundlage für Checkliste, Musterlösung und KI-Feedback; für Schüler:innen unsichtbar)</th>
+              <th>Vorschläge für die Checkliste (was eine gute Antwort enthalten soll; daraus schreibt Claude die Checkliste und die Musterlösung)</th>
               <th class="act"><span class="sr-only">Zeile verschieben oder entfernen</span></th>
             </tr></thead>
             <tbody id="b-rows"></tbody>
@@ -1610,12 +1615,12 @@
         </div>
         <div class="provinfo note" data-prov="cloudflare">
           <p><b>Cloudflare Workers AI</b> (Empfehlung) läuft im selben Cloudflare-Konto wie der Server dieser Seite – ohne API-Schlüssel und ohne weiteren KI-Dienstleister. Vorgabemodell ist Gemma 4 (26B, von Google, offen lizenziert); ist es ausgelastet, weicht der Server auf GLM-4.7-Flash aus. Der Denkmodus der Modelle wird abgeschaltet, damit das Kontingent reicht – der Verbindungstest zeigt, ob es wirkt (Token „im Denkmodus“: 0). Aktiv wird Workers AI erst, wenn Sie den Anbieter speichern.</p>
-          <p><b>Limits:</b> kostenlos 10.000 „Neurons“ pro Tag für das ganze Cloudflare-Konto (alle Modelle zusammen; Neustart um 0:00 Uhr UTC, also 1:00 Uhr MEZ bzw. 2:00 Uhr MESZ), höchstens 300 Anfragen pro Minute. Eine Feedback-Anfrage kostet je nach Umfang etwa 20–50 Neurons – das reicht für etwa 200–450 Anfragen am Tag; je Schüler:in fallen bis zu fünf Prüfungen je Aufgabe an (beim Lückentext drei), dazu auf Wunsch je Prüfung eine Anfrage für ausführlichere Hinweise (eine Anfrage zu einer einzelnen Aufgabe kostet etwa 10–20 Neurons). Viel Material, lange Aufträge an die KI und viele Aufgaben machen jede Anfrage teurer (bei Workers AI zählen alle Token, auch wiederkehrende): Ein großes Feibeitsblatt oder sehr viele Anfragen können das Kontingent für alle Klassen aufbrauchen. Ist es aufgebraucht, springt die Reserve-KI ein (falls eingerichtet); sonst können die Schüler:innen bis zum Neustart ohne KI-Feedback abgeben. Den geschätzten Verbrauch zeigt diese Seite; genau steht er im Cloudflare-Dashboard unter „Workers AI“. Mit dem kostenpflichtigen Plan „Workers Paid“ wird Verbrauch über 10.000 Neurons berechnet (0,011 US-$ je 1.000 Neurons).</p>
+          <p><b>Limits:</b> kostenlos 10.000 „Neurons“ pro Tag für das ganze Cloudflare-Konto (alle Modelle zusammen; Neustart um 0:00 Uhr UTC, also 1:00 Uhr MEZ bzw. 2:00 Uhr MESZ), höchstens 300 Anfragen pro Minute. Eine Feedback-Anfrage kostet je nach Umfang etwa 20–50 Neurons – das reicht für etwa 200–450 Anfragen am Tag; je Schüler:in fallen bis zu fünf Prüfungen je Aufgabe an (beim Lückentext drei), dazu auf Wunsch je Prüfung eine Anfrage für ausführlichere Hinweise (eine Anfrage zu einer einzelnen Aufgabe kostet etwa 10–20 Neurons). Viel Material, lange Checklisten und viele Aufgaben machen jede Anfrage teurer (bei Workers AI zählen alle Token, auch wiederkehrende): Ein großes Feibeitsblatt oder sehr viele Anfragen können das Kontingent für alle Klassen aufbrauchen. Ist es aufgebraucht, springt die Reserve-KI ein (falls eingerichtet); sonst können die Schüler:innen bis zum Neustart ohne KI-Feedback abgeben. Den geschätzten Verbrauch zeigt diese Seite; genau steht er im Cloudflare-Dashboard unter „Workers AI“. Mit dem kostenpflichtigen Plan „Workers Paid“ wird Verbrauch über 10.000 Neurons berechnet (0,011 US-$ je 1.000 Neurons).</p>
           <p><b>Datenschutz:</b> Laut Cloudflare speichert Workers AI Ein- und Ausgaben nur so lange, wie es zur Beantwortung nötig ist, und nutzt sie nicht zum Training – abgesehen von begrenzten Ausnahmen (Sicherheit, gesetzliche Pflichten); Betriebsdaten wie Zeitpunkt, Modell und Token-Zahl speichert Cloudflare. Empfänger ist Cloudflare, Inc. (San Francisco, USA) – derselbe Anbieter, der den Server dieser Seite betreibt. Die Datenbank liegt in der EU, die KI-Verarbeitung durch Workers AI kann aber auch außerhalb der EU stattfinden (Cloudflare bietet für Workers AI keine Beschränkung auf die EU an); die Übermittlung stützt sich laut Cloudflare auf das EU-US Data Privacy Framework, ersatzweise auf Standardvertragsklauseln. Der Server nutzt kein AI Gateway, damit Anfragen nicht protokolliert werden.</p>
         </div>
         <div class="provinfo note hidden" data-prov="groq">
           <p><b>Groq</b> betreibt offene Modelle (z. B. gpt-oss-120b, Llama 3.3 70B) auf eigener Hardware und antwortet sehr schnell. Schlüssel: <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com → API Keys</a> (kostenloses Konto, keine Kreditkarte).</p>
-          <p><b>Limits</b> (bitte in der Groq-Konsole unter „Limits“ prüfen): je nach Modell etwa 30 Anfragen pro Minute und 1000 pro Tag, dazu Token-Limits je Modell (bei gpt-oss-120b etwa 8.000 Token pro Minute und 200.000 pro Tag). Jede Prüfung und jede Bitte um ausführlichere Hinweise ist eine Anfrage – je Schülerin bzw. Schüler bis zu fünf Prüfungen je Aufgabe (beim Lückentext drei), nach der Abgabe keine mehr; gecachte Token (Aufgaben, Material, Checklisten und Aufträge an die KI ab der zweiten Anfrage derselben Art zu denselben Aufgaben) zählen bei Groq nicht mit. Ist ein Modell ausgelastet oder sein Tageskontingent erschöpft, weicht der Server automatisch auf das nächste Modell aus – und danach auf die Reserve-KI, falls eingerichtet. Groq eignet sich deshalb auch als Reserve-KI.</p>
+          <p><b>Limits</b> (bitte in der Groq-Konsole unter „Limits“ prüfen): je nach Modell etwa 30 Anfragen pro Minute und 1000 pro Tag, dazu Token-Limits je Modell (bei gpt-oss-120b etwa 8.000 Token pro Minute und 200.000 pro Tag). Jede Prüfung und jede Bitte um ausführlichere Hinweise ist eine Anfrage – je Schülerin bzw. Schüler bis zu fünf Prüfungen je Aufgabe (beim Lückentext drei), nach der Abgabe keine mehr; gecachte Token (Aufgaben, Material, Checklisten und Ihre Vorschläge dazu ab der zweiten Anfrage derselben Art zu denselben Aufgaben) zählen bei Groq nicht mit. Ist ein Modell ausgelastet oder sein Tageskontingent erschöpft, weicht der Server automatisch auf das nächste Modell aus – und danach auf die Reserve-KI, falls eingerichtet. Groq eignet sich deshalb auch als Reserve-KI.</p>
           <p><b>Datenschutz:</b> Rechtsträger ist Groq LLC (USA); Vertragspartner für Kund:innen im EWR ist Groq UK Limited (London). Kundendaten liegen laut Groq in Rechenzentren in den USA; verarbeitet wird auch in anderen Ländern. Prüfen Sie die Bedingungen, bevor Schülertexte gesendet werden.</p>
         </div>
         <div class="provinfo note hidden" data-prov="openrouter">
@@ -1705,7 +1710,7 @@
         </div>
         <p class="status" id="ai2-status" aria-live="polite"></p>
       </div>
-      <p class="note" style="max-width:760px">An die KI gehen nur die Aufgabenstellungen, Ihr Material, Ihre Infokästen, die bestätigten Checklisten, Ihre Aufträge an die KI und die Antworttexte – keine Kürzel, Geburtstage oder Klassen. Der Server speichert davon nichts. Kein kostenloses Kontingent ist unbegrenzt: Alle Anbieter begrenzen Anfragen pro Minute und pro Tag. Der Server stellt die Anfrage so, dass der gleichbleibende Teil (Aufgaben, Material, Checklisten) bei Anbietern mit automatischem Prompt-Caching (z. B. Groq) ab der zweiten Anfrage derselben Art zu denselben Aufgaben aus dem Cache kommt – dort zählen gecachte Token nicht gegen die Limits. Je Schülerin bzw. Schüler sind es bis zu fünf Prüfungen je Aufgabe (beim Lückentext drei) und nach jeder Prüfung auf Wunsch eine Anfrage für ausführlichere Hinweise; dazu je neuem Feibeitsblatt ein Vorschlag für die Checkliste und einer für den Lösungsteil. Bei Cloudflare Workers AI zählen alle Token – für Gemma 4 gibt es keinen Rabatt für gecachte Eingaben.</p>
+      <p class="note" style="max-width:760px">An die KI gehen nur die Aufgabenstellungen, Ihr Material, Ihre Infokästen, die bestätigten Checklisten, Ihre Vorschläge für die Checklisten und die Antworttexte – keine Kürzel, Geburtstage oder Klassen. Der Server speichert davon nichts. Kein kostenloses Kontingent ist unbegrenzt: Alle Anbieter begrenzen Anfragen pro Minute und pro Tag. Der Server stellt die Anfrage so, dass der gleichbleibende Teil (Aufgaben, Material, Checklisten) bei Anbietern mit automatischem Prompt-Caching (z. B. Groq) ab der zweiten Anfrage derselben Art zu denselben Aufgaben aus dem Cache kommt – dort zählen gecachte Token nicht gegen die Limits. Je Schülerin bzw. Schüler sind es bis zu fünf Prüfungen je Aufgabe (beim Lückentext drei) und nach jeder Prüfung auf Wunsch eine Anfrage für ausführlichere Hinweise; dazu je neuem Feibeitsblatt ein Vorschlag für die Checkliste und einer für den Lösungsteil. Bei Cloudflare Workers AI zählen alle Token – für Gemma 4 gibt es keinen Rabatt für gecachte Eingaben.</p>
     </div>
 
     <!-- Datenschutz: Betreiber (fest eingetragen) und Löschfrist -->
@@ -1751,13 +1756,19 @@
       <h1 id="ck-h1">Analoges Arbeitsblatt</h1>
       <p class="selmeta" id="ck-sheet"></p>
       <p class="sub" id="ck-intro1" style="max-width:760px; margin-bottom:10px">Das PDF zum Ausdrucken enthält den Titel, einen Hinweis auf die digitale Fassung mit dem Code, alle Aufgabenstellungen mit Material (Links als Adresse) und Bildern sowie Platz für die Antworten: 8 Schreiblinien je Textaufgabe, Tabellen mit zwei Schreibzeilen je Zeile, bei der Weltkarten-Zuordnung eine Umrisskarte mit einer Liste zum Eintragen der Länder und bei einer Foto-Aufgabe einen Rahmen zum Zeichnen oder Einkleben. PDF-Dateien zu den Aufgaben stehen nur mit ihrem Namen darauf. Am Ende steht ein QR-Code, der zur Checkliste unten führt: Dort haken die Schüler:innen je Aufgabe ab, ob ihre Antwort die Erwartungen erfüllt.</p>
-      <p class="sub" style="max-width:760px" id="ck-intro2">Checkliste und Lösungsteil schlägt eine KI aus Ihren Aufgaben, Ihrem Material und Ihren Aufträgen an die KI vor – bitte prüfen, ändern und bestätigen Sie beides. Für den Vorschlag bekommt die KI keine Abgaben und keine Daten der Schüler:innen. Die bestätigte Checkliste ist die Grundlage des KI-Feedbacks (ohne sie gibt es zu einer Text- oder Tabellenaufgabe keines) und steht in der Lösungs-PDF der Schüler:innen; nach dem Bestätigen ist sie für alle sichtbar, die den Link kennen – schreiben Sie deshalb nichts Geheimes hinein. Den Lösungsteil (Musterlösungen, Informationen zur Sachlage, Fachbegriffe) bekommen die Schüler:innen erst nach ihrer Abgabe in der Lösungs-PDF.</p>
+      <p class="sub" style="max-width:760px" id="ck-intro2">Checkliste und Lösungsteil schreibt Claude aus Ihren Aufgaben, Ihrem Material und Ihren Vorschlägen für die Checkliste – über „Mit Claude schreiben“ (öffnet Unterricks) –; bitte prüfen, ändern und bestätigen Sie beides. Für den Vorschlag bekommt Claude keine Abgaben und keine Daten der Schüler:innen. Die bestätigte Checkliste ist die Grundlage des KI-Feedbacks (ohne sie gibt es zu einer Text- oder Tabellenaufgabe keines) und steht in der Lösungs-PDF der Schüler:innen; nach dem Bestätigen ist sie für alle sichtbar, die den Link kennen – schreiben Sie deshalb nichts Geheimes hinein. Den Lösungsteil (Musterlösungen, Informationen zur Sachlage, Fachbegriffe) bekommen die Schüler:innen erst nach ihrer Abgabe in der Lösungs-PDF.</p>
       <div id="ck-home"><div id="ck-box">
+      <div class="pbox claudebox" style="max-width:760px" id="ck-claude-box">
+        <h2 class="pvh" id="ck-claude-h">Mit Claude schreiben</h2>
+        <p class="note" id="ck-claude-text">Claude schreibt die Checkliste und die Musterlösungen – in claude.ai, über Unterricks: Der Knopf öffnet Unterricks mit diesem Feibeitsblatt in einem neuen Tab. Dort tragen Sie auf Wunsch ein, was Claude ändern soll, kopieren den Auftrag für Claude und fügen ihn in claude.ai ein; Claude legt seinen Vorschlag in Unterricks ab, und Sie prüfen und bestätigen ihn dort. Kommen Sie danach in diesen Tab zurück, steht hier der bestätigte Stand.</p>
+        <div class="row"><a class="btn" id="ck-claude" target="_blank" rel="noopener">Checkliste und Musterlösungen mit Claude schreiben<span class="sr-only"> (öffnet Unterricks in neuem Tab)</span></a></div>
+        <p class="status" id="ck-claude-status" aria-live="polite"></p>
+      </div>
       <div class="moodle-hint aiwarn hidden" id="ck-aiwarn" style="max-width:760px"></div>
       <div class="field" style="max-width:760px" id="ck-grade-row">
         <label for="ck-grade">Jahrgangsstufe der Lerngruppe</label>
         <select id="ck-grade" aria-describedby="ck-grade-hint"><option value="">Bitte wählen</option></select>
-        <p class="fhint" id="ck-grade-hint">Danach richtet die KI die Sprache ihrer Vorschläge und ihrer Hinweise an die Schüler:innen aus. Sie wird mit der Checkliste gespeichert.</p>
+        <p class="fhint" id="ck-grade-hint">Danach richten Claude (und die Notlösung) die Sprache der Vorschläge und die KI des KI-Feedbacks ihre Hinweise an die Schüler:innen aus. Sie wird mit der Checkliste gespeichert.</p>
       </div>
       <div class="pbox" style="max-width:760px">
         <h2 class="pvh" id="ck-h2">Checkliste zum QR-Code</h2>
@@ -1765,10 +1776,11 @@
         <div id="ck-list"></div>
         <div class="row">
           <button type="button" class="btn" id="ck-save">Speichern und PDF herunterladen</button>
-          <button type="button" class="btn ghost" id="ck-regen">Neu von der KI vorschlagen lassen</button>
+          <button type="button" class="btn ghost small" id="ck-regen" aria-describedby="ck-regen-hint">Notlösung: KI des Feibeitsblatts vorschlagen lassen</button>
           <a class="cklink hidden" id="ck-open" target="_blank" rel="noopener noreferrer">Checkliste ansehen<span class="sr-only"> (öffnet in neuem Tab)</span></a>
         </div>
         <p class="status" id="ck-status" aria-live="polite"></p>
+        <p class="fhint" id="ck-regen-hint">Die Notlösung fragt die KI, die in den KI-Einstellungen des Feibeitsblatts eingerichtet ist – nicht Claude. Ihr Vorschlag ist als solcher gekennzeichnet; nutzen Sie sie nur, wenn Claude gerade nicht geht.</p>
       </div>
       <div class="pbox hidden" style="max-width:760px; margin-top:16px" id="so-box">
         <h2 class="pvh" id="so-h2">Lösungsteil für die Lösungs-PDF</h2>
@@ -1786,7 +1798,7 @@
         </fieldset>
         <div class="row">
           <button type="button" class="btn" id="so-save">Lösungsteil bestätigen</button>
-          <button type="button" class="btn ghost" id="so-regen">Von der KI vorschlagen lassen</button>
+          <button type="button" class="btn ghost small" id="so-regen" aria-describedby="ck-regen-hint">Notlösung: KI des Feibeitsblatts vorschlagen lassen</button>
         </div>
         <p class="status" id="so-status" aria-live="polite"></p>
       </div>
@@ -4128,7 +4140,7 @@ function cleanAnswer(a, full, imageRe) {   // imageRe: Kennung eines Kartenbilde
   return items.length ? { type: "map", map: "world", items } : { type: "text" };
 }
 const ANSWER_TYPE_LABEL = { text: "Textfeld", table: "Tabelle", map: "Weltkarten-Zuordnung", photo: "Foto oder Zeichnung", gap: "Lückentext" };
-// Antwortarten ohne KI (kein Auftrag an die KI, kein KI-Feedback, keine KI-Rückmeldung) – wie NO_AI_ANSWER_TYPES im Worker
+// Antwortarten ohne KI-Feedback (Weltkarte, Foto – nie an eine KI) – wie NO_AI_ANSWER_TYPES im Worker
 const NO_AI_KINDS = new Set(["map", "photo"]);
 // … und ohne Tippzeiten (der Lückentext: einzelne Wörter, die Einfügesperre gilt in seinen Feldern trotzdem); ohne Rechtschreibprüfung
 const NO_TYPING_KINDS = new Set(["map", "photo", "gap"]);
@@ -5177,8 +5189,8 @@ function privacyNoticeDom(p, list, opts) {
     (cfAt < 0 ? "" : (cfAt === 0 ? t(" Wenn du das KI-Feedback anforderst, ist Cloudflare zugleich der KI-Dienst (Workers AI)",
       " Wenn ihr das KI-Feedback anfordert, ist Cloudflare zugleich der KI-Dienst (Workers AI)")
       : ` Nur wenn der KI-Dienst ${firstName} ${RESERVE_WHEN}, ist Cloudflare zugleich der KI-Dienst (Workers AI, Reserve)`) +
-      t(": Dafür bekommt Cloudflare deine Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und dem Auftrag deiner Lehrkraft; die KI-Verarbeitung kann auch außerhalb der EU stattfinden.",
-        ": Dafür bekommt Cloudflare eure Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und dem Auftrag eurer Lehrkraft; die KI-Verarbeitung kann auch außerhalb der EU stattfinden.") +
+      t(": Dafür bekommt Cloudflare deine Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und den Erwartungen deiner Lehrkraft; die KI-Verarbeitung kann auch außerhalb der EU stattfinden.",
+        ": Dafür bekommt Cloudflare eure Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und den Erwartungen eurer Lehrkraft; die KI-Verarbeitung kann auch außerhalb der EU stattfinden.") +
       (cfAt === 0 ? B.ckSend : "")) +
     ` Für Übermittlungen in die USA stützt sich Cloudflare ${DPF_SCC}.` }));
   if (o.pages) items.push(h("li", { text: B.github }));
@@ -5186,15 +5198,15 @@ function privacyNoticeDom(p, list, opts) {
   ai.forEach((x, i) => {
     if (x.id === "cloudflare") return;
     items.push(h("li", { text: (i === 0
-      ? t(`Wenn du das KI-Feedback anforderst: der KI-Dienst „${x.label}“. Er bekommt deine Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und dem Auftrag deiner Lehrkraft – ${withoutData} – und verarbeitet sie nach seinen eigenen Bedingungen.`,
-        `Wenn ihr das KI-Feedback anfordert: der KI-Dienst „${x.label}“. Er bekommt eure Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und dem Auftrag eurer Lehrkraft – ohne eure Namenskürzel und die Klasse – und verarbeitet sie nach seinen eigenen Bedingungen.`) + B.ckSend
+      ? t(`Wenn du das KI-Feedback anforderst: der KI-Dienst „${x.label}“. Er bekommt deine Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und den Erwartungen deiner Lehrkraft – ${withoutData} – und verarbeitet sie nach seinen eigenen Bedingungen.`,
+        `Wenn ihr das KI-Feedback anfordert: der KI-Dienst „${x.label}“. Er bekommt eure Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und den Erwartungen eurer Lehrkraft – ohne eure Namenskürzel und die Klasse – und verarbeitet sie nach seinen eigenen Bedingungen.`) + B.ckSend
       : `Nur wenn der KI-Dienst ${firstName} ${RESERVE_WHEN}: der KI-Dienst „${x.label}“ (Reserve). Er bekommt dieselben Daten und verarbeitet sie nach seinen eigenen Bedingungen.`) +
       ` Grundlage einer Übermittlung außerhalb der EU: ${x.transfer || TRANSFER_UNKNOWN}.` }));
   });
   if (!withAi) items.push(h("li", { text: t("Zu diesem Feibeitsblatt gibt es kein KI-Feedback – deine Antworten gehen an keine KI.", "Zu diesem Feibeitsblatt gibt es kein KI-Feedback – eure Antworten gehen an keine KI.") }));
   else if (o.general) items.push(h("li", { text: "Wenn du das KI-Feedback anforderst: der KI-Dienst, " +
     `den deine Lehrkraft eingerichtet hat – und, falls sie eine Reserve eingerichtet hat, ein zweiter KI-Dienst, wenn der erste ${RESERVE_WHEN}. Diese Seite nennt dir jeden mit Sitz und ` +
-    `Grundlage der Übermittlung, bevor etwas gesendet wird. Der KI-Dienst bekommt deine Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und dem Auftrag deiner Lehrkraft – ${withoutData}.` + CK_SEND }));
+    `Grundlage der Übermittlung, bevor etwas gesendet wird. Der KI-Dienst bekommt deine Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und den Erwartungen deiner Lehrkraft – ${withoutData}.` + CK_SEND }));
   else if (!ai.length) items.push(h("li", { text: o.site ? "Ein KI-Dienst ist gerade nicht eingerichtet – deine Antworten gehen an keine KI." : B.noAiSet }));
   items.push(h("li", { text: t("Nur wenn du die Rechtschreibprüfung nutzt (freiwillig; laut Anbieter erst ab 16 Jahren, mit 16 und 17 nur mit Erlaubnis deiner Eltern): " +
     "LanguageTool (Learneo, Inc., USA) bekommt den Text der geprüften Antwort – ohne deine Angaben, aber mit der Internetadresse deines Geräts. ",
@@ -5390,7 +5402,7 @@ function renderPrivacy() {
         (!r.any   // keine KI eingerichtet: derselbe Inhalt wie im ausführlichen Hinweis (nie einen KI-Dienst nennen, den es nicht gibt)
           ? `${NO_AI_SET} Richtet deine Lehrkraft einen ein, nennt dir diese Seite ihn, bevor etwas gesendet wird. `
           : `Dabei werden nur deine Antworten – ${noPersonData()} – an den Server dieser Seite geschickt. ` +
-        `Er leitet sie zusammen mit den Aufgaben, dem Material, der Checkliste und dem Auftrag deiner Lehrkraft an den KI-Dienst ${r.first} weiter` +
+        `Er leitet sie zusammen mit den Aufgaben, dem Material, der Checkliste und den Erwartungen deiner Lehrkraft an den KI-Dienst ${r.first} weiter` +
         (r.rest.length ? ` – nur wenn dieser ${RESERVE_WHEN}, nacheinander an ${r.rest.join(" bzw. ")} –` : "") +
         ` und speichert selbst nichts davon; der KI-Dienst verarbeitet sie nach seinen eigenen Bedingungen` +
         [r.cf && ", bei Cloudflare auch außerhalb der EU möglich", r.usa && (r.cf ? ", bei den übrigen Diensten mit Sitz in den USA" : ", bei Sitz in den USA") + " außerhalb der EU"].filter(Boolean).join("") + `. ` +
@@ -6218,7 +6230,7 @@ function boxDom(b, k, tag, cls) {
 function buildTasks() {
   const box = $("tasks"); box.textContent = "";
   S.tas = []; S.outs = []; S.fbs = []; S.fbts = []; S.lhs = [];
-  const perTask = perTaskOn();   // Buttons je Aufgabe nur bei mindestens zwei Aufgaben mit Auftrag an die KI
+  const perTask = perTaskOn();   // Buttons je Aufgabe nur bei mindestens zwei Aufgaben mit KI-Feedback (aiTasks)
   const gaps = S.sheet.boxes || [];   // Infokästen der Lehrkraft vor den Aufgaben und hinter der letzten
   let bk = 0;
   const putBoxes = (g) => (gaps[g] || []).forEach((b) => box.appendChild(boxDom(b, ++bk)));
@@ -7410,7 +7422,7 @@ function pdfWrap(str, size, bold, maxW) {   // Zeilenumbruch an Leerzeichen; ein
 const pdfUtf16 = (str) => { let x = "<FEFF"; for (let i = 0; i < str.length; i++) x += str.charCodeAt(i).toString(16).padStart(4, "0"); return x + ">"; };   // Info-Texte (PDFDocEncoding ≠ WinAnsi)
 const latin1 = (str) => { const u = new Uint8Array(str.length); for (let i = 0; i < str.length; i++) u[i] = str.charCodeAt(i) & 0xFF; return u; };
 /* Zwischenstand d (siehe draftRecord + kind/code/sheetTitle/person) → PDF-Bytes */
-// withAi = false: Blatt ohne Auftrag an die KI (kein Hinweis zum KI-Feedback); escName: Finale eines Escape-Rooms (d.escape trägt die Daten aus dem Raum);
+// withAi = false: Blatt ohne KI-Feedback (kein Hinweis zum KI-Feedback); escName: Finale eines Escape-Rooms (d.escape trägt die Daten aus dem Raum);
 // perTask: Blatt mit Buttons „KI-Feedback nur zu dieser Aufgabe“ bzw. Feedback nur zu einzelnen Aufgaben (Hinweis „nur einmal“ je Aufgabe);
 // online = {code, at, until}: dieser Stand ist gerade online gesichert worden (DRAFTCODE) – dann steht ganz oben rot und fett der
 // Zwischenstand-Code, darunter rot, wie und bis wann er sich einlösen lässt, und die Punkte unter „Bitte beachte“ nennen ihn; ohne
@@ -7616,7 +7628,7 @@ function pdfStringValue(tok) {
   return tok.slice(1, -1).replace(/\\([0-7]{1,3}|[\s\S])/g, (m0, c) => (/^[0-7]/.test(c) ? String.fromCharCode(parseInt(c, 8) & 255)
     : c === "\n" || c === "\r" ? "" : ({ n: "\n", r: "\r", t: "\t", b: "\b", f: "\f" })[c] || c));
 }
-// Ist die Datei eine gesicherte Feibeitsblatt-PDF (Aufträge an die KI!), ein Zwischenstand oder eine Überblick-PDF aus einem
+// Ist die Datei eine gesicherte Feibeitsblatt-PDF (Vorschläge für die Checkliste!), ein Zwischenstand oder eine Überblick-PDF aus einem
 // Escape-Room (Personendaten)? → nie als Material.
 // Erkannt wie beim Laden: am Kennzeichen oder – falls ein PDF-Programm es beim Neuspeichern entfernt hat – am Inhalt der
 // eingebetteten JSON-Dateien.
@@ -9685,7 +9697,7 @@ const FBT_LABEL = "KI-Feedback nur zu dieser Aufgabe";
 const fbtList = (a) => (a.length === 1 ? String(a[0]) : a.slice(0, -1).join(", ") + " und " + a[a.length - 1]);   // = listNums
 // „zu Aufgabe 2“ bzw. „zu den Aufgaben 2 und 4“
 const fbtTo = (nums) => (nums.length === 1 ? "zu Aufgabe " + nums[0] : "zu den Aufgaben " + fbtList(nums));
-/* aiTasks aus GET /api/sheet/:code (1-basierte Nummern der Aufgaben mit KI-Feedback – nur Ja/Nein, nie Checkliste oder Auftrag) → aufsteigend,
+/* aiTasks aus GET /api/sheet/:code (1-basierte Nummern der Aufgaben mit KI-Feedback – nur Ja/Nein, nie Checkliste oder Vorschläge der Lehrkraft) → aufsteigend,
    ohne Doppelte, nur Ganzzahlen 1…Aufgabenzahl, nie Weltkarte oder Foto (kinds = Antwortart je Aufgabe); fehlt das Feld (älterer
    Worker) → null: dann gibt es keine Buttons je Aufgabe, nur den Button unten wie bisher */
 function fbtCleanAiTasks(raw, kinds) {
@@ -10356,7 +10368,7 @@ function quotaExpired() {
 }
 /* Ist das KI-Feedback gerade nicht möglich (#fb-fallback, Hinweis unter „Abgeben“)? „KI nicht eingerichtet“ gilt nicht mehr, sobald die
    Seite Empfänger kennt (die Lehrkraft hat die KI inzwischen eingerichtet) – die Abgabe trägt den Grund trotzdem weiter (noAiState). Mit
-   KI-Feedback zu einzelnen Aufgaben gilt es für die übrigen (nur solange noch eine Aufgabe mit Auftrag ohne Feedback ist). */
+   KI-Feedback zu einzelnen Aufgaben gilt es für die übrigen (nur solange noch eine Aufgabe mit KI-Feedback ohne Feedback ist). */
 function fbBlockedNow() {
   if (fbDoneAll() || !S.fbUnavailable) return false;
   return !(S.fbUnavailable === FB_NO_AI && (S.sheet.aiRecipients || []).length);
@@ -11664,7 +11676,7 @@ function teacherImgs(code, metas, n) {
 }
 /* Antwortart in der Lehrkraft-Ansicht: Tabelle mit Spalten, Weltkarte mit allen Karten und ihren richtigen Ländern, Foto */
 const PHOTO_SPEC_TEXT = "Die Schüler:innen nehmen ein Foto auf, wählen ein Bild aus (z. B. ihr Plakat oder einen Screenshot) oder zeichnen direkt auf einer weißen Fläche (z. B. ein Schaubild). " +
-  "Das Bild wird auf ihrem Gerät verkleinert und geht nur verschlüsselt mit der Abgabe an Sie – nie an die KI; deshalb gibt es zu dieser Aufgabe weder einen Auftrag an die KI noch KI-Feedback.";
+  "Das Bild wird auf ihrem Gerät verkleinert und geht nur verschlüsselt mit der Abgabe an Sie – nie an eine KI; deshalb gibt es zu dieser Aufgabe kein KI-Feedback. Die Punkte der Checkliste stehen in der Lösungs-PDF.";
 function answerSpecDom(code, spec, cards) {
   if (spec.type === "table") return h("div", { class: "ansinfo" }, [h("span", { class: "task-label", text: "Antwortart: Tabelle" }),
     h("p", { text: `Spalten: ${spec.columns.join(" · ")} – ${spec.rows} ${spec.rows === 1 ? "Zeile" : "Zeilen"} vorgegeben` + (spec.cells ? " – mit Vorgaben (grau und kursiv, für die Schüler:innen gesperrt):" : "") }),
@@ -11939,6 +11951,7 @@ function selEscapeUi(esc) {
 }
 async function selectSheet(code) {
   T.sel = code; renderSheets();
+  $("t-ck-claude").href = claudeUrlOf(code);   // „Mit Claude überarbeiten“: Unterricks mit diesem Blatt (neuer Tab)
   const box = $("t-sel"); box.classList.remove("hidden");
   const meta = T.sheets.find((s) => s.code === code) || { code, title: "" };
   const esc0 = cleanEscapeSpec(meta.escape);
@@ -11975,9 +11988,9 @@ async function selectSheet(code) {
       teacherImgs(code, t.images, i + 1),
       teacherFiles(code, t.files, i + 1),
       answerSpecDom(code, cleanAnswer(t.answer, true), cleanImages(t.images, true)),
-      NO_AI_KINDS.has(cleanAnswer(t.answer).type) ? null : h("span", { class: "task-label", style: "margin-top:6px", text: "Auftrag an die KI" }),
-      NO_AI_KINDS.has(cleanAnswer(t.answer).type) ? null : h("p", { class: "sol", text: t.solution ? String(t.solution)
-        : cleanAnswer(t.answer).type === "gap" ? "– keiner (die KI beurteilt die Lücken anhand der Lösungen) –" : "– keiner (die KI leitet die Checkliste aus Aufgabenstellung und Material ab) –" })
+      cleanAnswer(t.answer).type === "map" ? null : h("span", { class: "task-label", style: "margin-top:6px", text: "Vorschläge für die Checkliste" }),
+      cleanAnswer(t.answer).type === "map" ? null : h("p", { class: "sol", text: t.solution ? String(t.solution)
+        : cleanAnswer(t.answer).type === "gap" ? "– keine (geprüft wird jede Lücke anhand Ihrer Lösungen) –" : "– keine (die Checkliste entsteht aus Aufgabenstellung und Material) –" })
     ])));
     putBoxes(r.sheet.tasks.length);
     await loadSubs();
@@ -12309,7 +12322,7 @@ function buildDetail(s, older) {
       return td;
     };
     // KI-Feedback nur zu einzelnen Aufgaben, diese ohne: Abgabe – eine Spalte (die abgegebene Fassung); Erstversuch – noch nicht übermittelt
-    // (mit Auftrag an die KI „noch kein KI-Feedback“; die Antwort kommt erst mit der Abgabe)
+    // (mit KI-Feedback „noch kein KI-Feedback“; die Antwort kommt erst mit der Abgabe)
     const noFbI = noFb || !!(partNo && partNo[i]), LA = "Antwort";
     const aiTask = !NO_AI_KINDS.has(spec.type) && !!(tasks[i] ? String(tasks[i].solution || "").trim() : true);
     const cmp = isPhoto ? h("table", { class: "cmp one" }, [
@@ -12510,14 +12523,14 @@ $("t-template").addEventListener("click", async () => {
     const msgs = [];
     if (lost) msgs.push(`${lost === 1 ? "Ein Bild der Vorlage konnte" : lost + " Bilder der Vorlage konnten"} nicht geladen werden und ${lost === 1 ? "fehlt" : "fehlen"} hier.`);
     if (lostF) msgs.push(`${lostF === 1 ? "Eine PDF-Datei der Vorlage konnte" : lostF + " PDF-Dateien der Vorlage konnten"} nicht geladen werden und ${lostF === 1 ? "fehlt" : "fehlen"} hier.`);
-    if (unsafeF) msgs.push(`${unsafeF === 1 ? "Eine PDF-Datei der Vorlage war" : unsafeF + " PDF-Dateien der Vorlage waren"} eine Feibeitsblatt-Sicherung (mit den Aufträgen an die KI), ein Zwischenstand von Schüler:innen oder eine Überblick-PDF aus einem Escape-Room und ${unsafeF === 1 ? "wurde" : "wurden"} weggelassen.`);
+    if (unsafeF) msgs.push(`${unsafeF === 1 ? "Eine PDF-Datei der Vorlage war" : unsafeF + " PDF-Dateien der Vorlage waren"} eine Feibeitsblatt-Sicherung (mit den Vorschlägen für die Checkliste), ein Zwischenstand von Schüler:innen oder eine Überblick-PDF aus einem Escape-Room und ${unsafeF === 1 ? "wurde" : "wurden"} weggelassen.`);
     if (msgs.length) $("b-err").textContent = msgs.join(" ");
   } finally { busy(btn, false); }
 });
 /* ---------- Feibeitsblatt als PDF-Datei sichern und wieder laden (Lehrkraft) ----------
  * Sichtbar: Titel, Hinweis, je Aufgabe Aufgabenstellung, Material (als Text), YouTube-Videos (Titel und Link), Bilder (als JPEG)
  * und die Namen der PDF-Dateien. Im Hintergrund (eingebettete Dateien, im PDF-Programm unter „Anhänge“): der Datensatz feibeitsblatt.json
- * (Kennzeichen /FbSheet 1, FlateDecode) mit Titel, Aufgaben, Aufträgen an die KI (solution), Material, Videos (videos nur, wenn
+ * (Kennzeichen /FbSheet 1, FlateDecode) mit Titel, Aufgaben, Vorschlägen für die Checkliste (solution), Material, Videos (videos nur, wenn
  * vorhanden: Kennung, Startzeit, Titel – kein Anhang, kein Vorschaubild) und den Angaben zu Bildern und
  * Dateien samt Größe und SHA-256, dazu jede Bilddatei und jede PDF-Datei unverändert als eigener Stream (Kennzeichen
  * /FbBlob (<exportId>-<k>)). Abgaben gehören nicht dazu. Beim Laden wird daraus der Blatt-Editor gefüllt; „Code
@@ -12596,7 +12609,7 @@ async function sheetPdfData(code, sheet, onStep) {
     if (spec.type === "table") task.answer = Object.assign({ type: "table", columns: spec.columns, rows: spec.rows }, spec.cells ? { cells: spec.cells } : null);
     if (spec.type === "photo") task.answer = { type: "photo" };
     if (spec.type === "gap") task.answer = Object.assign({ type: "gap", mode: spec.mode, parts: spec.parts, gaps: spec.gaps.map((g) => (g.alts.length ? { a: g.a, alts: g.alts } : { a: g.a })) },
-      spec.extra.length ? { extra: spec.extra } : null);   // Lückentext samt Lösungen (die Sicherung enthält ohnehin die Aufträge an die KI)
+      spec.extra.length ? { extra: spec.extra } : null);   // Lückentext samt Lösungen (die Sicherung enthält ohnehin die Vorschläge für die Checkliste)
     if (spec.type === "map") task.answer = { type: "map", map: "world", items: spec.items.map((it) => Object.assign({ id: it.id, label: it.label }, it.hint ? { hint: it.hint } : null,
       refOf.has(it.image) ? { image: refOf.get(it.image) } : null, { countries: it.countries })) };
     tasks.push(task);
@@ -12634,10 +12647,10 @@ async function makeSheetPdf(rec, blobs, shows) {
   const pad = 14, bsz = 10.5, blh = 14.5, items = [];
   let dy = pad + 12;
   items.push({ dy, str: "Diese PDF-Datei enthält das ganze Feibeitsblatt", size: 12, bold: true, color: "0 0.29 0.6" }); dy += 18;
-  pdfWrap(`Im Hintergrund stecken Aufgaben, ${hasBoxes ? "Infokästen, " : ""}Material, ${hasVideos ? "Videos (als Links zu YouTube), " : ""}Aufträge an die KI, Bilder und PDF-Dateien. Laden Sie genau diese Datei in der Lehrkräfte-Übersicht mit „Feibeitsblatt aus PDF-Datei laden“ hoch: Das Feibeitsblatt erscheint wieder zum Prüfen und bekommt beim Speichern einen neuen Code – zum Beispiel für eine Parallelklasse. Abgaben enthält die Datei nicht.`, bsz, false, TW - 2 * pad)
+  pdfWrap(`Im Hintergrund stecken Aufgaben, ${hasBoxes ? "Infokästen, " : ""}Material, ${hasVideos ? "Videos (als Links zu YouTube), " : ""}Vorschläge für die Checkliste, Bilder und PDF-Dateien. Laden Sie genau diese Datei in der Lehrkräfte-Übersicht mit „Feibeitsblatt aus PDF-Datei laden“ hoch: Das Feibeitsblatt erscheint wieder zum Prüfen und bekommt beim Speichern einen neuen Code – zum Beispiel für eine Parallelklasse. Abgaben enthält die Datei nicht.`, bsz, false, TW - 2 * pad)
     .forEach((l) => { items.push({ dy, str: l, size: bsz, color: "0.1 0.15 0.25" }); dy += blh; });
   dy += 4;
-  pdfWrap("Nicht an Schüler:innen weitergeben – die Datei enthält die Aufträge an die KI.", bsz, true, TW - 2 * pad)
+  pdfWrap("Nicht an Schüler:innen weitergeben – die Datei enthält Ihre Vorschläge für die Checkliste und die Lösungen.", bsz, true, TW - 2 * pad)
     .forEach((l) => { items.push({ dy, str: l, size: bsz, bold: true, color: "0.7 0.15 0.12" }); dy += blh; });
   const bh = dy - blh + pad;
   cur().ops.push(`0.93 0.96 1 rg 0 0.29 0.6 RG 1.2 w ${M.toFixed(2)} ${(H - y - bh).toFixed(2)} ${TW.toFixed(2)} ${bh.toFixed(2)} re B`);
@@ -12690,7 +12703,7 @@ async function makeSheetPdf(rec, blobs, shows) {
     const an = t.answer;   // Antwortart: Tabelle mit Spalten, Weltkarte mit allen Karten und ihren richtigen Ländern, Foto
     if (an && an.type === "photo") {
       gap(8);
-      para("Antwortart: Foto oder Zeichnung – die Schüler:innen nehmen ein Foto auf, wählen ein Bild aus oder zeichnen auf einer weißen Fläche (kein Auftrag an die KI)", 10.5, true, { color: "0.35 0.35 0.35" });
+      para("Antwortart: Foto oder Zeichnung – die Schüler:innen nehmen ein Foto auf, wählen ein Bild aus oder zeichnen auf einer weißen Fläche (nie an eine KI)", 10.5, true, { color: "0.35 0.35 0.35" });
     } else if (an && an.type === "gap") {
       gap(8);
       para(`Antwortart: Lückentext ${GAP_MODE_TEXT[an.mode]} – Lösungen in eckigen Klammern, weitere richtige Wörter durch „|“ getrennt:`, 10.5, true, { color: "0.35 0.35 0.35" });
@@ -12732,9 +12745,9 @@ async function makeSheetPdf(rec, blobs, shows) {
   obj(2, `<< /Type /Pages /Kids [${pg.map((p) => p.obj + " 0 R").join(" ")}] /Count ${pg.length} >>`);
   obj(3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
   obj(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
-  obj(5, `<< /Title ${pdfUtf16("Feibeitsblatt – " + title)} /Subject ${pdfUtf16("Gesichertes Feibeitsblatt zum Wiederverwenden – enthält die Aufträge an die KI")} /Producer (Feibeitsblatt) /CreationDate (D:${stamp}) >>`);
+  obj(5, `<< /Title ${pdfUtf16("Feibeitsblatt – " + title)} /Subject ${pdfUtf16("Gesichertes Feibeitsblatt zum Wiederverwenden – enthält die Vorschläge für die Checkliste")} /Producer (Feibeitsblatt) /CreationDate (D:${stamp}) >>`);
   obj(dataObj, [`<< /Type /EmbeddedFile /Subtype /application#2Fjson /FbSheet 1 /Params << /Size ${json.length} >>${packed ? " /Filter /FlateDecode" : ""} /Length ${data.length} >>\nstream\n`, data, "\nendstream"]);
-  obj(dataSpec, `<< /Type /Filespec /F (feibeitsblatt.json) /UF (feibeitsblatt.json) /Desc ${pdfUtf16(`Feibeitsblatt: Aufgaben, Aufträge an die KI, Material, ${hasBoxes ? "Infokästen, " : ""}${hasVideos ? "Videos, " : ""}Angaben zu Bildern und Dateien`)} /AFRelationship /Data /EF << /F ${dataObj} 0 R /UF ${dataObj} 0 R >> >>`);
+  obj(dataSpec, `<< /Type /Filespec /F (feibeitsblatt.json) /UF (feibeitsblatt.json) /Desc ${pdfUtf16(`Feibeitsblatt: Aufgaben, Vorschläge für die Checkliste, Material, ${hasBoxes ? "Infokästen, " : ""}${hasVideos ? "Videos, " : ""}Angaben zu Bildern und Dateien`)} /AFRelationship /Data /EF << /F ${dataObj} 0 R /UF ${dataObj} 0 R >> >>`);
   for (const b of bl) {
     obj(b.obj, [`<< /Type /EmbeddedFile /Subtype /${b.mime.replace("/", "#2F")} /FbBlob (${b.ref}) /Params << /Size ${b.bytes.length} >> /Length ${b.bytes.length} >>\nstream\n`, b.bytes, "\nendstream"]);
     obj(b.spec, `<< /Type /Filespec /F ${pdfStr(pdfAscii(b.name))} /UF ${pdfUtf16(b.name)} /AFRelationship /Source /EF << /F ${b.obj} 0 R /UF ${b.obj} 0 R >> >>`);
@@ -12771,9 +12784,9 @@ $("t-export").addEventListener("click", async () => {
       if (T.sel === code) setStatus(st, msg, "busy");
     });
     const pdf = await makeSheetPdf(rec, blobs, shows);
-    if (!exportStillWanted(run)) return;   // inzwischen abgemeldet: die Datei mit den Aufträgen an die KI nicht mehr speichern
+    if (!exportStillWanted(run)) return;   // inzwischen abgemeldet: die Datei mit den Vorschlägen für die Checkliste nicht mehr speichern
     downloadBlob(new Blob([pdf], { type: "application/pdf" }), sheetPdfName(rec));
-    if (T.sel === code) setStatus(st, `Die PDF-Datei (${fmtKB(pdf.length)}) wird heruntergeladen. Bewahren Sie sie gut auf – sie enthält auch Ihre Aufträge an die KI.`, "ok");
+    if (T.sel === code) setStatus(st, `Die PDF-Datei (${fmtKB(pdf.length)}) wird heruntergeladen. Bewahren Sie sie gut auf – sie enthält auch Ihre Vorschläge für die Checkliste.`, "ok");
   } catch (e) {
     if (T.sel === code) setStatus(st, `Die PDF-Datei konnte nicht erstellt werden${e && e.message && !(e instanceof ApiError) ? " (" + e.message + ")" : ""}. Bitte versuchen Sie es erneut.`, "bad");
   } finally { busy(btn, false); }
@@ -12930,7 +12943,7 @@ async function importSheetPdf(file) {
       cleanEscapeSpec(o.escape), o.escape ? `Es gehört zum Escape-Room „${o.escape.name}“ – den neuen Code tragen Sie danach im Quelltext des Escape-Rooms ein.` : "");
     const msgs = [], lost = lostImg + lostFile;
     if (lost) msgs.push(`${[lostImg ? (lostImg === 1 ? "ein Bild" : lostImg + " Bilder") : "", lostFile ? (lostFile === 1 ? "eine PDF-Datei" : lostFile + " PDF-Dateien") : ""].filter(Boolean).join(" und ")} aus der PDF-Datei ${lost === 1 ? "war" : "waren"} beschädigt oder nicht lesbar und ${lost === 1 ? "fehlt" : "fehlen"} hier.`);
-    if (unsafe) msgs.push(`${unsafe === 1 ? "eine angehängte PDF-Datei war" : unsafe + " angehängte PDF-Dateien waren"} selbst eine Feibeitsblatt-Sicherung (mit den Aufträgen an die KI), ein Zwischenstand von Schüler:innen oder eine Überblick-PDF aus einem Escape-Room und ${unsafe === 1 ? "wurde" : "wurden"} weggelassen.`);
+    if (unsafe) msgs.push(`${unsafe === 1 ? "eine angehängte PDF-Datei war" : unsafe + " angehängte PDF-Dateien waren"} selbst eine Feibeitsblatt-Sicherung (mit den Vorschlägen für die Checkliste), ein Zwischenstand von Schüler:innen oder eine Überblick-PDF aus einem Escape-Room und ${unsafe === 1 ? "wurde" : "wurden"} weggelassen.`);
     if (o.videosLost) msgs.push(`${o.videosLost === 1 ? "ein YouTube-Video aus der PDF-Datei ließ" : o.videosLost + " YouTube-Videos aus der PDF-Datei ließen"} sich nicht übernehmen (ungültige Angaben oder mehr als ${VIDEO_LIMITS.perTask} Videos je Aufgabe) und ${o.videosLost === 1 ? "fehlt" : "fehlen"} hier.`);
     if (msgs.length) $("b-err").textContent = msgs.map((m) => m.charAt(0).toUpperCase() + m.slice(1)).join(" ");
   } catch (e) {
@@ -12988,7 +13001,8 @@ $("t-del-sheet").addEventListener("click", async () => {
 
 /* ---------- Checkliste (Lehrkraft): beim Anlegen bestätigt, für die Lösungs-PDF und das analoge Arbeitsblatt ----------
  * Ein Editor (#ck-box) in drei Lagen (CK.mode): "create" – gleich nach „Code generieren“ im Ergebnis des Blatt-Editors (#b-ck-slot):
- * die KI schlägt einmal vor (POST, als Entwurf beim Blatt gespeichert), die Lehrkraft prüft, ändert und bestätigt (PUT – ab jetzt
+ * vorausgefüllt mit den Vorschlägen der Lehrkraft; Claude schreibt über Unterricks (dort bestätigt, PUT mit by:"claude"), die KI des Feibeitsblatts
+ * nur auf Klick als Notlösung (POST, als Entwurf gespeichert); die Lehrkraft prüft, ändert und bestätigt (PUT – ab jetzt
  * öffentlich und Grundlage des KI-Feedbacks: Lösungs-PDF der Schüler:innen und QR-Code des analogen Arbeitsblattes; danach der Lösungsteil, #so-box);
  * "edit" – „Checkliste und Lösungsteil bearbeiten“ in den Blattdetails (#tv-analog, speichern ohne PDF); "analog" – „Analoges Arbeitsblatt“ ohne
  * bestätigte Checkliste (ältere Blätter): speichern und PDF wie bisher. Mit bestätigter Checkliste lädt „Notfall-Feibeitsblatt (analog)
@@ -13007,20 +13021,38 @@ const CK_GAP_NOTE = "Lückentext: Jede Lücke ist ein Punkt – die KI prüft di
 const CK_MAP_NOTE = "Weltkarten-Zuordnung: Die Schüler:innen prüfen ihre Zuordnungen direkt auf der Karte – eine Checkliste gibt es hier nicht.";
 const CK_PHOTO_NOTE = "Foto oder Zeichnung: Die Punkte stehen nur in der Lösungs-PDF – Fotos gehen nie an eine KI, ein KI-Feedback gibt es dazu nicht.";
 const ckEditable = (t) => ["text", "table", "photo"].includes(cleanAnswer(t && t.answer).type);   // = ckTask im Worker
-const CK_FAIL_TAIL = "Sie können die Punkte selbst eintragen oder es später erneut versuchen.";
-// Blatt ganz ohne Auftrag an die KI: digital gibt es dazu keine KI-Rückmeldung – also auch keinen Satz dazu im PDF
+const CK_FAIL_TAIL = "Sie können die Punkte selbst eintragen, Claude fragen („Mit Claude schreiben“) oder es später erneut versuchen.";
+/* Claude statt der KI des Feibeitsblatts (Wunsch der Lehrkraft vom 03.12.2026): Checkliste und Lösungsteil schreibt Claude in claude.ai über
+   Unterricks (Connector „Unterricks“); die Lehrkraft bestätigt dort, Unterricks speichert per PUT mit by:"claude". Die KI des Feibeitsblatts
+   schlägt nur noch auf Klick als Notlösung vor (#ck-regen, #so-regen) – nie automatisch. Ohne Entwurf und ohne bestätigte Checkliste steht der
+   Editor mit den Vorschlägen der Lehrkraft (Feld solution) vorausgefüllt da. */
+const claudeUrlOf = (code) => UNTERRICKS_ORIGINS[0] + "/#/lk/feibeitsblatt/" + normCode(code);   // Unterricks öffnet dieses Blatt für Claude
+const CK_BY_CLAUDE = (rec) => !!rec && rec.ai === true && rec.by === "claude";
+// Vorschläge der Lehrkraft für die Checkliste → Zeilen (ohne Aufzählungszeichen, leere und doppelte weg, höchstens CHECK_POINTS) – nur zum Vorausfüllen
+function ckSuggLines(t) {
+  const seen = new Set(), out = [];
+  for (const raw of String((t && t.solution) || "").split(/\r?\n/)) {
+    const x = raw.replace(/^\s*(?:[-–•*·]|\d{1,2}[.)])\s+/, "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+    if (!x || seen.has(x.toLowerCase())) continue;
+    seen.add(x.toLowerCase()); out.push(x);
+    if (out.length >= CHECK_POINTS) break;
+  }
+  return out;
+}
+const ckHasSugg = (sheet) => (sheet.tasks || []).some((t) => ckEditable(t) && ckSuggLines(t).length);
+// Blatt ganz ohne Text-, Tabellen- oder Foto-Aufgabe: digital gibt es dazu keine KI-Rückmeldung – also auch keinen Satz dazu im PDF
 // beim Anlegen und bei „Checkliste bearbeiten“ (kein PDF; auch Escape-Room-Finale)
 const CK_NO_AI_SHEET_CK = "Dieses Feibeitsblatt hat keine Text-, Tabellen- oder Foto-Aufgabe – eine Checkliste gibt es dazu nicht.";
 const CK_NO_AI_SHEET = "Dieses Feibeitsblatt hat keine Text-, Tabellen- oder Foto-Aufgabe – eine Checkliste und damit einen QR-Code gibt es dazu nicht.";
 const checkUrlOf = (code) => PUBLIC_URL.replace(/#.*$/, "") + "#checkliste=" + normCode(code);   // Ziel des QR-Codes (Code ohne Bindestrich)
 const ckWants = (t) => cleanAnswer(t && t.answer).type === "gap" || (!!String((t && t.solution) || "").trim() && !NO_AI_KINDS.has(cleanAnswer(t && t.answer).type));   // wie wantsFeedback im Worker (Lückentext immer)
-let ckDirty = false, CK = null;   // CK: {code, sheet, run, mode, view, ai, final, updatedAt, aiFeedback, aiReady, loaded, saving ("put"|"pdf"|""), leaving (offene Rückfrage)}
+let ckDirty = false, CK = null;   // CK: {code, sheet, run, mode, view, ai, by ("claude"|""), final, updatedAt, aiFeedback, aiReady, loaded, saving ("put"|"pdf"|""), leaving (offene Rückfrage)}
 const analogStillWanted = (run) => !!CK && run === T.analogRun && run === CK.run && !!T.authKey && !$(CK.view).classList.contains("hidden") &&
   (CK.mode !== "create" || !$("b-result").classList.contains("hidden")) && $("screen-teacher").classList.contains("active");
 const CK_SAVE_LABEL = { create: "Checkliste bestätigen", edit: "Checkliste speichern", analog: "Speichern und PDF herunterladen" };
 // Einleitung des Checklisten-Schritts beim Anlegen (#b-ck-intro); Escape-Room-Finale: ohne analoges Arbeitsblatt und QR-Code
-const B_CK_INTRO_HEAD = "Die KI schlägt aus Ihren Aufgaben, Ihrem Material und Ihren Aufträgen an die KI eine Checkliste vor – die Punkte, die eine gute Antwort erfüllt; bitte prüfen, ändern und bestätigen Sie sie. Danach schlägt sie den Lösungsteil vor (Musterlösungen, Informationen zur Sachlage, Fachbegriffe). ";
-const B_CK_INTRO_AI = " Für die Vorschläge bekommt die KI nur die Aufgabenstellungen, das Material, die Infokästen und Ihre Aufträge, keine Daten der Schüler:innen.";
+const B_CK_INTRO_HEAD = "Jetzt schreibt Claude aus Ihren Aufgaben, Ihrem Material und Ihren Vorschlägen die Checkliste – die Punkte, die eine gute Antwort erfüllt – und den Lösungsteil (Musterlösungen, Informationen zur Sachlage, Fachbegriffe): Klicken Sie auf „Checkliste und Musterlösungen mit Claude schreiben“, und bestätigen Sie Claudes Vorschlag in Unterricks. Bis dahin steht die Checkliste unten mit Ihren Vorschlägen vorausgefüllt da; Sie können sie auch selbst fertig schreiben und bestätigen. ";
+const B_CK_INTRO_AI = " Für die Vorschläge bekommt Claude nur die Aufgabenstellungen, das Material, die Infokästen und Ihre Vorschläge, keine Daten der Schüler:innen.";
 const B_CK_WHERE = "Die bestätigte Checkliste ist die Grundlage des KI-Feedbacks – ohne sie gibt es zu Text- und Tabellenaufgaben keines – und steht in der Lösungs-PDF der Schüler:innen";
 const B_CK_INTRO = B_CK_INTRO_HEAD + B_CK_WHERE + " und hinter dem QR-Code des analogen Arbeitsblattes." + B_CK_INTRO_AI +
   " Nach dem Bestätigen ist die Checkliste für alle sichtbar, die den Link kennen – schreiben Sie deshalb nichts Geheimes hinein. Den Lösungsteil sehen die Schüler:innen erst nach ihrer Abgabe.";
@@ -13040,11 +13072,12 @@ function ckLock(on) {
   ckFields(on);
 }
 // Editor je Aufgabe: Überschrift, gekürzte Aufgabenstellung, Textfeld (eine Zeile = ein Punkt), Grenzen
-function renderCkEditor(list) {
+function renderCkEditor(list, prefill) {
   const box = $("ck-list"), tasks = CK.sheet.tasks || [];
   box.textContent = "";
   tasks.forEach((t, i) => {
-    const n = i + 1, pts = (list && list.tasks && list.tasks[i] && Array.isArray(list.tasks[i].points)) ? list.tasks[i].points : [], type = cleanAnswer(t.answer).type;
+    const n = i + 1, type = cleanAnswer(t.answer).type, sugg = ckEditable(t) ? ckSuggLines(t) : [];
+    const pts = (list && list.tasks && list.tasks[i] && Array.isArray(list.tasks[i].points)) ? list.tasks[i].points : prefill ? sugg : [];
     if (!ckEditable(t)) {   // Lückentext, Weltkarte: keine Punkte
       box.appendChild(h("div", { class: "cktask" }, [h("h3", { text: "Aufgabe " + n }), h("p", { class: "cktext", text: ckShort(t.text, 160) || "–" }),
         h("p", { class: "fhint", text: type === "gap" ? CK_GAP_NOTE : CK_MAP_NOTE })]));
@@ -13056,6 +13089,8 @@ function renderCkEditor(list) {
     box.appendChild(h("div", { class: "cktask" }, [
       h("h3", { text: "Aufgabe " + n }),
       h("p", { class: "cktext", text: ckShort(t.text, 160) || "–" }),
+      // Ihre Vorschläge zum Vergleich, sobald etwas anderes im Feld steht (Vorschlag, gespeicherte Checkliste)
+      list && sugg.length ? h("p", { class: "cksugg", id: "ck-sugg-" + n }, [h("b", { text: "Ihre Vorschläge: " }), sugg.join(" · ")]) : null,
       h("label", { for: "ck-" + n, text: `Punkte der Checkliste zu Aufgabe ${n} – eine Zeile je Punkt` }),
       ta,
       h("p", { class: "fhint", id: "ck-hint-" + n, text: (type === "photo" ? CK_PHOTO_NOTE + " " : "") + CK_LIMIT_HINT })
@@ -13084,11 +13119,13 @@ function ckParse() {
 }
 function ckStateText(kind, list) {
   const fin = CK.final, when = fin && CK.updatedAt ? ` vom ${fmtDT(CK.updatedAt)} Uhr` : "";
+  const valid = `erst mit „${CK_SAVE_LABEL[CK.mode]}“ gilt die Checkliste (KI-Feedback, Lösungs-PDF der Schüler:innen${CK.esc ? "" : ", QR-Code"}).`;
   if (kind === "draft") return list && list.ai === false
-    ? "Noch nicht gespeichert."   // ohne Auftrag an die KI (leerer Entwurf): den Grund nennt #ck-aiwarn
-    : `Vorschlag der KI – noch nicht gespeichert. Bitte prüfen und ändern Sie die Punkte; erst mit „${CK_SAVE_LABEL[CK.mode]}“ gilt die Checkliste (KI-Feedback, Lösungs-PDF der Schüler:innen${CK.esc ? "" : ", QR-Code"}).` +
+    ? "Noch nicht gespeichert."   // ohne Text-, Tabellen- oder Foto-Aufgabe (leerer Entwurf): den Grund nennt #ck-aiwarn
+    : (CK_BY_CLAUDE(list) ? "Vorschlag von Claude" : "Vorschlag der KI des Feibeitsblatts (Notlösung, nicht von Claude)") + ` – noch nicht gespeichert. Bitte prüfen und ändern Sie die Punkte; ${valid}` +
       (fin ? " Bis dahin gilt die gespeicherte Checkliste." : "");
-  if (kind === "final") return `Gespeicherte Checkliste${when} – sie ist die Grundlage des KI-Feedbacks und steht in der Lösungs-PDF der Schüler:innen` +
+  if (kind === "sugg") return `Noch nicht bestätigt – vorausgefüllt mit Ihren Vorschlägen für die Checkliste. Lassen Sie Claude daraus eine konkrete Checkliste schreiben (oben) oder ändern Sie die Punkte selbst; ${valid}`;
+  if (kind === "final") return `Gespeicherte Checkliste${when}${CK_BY_CLAUDE(fin) ? " (aus einem Vorschlag von Claude)" : ""} – sie ist die Grundlage des KI-Feedbacks und steht in der Lösungs-PDF der Schüler:innen` +
     (CK.esc ? "." : "; über den QR-Code ist sie sichtbar.");   // Escape-Room-Finale: kein analoges Arbeitsblatt, kein QR-Code
   return "";
 }
@@ -13099,24 +13136,24 @@ function ckShowOpen() {
 }
 // Fehler beim KI-Vorschlag → Satz für die Lehrkraft (keine automatische Wiederholung)
 function ckAiFailText(e) {
-  if (!(e instanceof ApiError)) return "Die KI konnte gerade keine Checkliste vorschlagen. " + CK_FAIL_TAIL;
+  if (!(e instanceof ApiError)) return "Die KI des Feibeitsblatts konnte gerade keine Checkliste vorschlagen. " + CK_FAIL_TAIL;
   if (e.code === "ai_not_configured") return "Es ist kein KI-Dienst eingerichtet, der gerade genutzt werden kann. Bitte prüfen Sie die KI-Einstellungen – die Punkte können Sie auch selbst eintragen." +
     (e.data && e.data.aiCode && e.serverMsg ? " Meldung: " + e.serverMsg : "");
-  if (e.code === "ai_busy") return "Die KI konnte gerade keine Checkliste vorschlagen (KI ausgelastet). Sie können die Punkte selbst eintragen oder es in " + waitSpan(e.retryAfter || 60) + " erneut versuchen.";
+  if (e.code === "ai_busy") return "Die KI des Feibeitsblatts konnte gerade keine Checkliste vorschlagen (KI ausgelastet). Sie können die Punkte selbst eintragen oder es in " + waitSpan(e.retryAfter || 60) + " erneut versuchen.";
   if (e.code === "ai_quota") return e.serverMsg   // die Meldung des Servers nennt Kontingent und Uhrzeit schon – nicht doppelt sagen
-    ? "Die KI konnte gerade keine Checkliste vorschlagen. " + e.serverMsg + " Sie können die Punkte selbst eintragen."
-    : "Die KI konnte gerade keine Checkliste vorschlagen (Tageskontingent der KI aufgebraucht). " + CK_FAIL_TAIL;
+    ? "Die KI des Feibeitsblatts konnte gerade keine Checkliste vorschlagen. " + e.serverMsg + " Sie können die Punkte selbst eintragen."
+    : "Die KI des Feibeitsblatts konnte gerade keine Checkliste vorschlagen (Tageskontingent der KI aufgebraucht). " + CK_FAIL_TAIL;
   if (e.code === "rate_limited") return e.serverMsg || errMsg(e, "t");
-  if (e.code === "network" || e.code === "timeout") return `Die KI konnte gerade keine Checkliste vorschlagen (${e.code === "network" ? "keine Verbindung zum Server" : "keine Antwort in der erwarteten Zeit"}). ` + CK_FAIL_TAIL;
-  if (e.code === "ai_error") return "Die KI konnte gerade keine Checkliste vorschlagen (Fehler beim KI-Dienst). " + CK_FAIL_TAIL + (e.serverMsg ? " Meldung: " + e.serverMsg : "");
-  return "Die KI konnte gerade keine Checkliste vorschlagen. " + CK_FAIL_TAIL + " " + errMsg(e, "t");
+  if (e.code === "network" || e.code === "timeout") return `Die KI des Feibeitsblatts konnte gerade keine Checkliste vorschlagen (${e.code === "network" ? "keine Verbindung zum Server" : "keine Antwort in der erwarteten Zeit"}). ` + CK_FAIL_TAIL;
+  if (e.code === "ai_error") return "Die KI des Feibeitsblatts konnte gerade keine Checkliste vorschlagen (Fehler beim KI-Dienst). " + CK_FAIL_TAIL + (e.serverMsg ? " Meldung: " + e.serverMsg : "");
+  return "Die KI des Feibeitsblatts konnte gerade keine Checkliste vorschlagen. " + CK_FAIL_TAIL + " " + errMsg(e, "t");
 }
-// Die KI schlägt vor (force: neu, auch wenn schon etwas gespeichert ist). Erfolg ersetzt den Editorinhalt; ein Fehlschlag lässt ihn stehen.
+// Notlösung: die KI des Feibeitsblatts schlägt vor (force: neu, auch wenn schon etwas gespeichert ist). Erfolg ersetzt den Editorinhalt; ein Fehlschlag lässt ihn stehen.
 async function ckSuggest(run, force) {
   const st = $("ck-status"), ae = document.activeElement;
   const back = ae === $("ck-regen") || ae === $("ck-save") ? ae : null;   // der Knopf wird gesperrt (Fokus fiele auf body) – danach zurück
   ckLock(true);
-  setStatus(st, CK.ckAble ? "Die KI schlägt eine Checkliste vor …" : "Die Checkliste wird angelegt …", "busy");   // ohne Text-, Tabellen- oder Foto-Aufgabe fragt der Server keine KI
+  setStatus(st, CK.ckAble ? "Die KI des Feibeitsblatts schlägt eine Checkliste vor (Notlösung) …" : "Die Checkliste wird angelegt …", "busy");   // ohne Text-, Tabellen- oder Foto-Aufgabe fragt der Server keine KI
   try {
     const req = TA(ckPath(CK.code), { method: "POST", body: Object.assign(force ? { force: true } : {}, CK.grade ? { grade: CK.grade } : {}), timeout: 150000 });
     const pending = T.ckPending || (T.ckPending = new Map()), code = CK.code;
@@ -13126,11 +13163,11 @@ async function ckSuggest(run, force) {
     if (!analogStillWanted(run)) return;
     CK.final = r.final || null;
     const list = r.draft || r.final || null;
-    CK.ai = !!(list && list.ai);
+    CK.ai = !!(list && list.ai); CK.by = CK_BY_CLAUDE(list) ? "claude" : "";
     if (!CK.grade && list && gradeOf(list.grade)) { CK.grade = gradeOf(list.grade); $("ck-grade").value = String(CK.grade); }
     renderCkEditor(list); ckDirty = false;
     $("ck-state").textContent = ckStateText(r.draft ? "draft" : r.final ? "final" : "", r.draft);
-    setStatus(st, r.noAi ? "" : r.generated ? "Die KI hat eine Checkliste vorgeschlagen." : "", r.generated ? "ok" : "");
+    setStatus(st, r.noAi ? "" : r.generated ? "Die KI des Feibeitsblatts hat eine Checkliste vorgeschlagen (Notlösung, nicht Claude)." : "", r.generated ? "ok" : "");
     ckShowOpen();
   } catch (e) {
     if (handleAuthError(e) || !analogStillWanted(run)) return;
@@ -13149,7 +13186,7 @@ async function ckEditorOpen(code, sheet, mode) {
   if (mode !== "create") teacherView("tv-analog");
   ckMount(mode === "create" ? "b-ck-slot" : "ck-home");
   const run = T.analogRun = (T.analogRun || 0) + 1, st = $("ck-status");
-  CK = { code, sheet, run, mode, view, ai: false, final: null, updatedAt: null, aiFeedback: (sheet.tasks || []).some(ckWants), aiReady: true, loaded: false,
+  CK = { code, sheet, run, mode, view, ai: false, by: "", final: null, updatedAt: null, aiFeedback: (sheet.tasks || []).some(ckWants), aiReady: true, loaded: false,
     ckAble: (sheet.tasks || []).some(ckEditable), grade: gradeOf(sheet.grade),   // Jahrgangsstufe: beim Anlegen aus dem Blatt-Editor, sonst aus der Checkliste
     esc: !!cleanEscapeSpec(sheet.escape) };   // Escape-Room-Finale: Checkliste nur für die Lösungs-PDF (kein analoges Arbeitsblatt, kein QR-Code)
   ckDirty = false; soDirty = false; SO = null;
@@ -13161,6 +13198,7 @@ async function ckEditorOpen(code, sheet, mode) {
   $("ck-sheet").textContent = `${sheet.title || "Feibeitsblatt"} · Code ${fmtCode(code)}`;
   $("ck-list").textContent = ""; $("ck-state").textContent = ""; $("ck-aiwarn").classList.add("hidden");
   $("ck-open").classList.add("hidden"); $("ck-regen").classList.toggle("hidden", !CK.ckAble);
+  $("ck-claude").href = claudeUrlOf(code); setStatus($("ck-claude-status"), "", "");
   const sb = $("ck-save");
   sb._hadFocus = false; busy(sb, false);   // ein Speichern eines anderen Blattes, das noch läuft, hinterlässt weder Beschriftung noch Sperre
   sb.textContent = CK_SAVE_LABEL[mode];   // erst nach busy(false): das setzte sonst die Beschriftung eines noch laufenden Speicherns zurück
@@ -13170,7 +13208,7 @@ async function ckEditorOpen(code, sheet, mode) {
     // schlägt die KI für dieses Blatt gerade noch vor (z. B. nach „Zur Übersicht“ während des Vorschlags): darauf warten statt neu zu fragen
     const pend = T.ckPending && T.ckPending.get(code);
     if (pend) {
-      setStatus(st, "Die KI schlägt gerade eine Checkliste vor …", "busy");
+      setStatus(st, "Die KI des Feibeitsblatts schlägt gerade eine Checkliste vor (Notlösung) …", "busy");
       await pend.catch(() => {});
       if (!analogStillWanted(run)) return;
     }
@@ -13181,28 +13219,24 @@ async function ckEditorOpen(code, sheet, mode) {
     $("ck-regen").classList.toggle("hidden", !CK.ckAble || !CK.aiReady);   // ohne nutzbaren KI-Dienst führte der Knopf nur zur nächsten Fehlermeldung
     const w = $("ck-aiwarn");
     w.textContent = !CK.ckAble ? (mode === "analog" ? CK_NO_AI_SHEET : CK_NO_AI_SHEET_CK)
-      : !CK.aiReady && mode !== "analog" ? "Gerade ist kein KI-Dienst eingerichtet, der genutzt werden kann – die KI kann deshalb weder Checkliste noch Lösungsteil vorschlagen; Sie können beides selbst eintragen. Ohne KI-Dienst gibt es für die Schüler:innen auch kein KI-Feedback."
-      : !CK.aiReady ? "Gerade ist kein KI-Dienst eingerichtet, der genutzt werden kann. Deshalb steht im PDF nicht, dass es digital ein KI-Feedback gibt, und die KI kann keine Checkliste vorschlagen – Sie können die Punkte selbst eintragen. Richten Sie das KI-Feedback unter „KI-Einstellungen“ ein, wenn der Satz im PDF stehen soll." : "";
+      : !CK.aiReady && mode !== "analog" ? "Gerade ist im Feibeitsblatt kein KI-Dienst eingerichtet, der genutzt werden kann – ohne ihn gibt es für die Schüler:innen kein KI-Feedback, und die Notlösung (Vorschlag ohne Claude) fehlt. Checkliste und Lösungsteil kann Claude trotzdem schreiben („Mit Claude schreiben“), oder Sie tragen beides selbst ein."
+      : !CK.aiReady ? "Gerade ist im Feibeitsblatt kein KI-Dienst eingerichtet, der genutzt werden kann. Deshalb steht im PDF nicht, dass es digital ein KI-Feedback gibt. Die Checkliste kann Claude trotzdem schreiben („Mit Claude schreiben“), oder Sie tragen die Punkte selbst ein. Richten Sie das KI-Feedback unter „KI-Einstellungen“ ein, wenn der Satz im PDF stehen soll." : "";
     w.classList.toggle("hidden", !w.textContent);
     const c = r.checklist;
     CK.final = (c && c.final) || null; CK.updatedAt = (c && c.updatedAt) || null;
     const list = (c && (c.draft || c.final)) || null;
     if (!CK.grade) { CK.grade = gradeOf(c && c.final && c.final.grade) || gradeOf(c && c.draft && c.draft.grade); $("ck-grade").value = CK.grade ? String(CK.grade) : ""; }
-    // Entwurf oder gespeicherte Checkliste vorhanden – oder kein KI-Dienst nutzbar (dann nicht fragen, der Hinweis darüber sagt es):
-    // Editor mit dem Vorhandenen bzw. leer zum Selbsteintragen
-    if (list || (CK.ckAble && !CK.aiReady)) {
-      CK.ai = !!(list && list.ai);
-      renderCkEditor(list);
-      $("ck-state").textContent = list ? ckStateText(c.draft ? "draft" : "final", c.draft) : "Noch nicht gespeichert.";
-      setStatus(st, "", "");
-      CK.loaded = true; ckLock(false); ckShowOpen();
-      if (mode !== "create") focusSoon($("ck-1") ? "ck-1" : "ck-grade", 30);   // beim Anlegen bleibt der Fokus beim Code („Kopieren“)
-      soOpen(run);   // Lösungsteil darunter (nicht beim analogen Arbeitsblatt)
-      return;
-    }
-    await ckSuggest(run, false);   // noch nichts da: die KI schlägt einmal vor
-    if (analogStillWanted(run) && mode !== "create") focusSoon($("ck-1") ? "ck-1" : "ck-grade", 30);
-    if (analogStillWanted(run)) soOpen(run);
+    // Entwurf oder gespeicherte Checkliste: der Editor zeigt sie; sonst – nie ein automatischer Vorschlag einer anderen KI als Claude –
+    // vorausgefüllt mit den Vorschlägen der Lehrkraft (Claude schreibt über Unterricks, die Notlösung nur auf Klick)
+    CK.ai = !!(list && list.ai); CK.by = CK_BY_CLAUDE(list) ? "claude" : "";
+    renderCkEditor(list, !list);
+    $("ck-state").textContent = list ? ckStateText(c.draft ? "draft" : "final", c.draft)
+      : CK.ckAble && ckHasSugg(sheet) ? ckStateText("sugg")
+      : CK.ckAble ? "Noch nicht gespeichert. Lassen Sie Claude die Checkliste schreiben (oben) oder tragen Sie die Punkte selbst ein." : "Noch nicht gespeichert.";
+    setStatus(st, "", "");
+    CK.loaded = true; ckLock(false); ckShowOpen();
+    if (mode !== "create") focusSoon($("ck-1") ? "ck-1" : "ck-grade", 30);   // beim Anlegen bleibt der Fokus beim Code („Kopieren“)
+    soOpen(run);   // Lösungsteil darunter (nicht beim analogen Arbeitsblatt)
   } catch (e) {
     if (handleAuthError(e) || !analogStillWanted(run)) return;
     setStatus(st, "Die Checkliste konnte nicht geladen werden: " + errMsg(e, "t") +
@@ -13241,6 +13275,48 @@ async function openAnalog() {
 }
 $("t-analog").addEventListener("click", openAnalog);
 $("t-ck-edit").addEventListener("click", () => { if (T.sel && T.selSheet) ckEditorOpen(T.sel, T.selSheet, "edit"); });
+/* Zurück aus Unterricks (Claude): Hat die Lehrkraft dort Claudes Checkliste bzw. Lösungsteil bestätigt, zeigt der Editor den neuen Stand –
+   nur nach einem Klick auf „Mit Claude schreiben“ und nur, wenn hier nichts Ungespeichertes steht (sonst ein Hinweis). */
+$("ck-claude").addEventListener("click", () => { if (CK) CK.claude = true; });
+async function ckClaudeBack() {
+  const ck = CK;
+  if (!ck || !ck.claude || !ck.loaded || ck.saving || ck.claudeBusy || !analogStillWanted(ck.run) || (SO && (SO.saving || !SO.loaded))) return;
+  const run = ck.run, st = $("ck-claude-status"), so = SO;
+  ck.claudeBusy = true;
+  try {
+    const [rc, rs] = await Promise.all([TA(ckPath(ck.code)), so ? TA(soPath(ck.code)) : Promise.resolve(null)]);
+    if (!analogStillWanted(run) || CK !== ck || ck.saving) return;
+    const c = rc.checklist, sol = rs && rs.solution;
+    const ckNew = !!(c && c.final) && JSON.stringify(c.final) !== JSON.stringify(ck.final);
+    const soNew = !!(so && SO === so && sol && sol.final) && JSON.stringify(sol.final) !== JSON.stringify(so.final);
+    if (!ckNew && !soNew) return;
+    if ((ckNew && ckDirty) || (soNew && soDirty)) {
+      setStatus(st, "In Unterricks wurde inzwischen " + (ckNew && soNew ? "eine neue Checkliste und ein neuer Lösungsteil" : ckNew ? "eine neue Checkliste" : "ein neuer Lösungsteil") +
+        " bestätigt. Hier stehen noch Ihre ungespeicherten Änderungen – speichern Sie sie nur, wenn sie den neuen Stand ersetzen sollen; sonst gehen Sie ohne Speichern zurück und öffnen den Editor erneut.", "bad");
+      return;
+    }
+    if (ckNew) {
+      ck.final = c.final; ck.updatedAt = c.updatedAt || Date.now(); ck.ai = !!c.final.ai; ck.by = CK_BY_CLAUDE(c.final) ? "claude" : "";
+      if (!ck.grade && gradeOf(c.final.grade)) { ck.grade = gradeOf(c.final.grade); $("ck-grade").value = String(ck.grade); }
+      renderCkEditor(c.final); ckDirty = false;
+      $("ck-state").textContent = ckStateText("final"); ckShowOpen();
+      ckSetOpen(ck.code, ck.sheet, c.final);
+      if (T.ckNote === ck.code) { T.ckNote = ""; setStatus($("t-export-status"), "", ""); }
+    }
+    if (soNew) {
+      so.final = sol.final; so.draft = sol.draft || null; so.updatedAt = sol.updatedAt || Date.now(); so.ai = !!sol.final.ai; so.by = CK_BY_CLAUDE(sol.final) ? "claude" : "";
+      renderSoEditor(sol.final); soDirty = false;
+      $("so-state").textContent = soStateText("final");
+      const ent = T.sheets.find((x) => x.code === ck.code); if (ent) ent.solution = true;
+      if (T.selSheet && T.sel === ck.code) T.selSheet.solution = true;
+    }
+    setStatus(st, "Der in Unterricks bestätigte Stand ist übernommen: " + (ckNew && soNew ? "Checkliste und Lösungsteil." : ckNew ? "die Checkliste." : "der Lösungsteil."), "ok");
+  } catch (e) {
+    if (handleAuthError(e)) return;   // sonst still: der Editor bleibt, wie er ist
+  } finally { ck.claudeBusy = false; }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") ckClaudeBack(); });
+window.addEventListener("focus", () => ckClaudeBack());
 $("ck-grade").addEventListener("change", () => { if (CK && CK.loaded) { CK.grade = gradeOf($("ck-grade").value); ckDirty = true; } });
 // Rückfrage vor „zurück zur Übersicht“ (#ck-back; abmelden lässt sich nur aus der Übersicht) – oder null. Läuft gerade das Speichern
 // (CK.saving "put"), geht es beim Server weiter (die Änderungen werden gespeichert und über den QR-Code sichtbar), nur das PDF kommt nicht
@@ -13276,7 +13352,8 @@ $("ck-back").addEventListener("click", async () => {
 $("ck-regen").addEventListener("click", async () => {
   if (!CK || !CK.loaded) return;
   const run = CK.run;
-  if (!(await askConfirm({ title: "Neu vorschlagen lassen?", text: "Die KI schlägt die Checkliste neu vor; ihr Vorschlag ersetzt, was jetzt im Editor steht. Eine schon gespeicherte Checkliste bleibt gültig" + (CK.esc ? "" : " und über den QR-Code sichtbar") + ", bis Sie wieder speichern.", ok: "Neu vorschlagen", cancel: "Abbrechen" }))) return;
+  // Notlösung (nicht Claude): fragen, wenn etwas ersetzt würde, das nicht nur die vorausgefüllten Vorschläge sind
+  if ((ckDirty || CK.final || CK.ai) && !(await askConfirm({ title: "Notlösung: ohne Claude vorschlagen lassen?", text: "Die KI des Feibeitsblatts (nicht Claude) schlägt die Checkliste neu vor; ihr Vorschlag ersetzt, was jetzt im Editor steht. Eine schon gespeicherte Checkliste bleibt gültig" + (CK.esc ? "" : " und über den QR-Code sichtbar") + ", bis Sie wieder speichern.", ok: "Neu vorschlagen", cancel: "Abbrechen" }))) return;
   if (!analogStillWanted(run)) return;
   await ckSuggest(run, true);
 });
@@ -13305,6 +13382,13 @@ const analogPdfName = (code, title) => {   // „Notfall-Feibeitsblatt-Titel-K7Q
   const t = pdfAscii(title || "").replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 60).trim().replace(/^\.+/, "").replace(/[\s-]+$/, "");   // kein „--“ vor dem Code
   return `Notfall-Feibeitsblatt-${t ? t + "-" : ""}${fmtCode(code)}.pdf`;
 };
+// Übersicht: Text- und Tabellenaufgaben ohne Punkt (dort gibt es kein KI-Feedback) neu zählen
+function ckSetOpen(code, sheet, fin) {
+  const tasks = (fin && Array.isArray(fin.tasks)) ? fin.tasks : [];
+  const open = (sheet.tasks || []).filter((t, i) => ["text", "table"].includes(cleanAnswer(t.answer).type) && !(tasks[i] && Array.isArray(tasks[i].points) && tasks[i].points.length)).length;
+  const ent = T.sheets.find((x) => x.code === code); if (ent) ent.ckOpen = open;
+  if (T.selSheet && T.sel === code) T.selSheet.ckOpen = open;
+}
 async function ckSave() {
   if (!CK || !CK.loaded) return;
   const st = $("ck-status"), run = CK.run, code = CK.code, sheet = CK.sheet;
@@ -13324,7 +13408,7 @@ async function ckSave() {
   const ck = CK;
   ckFields(true);   // während des Speicherns nicht tippen: danach baut sich der Editor aus dem Gespeicherten neu auf (Getipptes ginge verloren)
   ck.saving = "put";   // „zurück“ fragt jetzt anders: das Speichern läuft beim Server weiter (ckLeaveQuestion)
-  try { r = await TA(ckPath(code), { method: "PUT", body: Object.assign({ ai: CK.ai && any, tasks: parsed.tasks }, CK.grade ? { grade: CK.grade } : {}) }); }
+  try { r = await TA(ckPath(code), { method: "PUT", body: Object.assign({ ai: CK.ai && any, tasks: parsed.tasks }, CK.ai && any && CK.by === "claude" ? { by: "claude" } : {}, CK.grade ? { grade: CK.grade } : {}) }); }
   catch (e) {
     ck.saving = "";
     if (handleAuthError(e) || !analogStillWanted(run)) return;
@@ -13333,7 +13417,7 @@ async function ckSave() {
     return;
   }
   ck.saving = pdfToo ? "pdf" : "";
-  ck.final = r.final || { v: 1, ai: ck.ai && any, tasks: parsed.tasks }; ck.updatedAt = r.updatedAt || Date.now();   // auch nach dem Verlassen (ckCreateNote)
+  ck.final = r.final || Object.assign({ v: 1, ai: ck.ai && any }, ck.ai && any && ck.by === "claude" ? { by: "claude" } : {}, { tasks: parsed.tasks }); ck.updatedAt = r.updatedAt || Date.now();   // auch nach dem Verlassen (ckCreateNote)
   if (T.ckNote === code) { T.ckNote = ""; setStatus($("t-export-status"), "", ""); }   // der Hinweis „noch nicht bestätigt“ gilt nicht mehr
   if (!analogStillWanted(run)) return;
   ckDirty = false;
@@ -13341,15 +13425,12 @@ async function ckSave() {
   ckFields(true);             // auch, während das PDF entsteht (frei erst im finally des Klicks) – sonst ginge Getipptes beim Zurückgehen ohne Rückfrage verloren
   $("ck-state").textContent = ckStateText("final");
   ckShowOpen();
-  // Übersicht: Text- und Tabellenaufgaben ohne Punkt (dort gibt es kein KI-Feedback) neu zählen
-  const open = (sheet.tasks || []).filter((t, i) => ["text", "table"].includes(cleanAnswer(t.answer).type) && !(parsed.tasks[i] && parsed.tasks[i].points.length)).length;
-  const ent = T.sheets.find((x) => x.code === code); if (ent) ent.ckOpen = open;
-  if (T.selSheet && T.sel === code) T.selSheet.ckOpen = open;
+  ckSetOpen(code, sheet, { tasks: parsed.tasks });
   // KI-Feedback gibt es jetzt mit der gerade gespeicherten Checkliste (= aiFeedbackOf im Worker: Text/Tabelle mit Punkten, Lückentext
   // immer) – sonst fehlte im PDF gleich danach der Satz zur KI-Rückmeldung, solange vorher keine Checkliste bestätigt war
   ck.aiFeedback = (sheet.tasks || []).some((t, i) => { const ty = cleanAnswer(t.answer).type, p = ck.final.tasks && ck.final.tasks[i];
     return ty === "gap" || (["text", "table"].includes(ty) && !!(p && Array.isArray(p.points) && p.points.length)); });
-  if (!pdfToo) {   // beim Anlegen bzw. „Checkliste bearbeiten“: nur speichern – danach schlägt die KI den Lösungsteil vor (falls es noch keinen gibt)
+  if (!pdfToo) {   // beim Anlegen bzw. „Checkliste bearbeiten“: nur speichern (den Lösungsteil schreibt Claude, die KI des Feibeitsblatts nur auf Klick)
     setStatus(st, CK.mode === "create" ? (any ? "Checkliste bestätigt." : "Gespeichert – ohne Checklistenpunkte.") : "Die Checkliste ist gespeichert.", "ok");
     soAfterCk(run);
     return;
@@ -13380,12 +13461,12 @@ $("ck-save").addEventListener("click", async () => {
 });
 
 /* ---------- Lösungsteil (Lehrkraft, Wunsch der Lehrkraft vom 02.12.2026): Musterlösungen, Informationen zur Sachlage, Fachbegriffe ----------
- * Unter der Checkliste im selben Editor (#ck-box › #so-box; nicht beim analogen Arbeitsblatt). Nach dem Bestätigen der Checkliste schlägt die
- * KI einmal vor (POST …/solution, als Entwurf beim Blatt gespeichert – die Musterlösungen erfüllen die Punkte der Checkliste), die Lehrkraft
- * prüft, ändert und bestätigt (PUT). Schüler:innen bekommen den bestätigten Lösungsteil erst nach ihrer Abgabe (POST /api/solution) in ihrer
+ * Unter der Checkliste im selben Editor (#ck-box › #so-box; nicht beim analogen Arbeitsblatt). Claude schreibt ihn zusammen mit der Checkliste
+ * über Unterricks (PUT mit by:"claude"); die KI des Feibeitsblatts schlägt nur auf Klick als Notlösung vor (POST …/solution, als Entwurf
+ * gespeichert), die Lehrkraft prüft, ändert und bestätigt (PUT). Schüler:innen bekommen den bestätigten Lösungsteil erst nach ihrer Abgabe (POST /api/solution) in ihrer
  * Lösungs-PDF. Lückentexte und Weltkarten lösen sich aus dem Blatt selbst (keine Musterlösung). Dieselbe Lauf-Kennung wie die Checkliste. */
 const SOL_TEXT_MAX = 4000, SACHLAGE_MAX = 3000, TERMS_MAX = 8, TERM_MAX = 80, TERM_TEXT_MAX = 600;   // = LIMITS.solutionText, sachlage, terms, term, termText
-let soDirty = false, SO = null;   // SO: {run, loaded, ai, aiReady, final, draft, updatedAt, saving ("put"|"")}
+let soDirty = false, SO = null;   // SO: {run, loaded, ai, by ("claude"|""), aiReady, final, draft, updatedAt, saving ("put"|"")}
 const soPath = (code) => "/api/teacher/sheets/" + encodeURIComponent(code) + "/solution";
 const soEditable = (t) => !["gap", "map"].includes(cleanAnswer(t && t.answer).type);
 function soLock(on) {
@@ -13394,9 +13475,10 @@ function soLock(on) {
 }
 function soStateText(kind) {
   const when = SO && SO.final && SO.updatedAt ? ` vom ${fmtDT(SO.updatedAt)} Uhr` : "";
-  if (kind === "draft") return "Vorschlag der KI – noch nicht bestätigt. Bitte prüfen und ändern Sie ihn; erst mit „Lösungsteil bestätigen“ steht er in der Lösungs-PDF der Schüler:innen." +
+  if (kind === "draft") return (SO && CK_BY_CLAUDE(SO.draft) ? "Vorschlag von Claude" : "Vorschlag der KI des Feibeitsblatts (Notlösung, nicht von Claude)") +
+    " – noch nicht bestätigt. Bitte prüfen und ändern Sie ihn; erst mit „Lösungsteil bestätigen“ steht er in der Lösungs-PDF der Schüler:innen." +
     (SO && SO.final ? " Bis dahin gilt der bestätigte Lösungsteil." : "");
-  if (kind === "final") return `Bestätigter Lösungsteil${when} – die Schüler:innen bekommen ihn nach ihrer Abgabe in ihrer Lösungs-PDF.`;
+  if (kind === "final") return `Bestätigter Lösungsteil${when}${SO && CK_BY_CLAUDE(SO.final) ? " (aus einem Vorschlag von Claude)" : ""} – die Schüler:innen bekommen ihn nach ihrer Abgabe in ihrer Lösungs-PDF.`;
   return "";
 }
 // Editor: je Aufgabe eine Musterlösung (Lückentext, Weltkarte: ein Hinweis), Sachlage, acht Zeilen für Fachbegriffe
@@ -13452,7 +13534,7 @@ function soParse() {
   return { tasks, sachlage, terms };
 }
 function soAiFailText(e) {
-  const head = "Die KI konnte gerade keinen Lösungsteil vorschlagen", tail = " Sie können ihn selbst eintragen oder es später erneut versuchen.";
+  const head = "Die KI des Feibeitsblatts konnte gerade keinen Lösungsteil vorschlagen", tail = " Sie können ihn selbst eintragen, Claude fragen („Mit Claude schreiben“) oder es später erneut versuchen.";
   if (!(e instanceof ApiError)) return head + "." + tail;
   if (e.code === "ai_not_configured") return "Es ist kein KI-Dienst eingerichtet, der gerade genutzt werden kann. Bitte prüfen Sie die KI-Einstellungen – den Lösungsteil können Sie auch selbst eintragen." +
     (e.data && e.data.aiCode && e.serverMsg ? " Meldung: " + e.serverMsg : "");
@@ -13463,11 +13545,11 @@ function soAiFailText(e) {
   if (e.code === "ai_error") return head + " (Fehler beim KI-Dienst)." + tail + (e.serverMsg ? " Meldung: " + e.serverMsg : "");
   return head + "." + tail + " " + errMsg(e, "t");
 }
-// Laden (nach der Checkliste): Vorhandenes zeigen; sonst schlägt die KI vor, sobald es eine bestätigte Checkliste gibt
+// Laden (nach der Checkliste): Vorhandenes zeigen; sonst leer (Claude schreibt ihn über Unterricks, die Notlösung nur auf Klick)
 async function soOpen(run) {
   const box = $("so-box"), st = $("so-status");
   if (!CK || CK.run !== run || CK.mode === "analog") { box.classList.add("hidden"); return; }
-  SO = { run, loaded: false, ai: false, aiReady: CK.aiReady, final: null, draft: null, updatedAt: null, saving: "" };
+  SO = { run, loaded: false, ai: false, by: "", aiReady: CK.aiReady, final: null, draft: null, updatedAt: null, saving: "" };
   soDirty = false;
   box.classList.remove("hidden");
   $("so-list").textContent = ""; $("so-terms").textContent = ""; $("so-sach").value = ""; $("so-state").textContent = "";
@@ -13480,13 +13562,12 @@ async function soOpen(run) {
     SO.final = (c && c.final) || null; SO.draft = (c && c.draft) || null; SO.updatedAt = (c && c.updatedAt) || null; SO.aiReady = r.aiReady !== false;
     $("so-regen").classList.toggle("hidden", !SO.aiReady);
     const list = SO.draft || SO.final;
-    SO.ai = !!(list && list.ai);
+    SO.ai = !!(list && list.ai); SO.by = CK_BY_CLAUDE(list) ? "claude" : "";
     renderSoEditor(list);
     SO.loaded = true;
     if (list) { $("so-state").textContent = soStateText(SO.draft ? "draft" : "final"); setStatus(st, "", ""); soLock(false); return; }
-    if (CK.final && SO.aiReady) { await soSuggest(run, false); return; }   // Checkliste schon bestätigt: gleich vorschlagen
-    $("so-state").textContent = !SO.aiReady ? "Noch kein Lösungsteil. Gerade ist kein KI-Dienst nutzbar – Sie können ihn selbst eintragen."
-      : "Noch kein Lösungsteil. Bestätigen Sie zuerst die Checkliste – danach schlägt die KI Musterlösungen, Informationen zur Sachlage und Fachbegriffe vor, passend zu den Punkten der Checkliste.";
+    // nie ein automatischer Vorschlag einer anderen KI als Claude (Wunsch der Lehrkraft vom 03.12.2026)
+    $("so-state").textContent = "Noch kein Lösungsteil. Lassen Sie Claude die Musterlösungen, Informationen zur Sachlage und Fachbegriffe schreiben („Mit Claude schreiben“ oben – Claude schreibt sie zusammen mit der Checkliste), oder tragen Sie ihn selbst ein.";
     setStatus(st, "", "");
     soLock(false);
   } catch (e) {
@@ -13495,20 +13576,20 @@ async function soOpen(run) {
     $("so-save").disabled = true; $("so-regen").disabled = true;   // ohne den gespeicherten Stand nicht überschreiben
   }
 }
-// Die KI schlägt vor (force: neu, auch wenn schon etwas gespeichert ist) – Erfolg ersetzt den Editorinhalt, ein Fehlschlag lässt ihn stehen
+// Notlösung: die KI des Feibeitsblatts schlägt vor (force: neu, auch wenn schon etwas gespeichert ist) – Erfolg ersetzt den Editorinhalt, ein Fehlschlag lässt ihn stehen
 async function soSuggest(run, force) {
   const st = $("so-status"), ae = document.activeElement, back = ae === $("so-regen") || ae === $("so-save") ? ae : null;
   soLock(true);
-  setStatus(st, "Die KI schlägt den Lösungsteil vor … das kann eine Minute dauern.", "busy");
+  setStatus(st, "Die KI des Feibeitsblatts schlägt den Lösungsteil vor (Notlösung) … das kann eine Minute dauern.", "busy");
   try {
     const r = await TA(soPath(CK.code), { method: "POST", body: Object.assign(force ? { force: true } : {}, CK.grade ? { grade: CK.grade } : {}), timeout: 180000 });
     if (!analogStillWanted(run)) return;
     SO.final = r.final || null; SO.draft = r.draft || null;
     const list = r.draft || r.final || null;
-    SO.ai = !!(list && list.ai);
+    SO.ai = !!(list && list.ai); SO.by = CK_BY_CLAUDE(list) ? "claude" : "";
     renderSoEditor(list); soDirty = false;
     $("so-state").textContent = soStateText(r.draft ? "draft" : r.final ? "final" : "");
-    setStatus(st, r.generated ? "Die KI hat einen Lösungsteil vorgeschlagen." : "", r.generated ? "ok" : "");
+    setStatus(st, r.generated ? "Die KI des Feibeitsblatts hat einen Lösungsteil vorgeschlagen (Notlösung, nicht Claude)." : "", r.generated ? "ok" : "");
   } catch (e) {
     if (handleAuthError(e) || !analogStillWanted(run)) return;
     setStatus(st, soAiFailText(e), "bad");
@@ -13519,11 +13600,11 @@ async function soSuggest(run, force) {
     }
   }
 }
-// Checkliste gerade bestätigt: gibt es noch keinen Lösungsteil, schlägt die KI ihn jetzt vor (passend zu den bestätigten Punkten)
+// Checkliste gerade bestätigt: den Lösungsteil laden, falls noch nicht geschehen (kein automatischer Vorschlag – Claude schreibt ihn über
+// Unterricks, die KI des Feibeitsblatts nur auf Klick als Notlösung)
 function soAfterCk(run) {
   if (!SO || SO.run !== run || !analogStillWanted(run)) return;
-  if (!SO.loaded) { soOpen(run); return; }
-  if (!SO.final && !SO.draft && !soDirty && SO.aiReady) soSuggest(run, false);
+  if (!SO.loaded) soOpen(run);
 }
 async function soSave() {
   if (!SO || !SO.loaded || !CK) return;
@@ -13534,7 +13615,7 @@ async function soSave() {
   setStatus(st, "Der Lösungsteil wird gespeichert …", "busy");
   soLock(true); so.saving = "put";
   let r;
-  try { r = await TA(soPath(code), { method: "PUT", body: { ai: so.ai, tasks: parsed.tasks, sachlage: parsed.sachlage, terms: parsed.terms } }); }
+  try { r = await TA(soPath(code), { method: "PUT", body: Object.assign({ ai: so.ai }, so.ai && so.by === "claude" ? { by: "claude" } : {}, { tasks: parsed.tasks, sachlage: parsed.sachlage, terms: parsed.terms }) }); }
   catch (e) {
     so.saving = "";
     if (handleAuthError(e) || !analogStillWanted(run)) return;
@@ -13562,7 +13643,7 @@ $("so-save").addEventListener("click", async () => {
 $("so-regen").addEventListener("click", async () => {
   if (!CK || !SO || !SO.loaded) return;
   const run = CK.run;
-  if ((SO.final || SO.draft || soDirty) && !(await askConfirm({ title: "Lösungsteil neu vorschlagen lassen?", text: "Die KI schlägt den Lösungsteil neu vor; ihr Vorschlag ersetzt, was jetzt im Editor steht. Ein bestätigter Lösungsteil bleibt gültig, bis Sie wieder bestätigen.", ok: "Neu vorschlagen", cancel: "Abbrechen" }))) return;
+  if ((SO.final || SO.draft || soDirty) && !(await askConfirm({ title: "Notlösung: Lösungsteil ohne Claude vorschlagen lassen?", text: "Die KI des Feibeitsblatts (nicht Claude) schlägt den Lösungsteil neu vor; ihr Vorschlag ersetzt, was jetzt im Editor steht. Ein bestätigter Lösungsteil bleibt gültig, bis Sie wieder bestätigen.", ok: "Neu vorschlagen", cancel: "Abbrechen" }))) return;
   if (!analogStillWanted(run)) return;
   await soSuggest(run, true);
 });
@@ -13570,13 +13651,13 @@ $("so-regen").addEventListener("click", async () => {
 /* PDF „Analoges Arbeitsblatt“ (ohne Bibliothek, gleiche Bausteine wie die übrigen PDF-Dateien): A4, Ränder 50 pt links/rechts, 56 oben,
  * 60 unten (Fußzeile); Helvetica in vier Schnitten (WinAnsi; die schrägen Schnitte haben die Breiten der geraden); Inhalts-Streams
  * mit FlateDecode. Kopf: Titel, Hinweiskasten (Code und Adresse der digitalen Fassung als Link; der Satz zur KI-Rückmeldung nur, wenn
- * das Blatt Aufträge an die KI hat und ein KI-Dienst nutzbar ist), Zeile für Name, Klasse und Datum. Je Aufgabe: Aufgabenstellung
+ * das Blatt KI-Feedback hat und ein KI-Dienst nutzbar ist), Zeile für Name, Klasse und Datum. Je Aufgabe: Aufgabenstellung
  * (formatiert), Bilder, Material mit grauer Linie links (Links als Adresse – nie der Linktext), YouTube-Videos (je Video ein unteilbarer
  * Block: QR-Code zu youtubeUrl(v), rechts daneben „Video auf YouTube (Google)“ und der Titel, darunter die Adresse in Courier als Link –
  * nie ein Vorschaubild, nie youtube-nocookie), Namen der PDF-Dateien, dann der Platz
  * für die Antwort: Schreiblinien (ANALOG_LINES × ANALOG_LINE_PT), Tabelle (je Zeile zwei Schreibzeilen, Kopf auf jeder Seite) oder
  * Umrisskarte aus WORLD_MAP mit nummerierter Liste der Karten. Am Ende der QR-Code zur Checkliste (nur mit gespeicherten Punkten).
- * Keine Abgaben, keine Aufträge an die KI, keine Checkliste selbst. */
+ * Keine Abgaben, keine Vorschläge für die Checkliste, keine Checkliste selbst. */
 const ANALOG_LINES = 8, ANALOG_LINE_PT = 24;   // Schreiblinien je Textaufgabe: Abstand 24 pt ≈ 8,5 mm (Handschrift etwa in Schriftgröße 14)
 const ANALOG_PHOTO_PT = 220;   // Foto-Aufgabe: Rahmen zum Zeichnen oder Einkleben (≈ 7,8 cm hoch)
 const ANALOG_ROW_PT = 2 * ANALOG_LINE_PT;      // Tabellenzeile: Platz für zwei Zeilen Handschrift
@@ -14224,8 +14305,8 @@ async function addPdfFiles(tr, files) {
         let buf;
         try { buf = new Uint8Array(await f.arrayBuffer()); } catch (e) { throw new Error("Die Datei konnte nicht gelesen werden."); }
         if (String.fromCharCode.apply(null, buf.subarray(0, 5)) !== "%PDF-") throw new Error("Das ist keine PDF-Datei (erlaubt sind nur PDF-Dateien).");
-        const kind = await feibeitsblattPdfKind(buf);   // Schüler:innen bekämen sonst die Aufträge an die KI bzw. fremde Angaben
-        if (kind === "sheet") throw new Error("Das ist eine gesicherte Feibeitsblatt-Datei – sie enthält die Aufträge an die KI und darf nicht an Schüler:innen gehen. Zum Wiederverwenden: „Feibeitsblatt aus PDF-Datei laden“ in der Übersicht.");
+        const kind = await feibeitsblattPdfKind(buf);   // Schüler:innen bekämen sonst die Vorschläge für die Checkliste bzw. fremde Angaben
+        if (kind === "sheet") throw new Error("Das ist eine gesicherte Feibeitsblatt-Datei – sie enthält Ihre Vorschläge für die Checkliste und darf nicht an Schüler:innen gehen. Zum Wiederverwenden: „Feibeitsblatt aus PDF-Datei laden“ in der Übersicht.");
         if (kind === "draft") throw new Error("Das ist ein Zwischenstand von Schüler:innen mit persönlichen Angaben – bitte nicht als Material anhängen.");
         if (kind === "escape") throw new Error("Das ist eine Überblick-PDF aus einem Escape-Room mit persönlichen Angaben von Schüler:innen – bitte nicht als Material anhängen.");
         tr._files.push({ blob: new Blob([buf], { type: "application/pdf" }), name: safeFileName(f.name), size: buf.length }); T.builderDirty = true;
@@ -14313,13 +14394,13 @@ function answerEditor(tr, init) {
   const addItem = h("button", { type: "button", class: "btn ghost small bitem-add", text: "+ Karte hinzufügen" });
   const stat = h("span", { class: "fhint bitem-stat", role: "status", "aria-live": "polite" });
   const map = h("div", { class: "bans-map" }, [
-    h("p", { class: "fhint", text: `Jede Karte bekommt eine Bezeichnung, auf Wunsch einen Hinweis und ein Bild, dazu ein oder mehrere richtige Länder (eines genügt). Höchstens ${ANS_LIMITS.items} Karten mit je ${ANS_LIMITS.countries} Ländern. Die Seite zeigt den Schüler:innen die Länder nicht (wer sich technisch auskennt, kann sie aber herausfinden) – nur, ob ihre Zuordnung stimmt. Diese Aufgabe geht nicht an die KI und braucht deshalb keinen Auftrag an die KI.` }),
+    h("p", { class: "fhint", text: `Jede Karte bekommt eine Bezeichnung, auf Wunsch einen Hinweis und ein Bild, dazu ein oder mehrere richtige Länder (eines genügt). Höchstens ${ANS_LIMITS.items} Karten mit je ${ANS_LIMITS.countries} Ländern. Die Seite zeigt den Schüler:innen die Länder nicht (wer sich technisch auskennt, kann sie aber herausfinden) – nur, ob ihre Zuordnung stimmt. Diese Aufgabe geht nicht an die KI und braucht keine Checkliste.` }),
     list, h("div", { class: "bimg-row" }, [addItem, stat])]);
   // Foto oder Zeichnung: keine weiteren Angaben – was zu sehen sein soll, steht in der Aufgabenstellung
   const photo = h("div", { class: "bans-photo" }, [h("p", { class: "fhint", text: `Die Schüler:innen nehmen ein Foto auf (auf Handy und Tablet direkt mit der Kamera) oder wählen ein Bild aus – z. B. ihr Plakat oder einen Screenshot. ` +
     `Sie können auch direkt im Feibeitsblatt auf einer weißen Fläche zeichnen (Finger, Stift oder Maus; fünf Farben, Radierer) – z. B. ein Schaubild. Abgegeben wird genau ein Bild. Schreiben Sie in die Aufgabenstellung, was darauf zu sehen sein soll. ` +
     `Der Browser verkleinert das Bild (längste Seite ${PHOTO_MAX_SIDE} Pixel, höchstens ${Math.round(PHOTO_MAX_BYTES / 1024)} KB) und gibt es nur verschlüsselt mit der Abgabe an Sie; Sie sehen es in der Übersicht und in der Lösungs-PDF. ` +
-    `Höchstens ${ANS_LIMITS.photoTasks} Foto-Aufgaben je Feibeitsblatt. Diese Aufgabe geht nicht an die KI und braucht deshalb keinen Auftrag an die KI.` })]);
+    `Höchstens ${ANS_LIMITS.photoTasks} Foto-Aufgaben je Feibeitsblatt. Das Bild geht nie an eine KI; ein KI-Feedback gibt es dazu nicht. Was auf dem Bild zu sehen sein soll, können Sie rechts als Vorschläge für die Checkliste eintragen – die Punkte stehen in der Lösungs-PDF.` })]);
   // Lückentext (Block GAP): Variante – mit Bausteinen oder ohne Vorgaben (bewusst ohne Vorauswahl: die Lehrkraft wählt nach der
   // Schwierigkeit) –, der Text mit Lücken in eckigen Klammern und – nur mit Bausteinen – Ablenker
   answerEditor.seq = (answerEditor.seq || 0) + 1;
@@ -14461,11 +14542,14 @@ const taskRowsOf = () => Array.from($("b-rows").children).filter((r) => !r._box)
 const boxRowsOf = () => Array.from($("b-rows").children).filter((r) => r._box);
 const renumberOf = (tr) => taskRowsOf().indexOf(tr) + 1 || taskRowsOf().length + 1;
 const NO_SOL_TEXT = {
-  map: "Für die Weltkarten-Zuordnung gibt es keinen Auftrag an die KI: Die richtigen Länder stehen bei den Karten links, und diese Aufgabe geht nicht an die KI.",
-  photo: "Für eine Foto-Aufgabe gibt es keinen Auftrag an die KI: Das Foto bzw. die Zeichnung geht nie an die KI – nur Sie sehen das Bild (in der Übersicht und in der Lösungs-PDF).",
+  map: "Für die Weltkarten-Zuordnung gibt es keine Checkliste: Die richtigen Länder stehen bei den Karten links – die Schüler:innen prüfen ihre Zuordnungen direkt auf der Karte.",
 };
-// Lückentext: der Auftrag an die KI bleibt (optional) – die Lösungen bekommt sie ohnehin
-const GAP_SOL_TEXT = "Beim Lückentext optional: Die Lösungen bekommt die KI automatisch. Hier können Sie ergänzen, worauf sie zusätzlich achten soll – z. B. auf die Rechtschreibung.";
+// Foto: das Feld bleibt (die Punkte stehen in der Lösungs-PDF); Lückentext: optional – geprüft wird je Lücke mit den Lösungen
+const NOTE_SOL_TEXT = {
+  photo: "Foto oder Zeichnung: Beschreiben Sie, was auf dem Bild zu sehen sein soll. Die Punkte stehen in der Lösungs-PDF; das Bild selbst geht nie an eine KI, ein KI-Feedback gibt es dazu nicht.",
+  gap: "Beim Lückentext gibt es keine Checkliste – geprüft wird jede Lücke mit Ihren Lösungen. Optional können Sie hier ergänzen, worauf bei der Prüfung zusätzlich geachtet werden soll – z. B. auf die Rechtschreibung.",
+};
+const GAP_SOL_TEXT = NOTE_SOL_TEXT.gap;
 function addRow(text, solution, images, material, files, answer, textFmt, videos) {
   const tb = $("b-rows");
   const dirty = () => { T.builderDirty = true; };
@@ -14473,7 +14557,7 @@ function addRow(text, solution, images, material, files, answer, textFmt, videos
   // wenn etwas formatiert oder verlinkt ist – das Modell als textFmt
   const q = fmtEditor({ cls: "bq-edit", barCls: "bq-bar", placeholder: "Aufgabenstellung …", barLabel: "Formatierung der Aufgabenstellung", model: textFmt, text, onInput: dirty });
   const qEd = q.ed;
-  const ta2 = h("textarea", { class: "grow s", rows: "3", maxlength: "8000", placeholder: "Worauf soll die KI beim Feedback achten? z. B. „Achte darauf, ob die Antwort begründet ist und die Fachbegriffe richtig verwendet.“", spellcheck: "true" });
+  const ta2 = h("textarea", { class: "grow s", rows: "3", maxlength: "8000", placeholder: "Was soll eine gute Antwort enthalten? Eine Zeile je Punkt, z. B. „nennt die Fotosynthese“ – Claude macht daraus konkrete Punkte der Checkliste und ergänzt, was fehlt.", spellcheck: "true" });
   ta2.value = solution || "";
   const l1 = h("span", { class: "rowlbl" }), l2 = h("label", { class: "rowlbl" });
   l1.addEventListener("click", () => qEd.focus());   // wie ein <label>: Klick setzt den Cursor in den Editor
@@ -14510,9 +14594,9 @@ function addRow(text, solution, images, material, files, answer, textFmt, videos
     h("td", { class: "act" }, [h("div", { class: "acts" }, [up, down, del])])
   ]);
   tr._l1 = l1; tr._l2 = l2;
-  // Weltkarte und Foto: kein Auftrag an die KI (das Feld ist verborgen, b-gen sendet "") – stattdessen der Grund
+  // Weltkarte: keine Vorschläge für die Checkliste (das Feld ist verborgen, b-gen sendet "") – stattdessen der Grund; Foto und Lückentext: mit Hinweis
   tr._solSync = (kind) => {
-    const why = NO_SOL_TEXT[kind] || "", note = why || (kind === "gap" ? GAP_SOL_TEXT : "");   // Lückentext: Feld bleibt, mit Hinweis
+    const why = NO_SOL_TEXT[kind] || "", note = why || NOTE_SOL_TEXT[kind] || "";
     ta2.classList.toggle("hidden", !!why); noSol.classList.toggle("hidden", !note);
     if (note && noSol.textContent !== note) noSol.textContent = note;
   };
@@ -14541,7 +14625,7 @@ function addRow(text, solution, images, material, files, answer, textFmt, videos
   del.addEventListener("click", async () => {
     const hasMat = !!matEd.textContent.trim(), hasFiles = tr._images.length || tr._files.length || tr._videos.length, hasAns = tr._ans.type !== "text";
     if (taskRowsOf().length <= 1 && !hasFiles && !hasMat && !hasAns) { qEd._clear(); ta2.value = ""; growAll(); return; }
-    if ((qEd.textContent.trim() || ta2.value.trim() || hasFiles || hasMat || hasAns) && !(await askConfirm({ title: "Zeile entfernen?", text: "Aufgabenstellung, Auftrag an die KI, Material, Videos, Bilder, PDF-Dateien und Antwortart dieser Zeile werden entfernt.", ok: "Entfernen", cancel: "Abbrechen", danger: true }))) return;
+    if ((qEd.textContent.trim() || ta2.value.trim() || hasFiles || hasMat || hasAns) && !(await askConfirm({ title: "Zeile entfernen?", text: "Aufgabenstellung, Vorschläge für die Checkliste, Material, Videos, Bilder, PDF-Dateien und Antwortart dieser Zeile werden entfernt.", ok: "Entfernen", cancel: "Abbrechen", danger: true }))) return;
     tr._images.forEach((im) => URL.revokeObjectURL(im.url));
     tr._ans.items.forEach((it) => { if (it.img) URL.revokeObjectURL(it.img.url); });
     if (taskRowsOf().length <= 1) {
@@ -14651,7 +14735,7 @@ function renumber() {
     q.id = "bq-" + n; s.id = "bs-" + n;
     const l1 = tr._l1, l2 = tr._l2;
     l1.id = "bql-" + n; l1.textContent = "Aufgabe " + n; q.setAttribute("aria-labelledby", l1.id);   // Editor ohne <label for>: Name per aria-labelledby
-    l2.htmlFor = s.id; l2.textContent = "Auftrag an die KI " + n;
+    l2.htmlFor = s.id; l2.textContent = "Vorschläge für die Checkliste " + n;
     tr._ansSel.id = "bt-" + n; tr._ansLbl.htmlFor = tr._ansSel.id; tr._ansLbl.textContent = `Antwortart ${n}`;
     tr._colsIn.id = "bc-" + n; tr._colsLbl.htmlFor = tr._colsIn.id; tr._colsLbl.textContent = "Spaltenüberschriften";
     tr._rowsIn.id = "br-" + n; tr._rowsLbl.htmlFor = tr._rowsIn.id; tr._rowsLbl.textContent = "Zeilen";
@@ -14747,7 +14831,7 @@ $("b-gen").addEventListener("click", async () => {
     const q = tr._qEd, s = tr.querySelector("textarea.s:not(.measure)"), ans = tr._ans;
     const qModel = serializeMaterial(q, { keepIndent: true }), text = fmtPlain(qModel), imgs = tr._images || [], pdfs = tr._files || [], material = serializeMaterial(tr._matEd);
     const vids = cleanVideos(tr._videos);   // YouTube-Videos: nur Kennung, Startzeit und Titel
-    const solution = NO_AI_KINDS.has(ans.type) ? "" : s.value.trim();   // Auftrag an die KI (Weltkarte und Foto: keiner)
+    const solution = ans.type === "map" ? "" : s.value.trim();   // Vorschläge für die Checkliste (Weltkarte: keine)
     if (!text && !solution && !imgs.length && !pdfs.length && !vids.length && !material.length && ans.type === "text") return;     // leere Zeilen weglassen
     if (!text && !bad) { bad = q; err.textContent = `Zeile ${i + 1}: Bitte eine Aufgabenstellung eintragen.`; q.classList.add("invalid"); }
     // Antwortart prüfen (dieselben Grenzen wie der Server)
@@ -14855,7 +14939,7 @@ $("b-gen").addEventListener("click", async () => {
     if (boxLost) liveFill(boxNote, boxNote, "Die Infokästen wurden vom Server nicht gespeichert – bitte die Seite neu laden.", () => !$("b-result").classList.contains("hidden"));
     else { boxNote.textContent = ""; boxNote.classList.add("hidden"); }
     T.sel = r.code;
-    // Checkliste gleich beim Anlegen: die KI schlägt vor, die Lehrkraft bestätigt (parallel zu den Uploads; nur die eben gesendeten Texte)
+    // Checkliste gleich beim Anlegen: vorausgefüllt mit den Vorschlägen, Claude schreibt über Unterricks, die Lehrkraft bestätigt (nur die eben gesendeten Texte)
     $("b-ck").classList.remove("hidden");
     $("b-ck-intro").textContent = resEsc ? B_CK_INTRO_ESC : B_CK_INTRO;   // Escape-Room-Finale: kein analoges Arbeitsblatt, kein QR-Code
     ckEditorOpen(r.code, { title: $("b-res-title").textContent, tasks: tasks.map((t) => ({ text: t.text, solution: t.solution, answer: t.answer })), escape: resEsc, grade }, "create");
@@ -15499,7 +15583,7 @@ window.addEventListener("beforeunload", (e) => {
 });
 
 /* ---------- Checkliste zum analogen Arbeitsblatt (Seite hinter dem QR-Code: Adresse mit #checkliste=CODE) ----------
- * Zeigt die gespeicherte Checkliste (GET /api/sheet/:code/checklist – nie den Entwurf, nie die Aufträge an die KI). Die Häkchen bleiben
+ * Zeigt die gespeicherte Checkliste (GET /api/sheet/:code/checklist – nie den Entwurf, nie die Vorschläge der Lehrkraft). Die Häkchen bleiben
  * nur auf diesem Gerät: localStorage feibeitsblatt:check:<CODE> = {t, sig, ticks: {n: [Index …]}}; ändern sich die Punkte (sig), beginnt
  * die Liste leer; Einträge ohne Änderung seit DRAFT_DAYS löscht die Seite beim Laden. Ohne Speicher funktioniert alles, nur ohne Erinnern. */
 const CHECK_PREFIX = "feibeitsblatt:check:";
