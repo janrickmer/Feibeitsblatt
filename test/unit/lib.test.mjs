@@ -111,10 +111,10 @@ test("validateSheetInput: trimming, defaults, limits", () => {
   rejectsWith(() => validateSheetInput({ tasks: [{ text: "a".repeat(4001) }] }), "bad_request");
   assert.equal(validateSheetInput({ tasks: [{ text: "a".repeat(4000), solution: "b".repeat(8000) }] }).tasks[0].solution.length, 8000);
   rejectsWith(() => validateSheetInput({ tasks: [{ text: "a", solution: "b".repeat(8001) }] }), "bad_request");
-  assert.throws(() => validateSheetInput({ tasks: [{ text: "a", solution: "b".repeat(8001) }] }), { message: "Aufgabe 1: Der Auftrag an die KI ist zu lang (höchstens 8000 Zeichen)." });
+  assert.throws(() => validateSheetInput({ tasks: [{ text: "a", solution: "b".repeat(8001) }] }), { message: "Aufgabe 1: Die Vorschläge für die Checkliste sind zu lang (höchstens 8000 Zeichen)." });
   rejectsWith(() => validateSheetInput({ title: "t".repeat(201), tasks: [{ text: "a" }] }), "bad_request");
   rejectsWith(() => validateSheetInput({ tasks: [{ text: "a", solution: 5 }] }), "bad_request");
-  assert.throws(() => validateSheetInput({ tasks: [{ text: "a", solution: 5 }] }), { message: "Aufgabe 1: Der Auftrag an die KI muss ein Text sein." });
+  assert.throws(() => validateSheetInput({ tasks: [{ text: "a", solution: 5 }] }), { message: "Aufgabe 1: Die Vorschläge für die Checkliste müssen ein Text sein." });
   rejectsWith(() => validateSheetInput({ tasks: "a" }), "bad_request");
   assert.equal(validateSheetInput({ tasks: [{ text: "a\u0000b\u0007" }] }).tasks[0].text, "ab");
 });
@@ -485,13 +485,13 @@ test("map checks: SHA-256 of code|item|country, never countries in public answer
 });
 
 /* ---------- Antwortart Foto ---------- */
-test("Antwortart Foto: {type:\"photo\"} ohne weitere Felder, kein Auftrag an die KI, höchstens LIMITS.photoTasks je Blatt", () => {
+test("Antwortart Foto: {type:\"photo\"} ohne weitere Felder, Vorschläge für die Checkliste bleiben, höchstens LIMITS.photoTasks je Blatt", () => {
   assert.deepEqual(validateAnswerSpec({ type: "photo" }, 1), { type: "photo" });
   assert.deepEqual(validateAnswerSpec({ type: "photo", hint: "Plakat", maxBytes: 1, columns: ["x"] }, 2), { type: "photo" });   // unbekannte Felder entfallen
   assert.throws(() => validateAnswerSpec({ type: "foto" }, 3), { message: "Aufgabe 3: Unbekannte Antwortart (möglich: Textfeld, Tabelle, Weltkarten-Zuordnung, Foto, Lückentext)." });
   assert.deepEqual([...NO_AI_ANSWER_TYPES].sort(), ["map", "photo"]);
-  const r = validateSheetInput({ tasks: [{ text: "Fotografiere dein Plakat.", solution: "geheimer Auftrag", answer: { type: "photo", extra: 1 } }, { text: "Erkläre es.", solution: "Begründung" }] });
-  assert.deepEqual(r.tasks[0], { text: "Fotografiere dein Plakat.", solution: "", answer: { type: "photo" } });   // Foto: nie ein Auftrag an die KI
+  const r = validateSheetInput({ tasks: [{ text: "Fotografiere dein Plakat.", solution: "Plakat mit Überschrift", answer: { type: "photo", extra: 1 } }, { text: "Erkläre es.", solution: "Begründung" }] });
+  assert.deepEqual(r.tasks[0], { text: "Fotografiere dein Plakat.", solution: "Plakat mit Überschrift", answer: { type: "photo" } });   // Foto: Vorschläge für die Checkliste bleiben (seit 03.12.2026; das Bild geht nie an eine KI)
   assert.deepEqual(r.tasks[1], { text: "Erkläre es.", solution: "Begründung" });
   const photos = (n) => Array.from({ length: n }, (_, k) => ({ text: "Foto " + (k + 1), answer: { type: "photo" } }));
   assert.equal(validateSheetInput({ tasks: [...photos(LIMITS.photoTasks), { text: "Text" }] }).tasks.length, LIMITS.photoTasks + 1);
@@ -720,7 +720,7 @@ test("Lückentext: Varianten, Grenzen, Synonyme nur ohne Vorgaben, Ablenker nur 
   bad({ type: "gap", mode: "bank", parts: ["a", "b"], gaps: [{ a: "x" }], extra: Array(LIMITS.gapExtra + 1).fill("y") }, "Höchstens " + LIMITS.gapExtra + " Ablenker.");
   bad({ type: "gap", mode: "free", parts: Array(LIMITS.gapCount + 2).fill(""), gaps: Array(LIMITS.gapCount + 1).fill({ a: "x" }) }, "Der Lückentext hat zu viele Lücken (höchstens " + LIMITS.gapCount + ").");
   bad({ type: "gap", mode: "free", parts: ["x".repeat(LIMITS.gapText), ""], gaps: [{ a: "y" }] }, "Der Lückentext ist zu lang (höchstens " + LIMITS.gapText + " Zeichen).");
-  // ein Blatt mit Lückentext behält den Auftrag an die KI (anders als Weltkarte und Foto)
+  // ein Blatt mit Lückentext behält die Vorschläge für die Checkliste (anders als die Weltkarte)
   const sheet = validateSheetInput({ title: "T", tasks: [{ text: "Fülle aus.", solution: "Achte auf die Rechtschreibung.", answer: free }] });
   assert.equal(sheet.tasks[0].solution, "Achte auf die Rechtschreibung.");
   // Ausgabe: Lehrkraft alles, Schüler:innen nie die Lösungen – mit Bausteinen alphabetisch samt Ablenkern

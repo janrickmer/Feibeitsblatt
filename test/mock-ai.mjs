@@ -52,7 +52,7 @@ export function parsePrompt(text) {
   for (let i = 1; i < parts.length; i += 2) {
     const seg = parts[i + 1], nr = Number(parts[i]);
     const points = grab(seg, "Checkliste \\(Punkte").split("\n").map((l) => l.replace(/^\d+\.\s*/, "").trim()).filter(Boolean);
-    out.push({ nr, task: grab(seg, "Aufgabenstellung:"), material: grab(seg, "Material zur Aufgabe"), solution: grab(seg, "Erwartungen der Lehrkraft"),
+    out.push({ nr, task: grab(seg, "Aufgabenstellung:"), material: grab(seg, "Material zur Aufgabe"), solution: grab(seg, "Erwartungen der Lehrkraft") || grab(seg, "Vorschläge der Lehrkraft für die Checkliste"),
       points, answer: answers.has(nr) ? answers.get(nr) : "", gaps: gapSolutions(grab(seg, "Lösungen der Lehrkraft:")), asked: asked.get(nr) || null });
   }
   return out;
@@ -111,7 +111,7 @@ export function mockSolution(user) {
   const e = expectedSolution(nrs);
   return { aufgaben: e.tasks.map((t) => ({ nr: t.n, musterloesung: t.text })), sachlage: e.sachlage, fachbegriffe: e.terms.map((x) => ({ begriff: x.t, erklaerung: x.d })) };
 }
-// Checkliste: Punkte je Erwartungen der Lehrkraft (sonst je Aufgabenstellung) → [Punkt], so wie der Worker sie als Entwurf speichert
+// Checkliste: Punkte je Zeile der Vorschläge der Lehrkraft für die Checkliste (sonst je Aufgabenstellung) → [Punkt], so wie der Worker sie als Entwurf speichert
 // (normalizeChecklist: einzeilig wie cleanLine, ≤ 160 Zeichen, ohne Doppelte – Groß-/Kleinschreibung zählt nicht)
 const oneLine = (v) => String(v).normalize("NFC").replace(/[\t\n\r\v\f\u0085\u2028\u2029]/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim();
 export function expectedChecklist(solution) {

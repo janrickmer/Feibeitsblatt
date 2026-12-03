@@ -99,7 +99,8 @@ export async function openPage(browser, { clipboard = false } = {}) {
     const u = new URL(r.url());
     if (!u.pathname.startsWith("/api/")) return;
     const entry = { method: r.request().method(), path: u.pathname, query: u.search, status: r.status(), body: "", reqBody: r.request().postData() || "" };
-    entry.ready = r.text().then((b) => { entry.body = b; }, () => {});
+    // auth: der Bearer-Schlüssel der Lehrkraft (nur im Arbeitsspeicher des Tests – so stellt 7r nach, was Unterricks speichert)
+    entry.ready = Promise.all([r.text().then((b) => { entry.body = b; }, () => {}), r.request().allHeaders().then((h) => { entry.auth = h.authorization || ""; }, () => {})]);
     api.push(entry);
   });
   await page.goto("/");

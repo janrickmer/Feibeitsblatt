@@ -288,15 +288,17 @@ export function validateSheetInput(body, now = Date.now()) {
   const tasks = body.tasks.map((t, i) => {
     const n = i + 1;
     if (!isObj(t) || (typeof t.text !== "string" && t.textFmt == null)) throw new InputError("Aufgabe " + n + ": Aufgabenstellung fehlt.");
-    if (t.solution != null && typeof t.solution !== "string") throw new InputError("Aufgabe " + n + ": Der Auftrag an die KI muss ein Text sein.");
-    const answer = validateAnswerSpec(t.answer, n), noAi = !!answer && NO_AI_ANSWER_TYPES.has(answer.type);
+    if (t.solution != null && typeof t.solution !== "string") throw new InputError("Aufgabe " + n + ": Die Vorschläge für die Checkliste müssen ein Text sein.");
+    // solution (Name bleibt) = seit dem 03.12.2026 die Vorschläge der Lehrkraft für die Checkliste (früher „Auftrag an die KI“); nur die
+    // Weltkarte hat keine (keine Checkliste) – eine Foto-Aufgabe schon (die Punkte stehen in der Lösungs-PDF; das Bild geht nie an eine KI)
+    const answer = validateAnswerSpec(t.answer, n), noSol = !!answer && answer.type === "map";
     // textFmt = formatierte Aufgabenstellung (Läufe wie beim Material); der reine Text wird daraus abgeleitet – er geht an die KI
     // (ohne Link-Adressen), in die PDF-Dateien und an ältere Seiten. Gespeichert wird textFmt nur, wenn etwas formatiert oder verlinkt ist.
     const textFmt = validateTextFmt(t.textFmt, n);
-    const text = (textFmt.length ? materialText(textFmt) : cleanText(typeof t.text === "string" ? t.text : "")).trim(), solution = noAi ? "" : cleanText(t.solution || "").trim();   // solution = Auftrag an die KI; Weltkarte und Foto: keiner, kein KI-Feedback
+    const text = (textFmt.length ? materialText(textFmt) : cleanText(typeof t.text === "string" ? t.text : "")).trim(), solution = noSol ? "" : cleanText(t.solution || "").trim();
     if (!text) throw new InputError("Aufgabe " + n + ": Bitte eine Aufgabenstellung eintragen.");
     if (text.length > LIMITS.taskText) throw new InputError("Aufgabe " + n + ": Die Aufgabenstellung ist zu lang (höchstens " + LIMITS.taskText + " Zeichen).");
-    if (solution.length > LIMITS.solution) throw new InputError("Aufgabe " + n + ": Der Auftrag an die KI ist zu lang (höchstens " + LIMITS.solution + " Zeichen).");
+    if (solution.length > LIMITS.solution) throw new InputError("Aufgabe " + n + ": Die Vorschläge für die Checkliste sind zu lang (höchstens " + LIMITS.solution + " Zeichen).");
     const material = validateMaterial(t.material, n);
     const videos = validateVideos(t.videos, n);
     const task = { text, solution };
@@ -351,7 +353,7 @@ export const escapeOut = (id, name) => (typeof id === "string" && ESCAPE_ID_RE.t
  *   LIMITS.photoTasks je Blatt). Keine weiteren Felder (die Aufgabenstellung sagt, was fotografiert werden soll). */
 export const ITEM_ID_RE = /^[a-z0-9-]{1,40}$/;
 export const COUNTRY_ID_RE = /^\d{3}$/;
-// Antwortarten, die nie an die KI gehen: kein Auftrag an die KI (solution wird ""), kein KI-Feedback, kein Checklisten-Vorschlag
+// Antwortarten, die nie an die KI gehen: kein KI-Feedback (die Weltkarte hat auch keine Vorschläge für die Checkliste – solution wird "")
 export const NO_AI_ANSWER_TYPES = new Set(["map", "photo"]);
 const oneLine = (v) => cleanText(v).replace(/\s+/g, " ").trim();   // einzeilig: Leerraum und Zeilenumbrüche → ein Leerzeichen
 // Vorgaben einer Tabelle: null/fehlt = keine; sonst Zeilen aus Texten (bzw. null = offen) → bereinigt oder null, wenn alles leer ist
@@ -988,12 +990,15 @@ export function validateChecklist(raw, taskCount) {
     if (out.length > LIMITS.checkPoints) throw tooMany();
     byN.set(t.n, out);
   }
-  return { ai: raw.ai === true, ...(isGrade(raw.grade) ? { grade: raw.grade } : {}), tasks: Array.from({ length: taskCount }, (_, i) => ({ n: i + 1, points: byN.get(i + 1) || [] })) };
+  return { ai: raw.ai === true, ...byClaude(raw), ...(isGrade(raw.grade) ? { grade: raw.grade } : {}), tasks: Array.from({ length: taskCount }, (_, i) => ({ n: i + 1, points: byN.get(i + 1) || [] })) };
 }
-// Gespeicherte Checkliste (JSON-Text aus draft bzw. final) erneut prüfen → {v:1, ai, grade?, tasks} oder null (fehlt oder unlesbar)
+// by: "claude" = geht auf einen Vorschlag von Claude zurück (Unterricks, Wunsch der Lehrkraft vom 03.12.2026) – nur zusammen mit ai: true;
+// jeder andere Wert entfällt still (ältere Seiten schicken keinen)
+const byClaude = (raw) => (raw.ai === true && raw.by === "claude" ? { by: "claude" } : {});
+// Gespeicherte Checkliste (JSON-Text aus draft bzw. final) erneut prüfen → {v:1, ai, by?, grade?, tasks} oder null (fehlt oder unlesbar)
 export function checklistOut(text, taskCount) {
   if (typeof text !== "string" || !text) return null;
-  try { const c = validateChecklist(JSON.parse(text), taskCount); return { v: 1, ai: c.ai, ...(c.grade ? { grade: c.grade } : {}), tasks: c.tasks }; } catch { return null; }
+  try { const c = validateChecklist(JSON.parse(text), taskCount); return { v: 1, ai: c.ai, ...(c.by ? { by: c.by } : {}), ...(c.grade ? { grade: c.grade } : {}), tasks: c.tasks }; } catch { return null; }
 }
 
 /* ---------- Lösungsteil der Lösungs-PDF (Tabelle sheet_solutions, Spalten draft/final; Wunsch der Lehrkraft vom 02.12.2026) ----------
@@ -1037,7 +1042,7 @@ export function validateSolutionPart(raw, taskCount) {
     seen.add(k); terms.push({ t, d });
   }
   if (terms.length > LIMITS.terms) throw new InputError("Höchstens " + LIMITS.terms + " Fachbegriffe.");
-  return { ai: raw.ai === true, tasks: Array.from({ length: taskCount }, (_, i) => ({ n: i + 1, text: byN.get(i + 1) || "" })), sachlage, terms };
+  return { ai: raw.ai === true, ...byClaude(raw), tasks: Array.from({ length: taskCount }, (_, i) => ({ n: i + 1, text: byN.get(i + 1) || "" })), sachlage, terms };
 }
 // Gespeicherter Lösungsteil (JSON-Text) erneut prüfen → {v:1, ai, tasks, sachlage, terms} oder null
 export function solutionOut(text, taskCount) {

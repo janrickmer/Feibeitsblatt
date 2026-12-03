@@ -1,9 +1,11 @@
 # Feibeitsblatt
 
 Feibeitsblatt ist ein Schreibeditor für Arbeitsblätter im Stil des Feiditors. Sie als Lehrkraft legen Aufgaben
-an – je Aufgabe mit einem Auftrag an die KI, worauf es bei der Aufgabe ankommt – und erhalten dafür einen kurzen Code. Dabei
-schlägt die KI eine **Checkliste** vor (die Punkte, die eine gute Antwort erfüllt) und danach einen **Lösungsteil** (Musterlösungen,
-Informationen zur Sachlage, Fachbegriffe); Sie prüfen und bestätigen beides. Mit dem Code öffnen die Schüler:innen das
+an – je Aufgabe mit Ihren **Vorschlägen für die Checkliste** (was eine gute Antwort enthalten soll) – und erhalten dafür einen
+kurzen Code. **Claude** (in claude.ai, über Ihre Unterrichtsplattform Unterricks) schreibt daraus eine konkrete **Checkliste** (die
+Punkte, die eine gute Antwort erfüllt) und den **Lösungsteil** (Musterlösungen, Informationen zur Sachlage, Fachbegriffe); Sie
+prüfen und bestätigen beides – auch später bei einem bestehenden Blatt mit „Mit Claude überarbeiten“. Die KI des Feibeitsblatts
+schlägt beides nur noch auf Ihren Klick als Notlösung vor. Mit dem Code öffnen die Schüler:innen das
 Arbeitsblatt, schreiben ihre Antworten (Einfügen ist erlaubt – Sie sehen eingefügten Text markiert), lassen Rechtschreibung und Grammatik prüfen und
 holen sich (freiwillig) ein KI-Feedback: Die KI gleicht ihre Antwort mit Ihrer bestätigten Checkliste ab – erfüllte Punkte
 erscheinen grün mit Haken, fehlende rot mit einer Sanduhr. Das geht je Aufgabe bis zu fünfmal (beim Lückentext dreimal),
@@ -253,13 +255,13 @@ und auf der Seite „Impressum & Datenschutz“ (Link unten auf jeder Seite, sie
    richtige Wort. Es zählt der Inhalt, nicht der Wortlaut; Noten gibt es nie. Nach jeder Prüfung holt **„Ausführlichere Hinweise
    erhalten“** auf Wunsch einen kurzen Text der KI (höchstens fünf Sätze): warum die Punkte so gefärbt sind, was noch fehlt oder
    konkreter werden muss und was schon gut ist – bei lauter grünen Punkten ein kurzes Lob. Die richtige Lösung nennt er nur, wenn
-   der Auftrag der Lehrkraft es erlaubt. Danach heißt der Button der Aufgabe „Erneut prüfen lassen (noch k-mal)“ (zuletzt „Keine
+   die Lehrkraft es ausdrücklich erlaubt. Danach heißt der Button der Aufgabe „Erneut prüfen lassen (noch k-mal)“ (zuletzt „Keine
    KI-Prüfung mehr übrig“), der Button unten „Antworten erneut prüfen lassen“ (zuletzt „Keine KI-Prüfungen mehr übrig“) – er prüft
    alle Aufgaben, zu denen noch Prüfungen übrig sind. Gesendet werden nur Antworten, die nicht leer sind und sich seit der letzten
    Prüfung geändert haben („Du hast deine Antwort seit dem letzten KI-Feedback nicht verändert. Überarbeite sie zuerst – dann
    lohnt sich eine neue Prüfung.“). Schreibt jemand während der Anfrage in einem anderen Feld weiter, bleiben Fokus und Ansicht
    dort, und die Statuszeile meldet „Dein KI-Feedback zu Aufgabe n ist da – es steht unter deiner Antwort.“ Der Server gibt die
-   Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und Ihrem Auftrag an die KI weiter (siehe Schritt 3 für
+   Antworten zusammen mit den Aufgaben, dem Material, der Checkliste und Ihren Vorschlägen für die Checkliste weiter (siehe Schritt 3 für
    Lehrkräfte). Es läuft immer nur eine Anfrage: Solange sie läuft, sind alle Feedback-Buttons gesperrt, und nur die Felder der
    angefragten Aufgaben lassen sich nicht bearbeiten.
    Vor der **ersten** Prüfung einer Aufgabe fragt ein Dialog nach (z. B. „KI-Feedback zu Aufgabe 2 anfordern?“); er nennt den
@@ -469,31 +471,34 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    „Feibeitsblatt vom TT.MM.JJJJ“), wählen die **Jahrgangsstufe der Lerngruppe** (Pflichtfeld, 1 bis 13; nach Hessen G9:
    11 = Einführungsphase, 12 = Q1/Q2, 13 = Q3/Q4 – die KI schreibt Checkliste, Musterlösungen, Informationen zur Sachlage,
    Fachbegriffe und ihre Hinweise an die Schüler:innen in einer Sprache, die zu diesem Alter passt) und füllen eine Tabelle:
-   Spalte 1 „Aufgabenstellung“, Spalte 2 „Auftrag an die KI“. **Im Auftrag an die KI** schreiben Sie, worauf es bei dieser
-   Aufgabe ankommt: welche Inhalte, Begriffe oder Argumente zu einer guten Antwort gehören, welche Fehler häufig vorkommen
-   und worauf es nicht ankommt – gern in Stichpunkten; auch eine Musterlösung darf darin stehen. Daraus schlägt die KI nach
-   „Code generieren“ die Checkliste und den Lösungsteil vor (Schritt 4). Beim KI-Feedback gleicht die KI die Antworten nur mit
-   der **bestätigten Checkliste** ab – je Punkt erfüllt (grün) oder noch nicht (rot); Ihr Auftrag hilft ihr dabei als
-   Erwartung. Eigene Worte, Umschreibungen und andere passende Beispiele zählen genauso wie Ihre Formulierung. Auf Wunsch
-   erklärt die KI nach jeder Prüfung in höchstens fünf Sätzen, wie die Einfärbung zustande kommt und was noch fehlt; die
-   richtige Lösung – auch einzelne Begriffe oder Zahlen daraus – verrät sie dabei nur, wenn Ihr Auftrag es ausdrücklich
-   erlaubt (siehe [KI-Anbieter, „Was die KI tut“](#ki-anbieter)). Noten oder Punkte vergibt sie nie. Sie sieht nur Texte
-   (Aufgabenstellung, Material, Ihren Auftrag, die Checkliste und die Antwort, dazu als Zusammenhang die Infokästen des
+   Spalte 1 „Aufgabenstellung“, Spalte 2 „Vorschläge für die Checkliste“ (bis zum 02.12.2026 hieß sie „Auftrag an die KI“).
+   **In die Vorschläge** schreiben Sie, was eine gute Antwort enthalten soll – am besten eine Zeile je Punkt: welche Inhalte,
+   Begriffe, Beispiele oder Argumente vorkommen sollen. Daraus schreibt **Claude** nach „Code generieren“ eine **konkrete
+   Checkliste** (Schritt 4): Es übernimmt alle Ihre Vorschläge, macht jeden prüfbar und konkret – mit den erwarteten Inhalten,
+   z. B. „Du nennst den Anstieg der Mieten als Folge.“ statt „Du nennst zwei Folgen.“ – und ergänzt, was für eine gute Antwort
+   fehlt; dazu schreibt es die Musterlösungen. Beim KI-Feedback gleicht eine KI die Antworten nur mit der **bestätigten
+   Checkliste** ab – je Punkt erfüllt (grün) oder noch nicht (rot); Ihre Vorschläge helfen ihr dabei als Erwartung. Eigene
+   Worte, Umschreibungen und andere passende Beispiele zählen genauso wie Ihre Formulierung. Auf Wunsch erklärt die KI nach
+   jeder Prüfung in höchstens fünf Sätzen, wie die Einfärbung zustande kommt und was noch fehlt; die richtige Lösung – auch
+   einzelne Begriffe oder Zahlen daraus – verrät sie dabei nicht, außer Sie erlauben es in Ihren Vorschlägen ausdrücklich
+   (siehe [KI-Anbieter, „Was die KI tut“](#ki-anbieter)). Noten oder Punkte vergibt sie nie. Sie sieht nur Texte
+   (Aufgabenstellung, Material, Ihre Vorschläge, die Checkliste und die Antwort, dazu als Zusammenhang die Infokästen des
    Blattes), keine Bilder, Videos, PDF-Dateien oder Inhalte verlinkter Seiten.
-   Den Auftrag selbst sehen die Schüler:innen nicht, Checkliste und Hinweise beruhen aber darauf – schreiben Sie deshalb nichts
-   hinein, was geheim bleiben muss (z. B. für eine Klassenarbeit). Ohne Auftrag leitet die KI die Checkliste aus
-   Aufgabenstellung und Material ab. Beispiel zur Aufgabe „Erkläre, wozu Pflanzen Licht brauchen.“:
+   Ihre Vorschläge selbst sehen die Schüler:innen nicht, die Checkliste daraus aber schon (beim KI-Feedback und in der
+   Lösungs-PDF) – schreiben Sie deshalb nichts hinein, was geheim bleiben muss (z. B. für eine Klassenarbeit). Ohne Vorschläge
+   leitet Claude die Checkliste aus Aufgabenstellung und Material ab. Beispiel zur Aufgabe „Erkläre, wozu Pflanzen Licht
+   brauchen.“ (je eine Zeile):
 
-   > Eine gute Antwort erklärt, dass Licht die Energie für die Fotosynthese liefert und die Pflanze damit Zucker
-   > herstellt. Der Begriff „Fotosynthese“ soll fallen. Rechtschreibung ist hier nicht wichtig. Verrate die Lösung
-   > in den Hinweisen nicht.
+   > Licht liefert die Energie für die Fotosynthese
+   > Die Pflanze stellt damit Zucker her
+   > Der Begriff „Fotosynthese“ fällt
 
-   („Verrate die Lösung nicht“ gilt für die Hinweise während der Bearbeitung; die Checkliste formuliert die KI dann allgemein,
-   die Musterlösung in der Lösungs-PDF nennt die Lösung trotzdem vollständig – die sehen die Schüler:innen erst nach der Abgabe.)
+   Bei Blättern, die vor dem 03.12.2026 angelegt wurden, steht in diesem Feld noch Ihr früherer Auftrag an die KI; er gilt
+   genauso als Vorschlag für die Checkliste.
 
    Hier dürfen Sie Text einfügen. Zeilen lassen sich hinzufügen, entfernen und verschieben (1 bis 30 Aufgaben). **KI-Feedback
    gibt es zu Text- und Tabellenaufgaben nur mit bestätigter Checkliste** (Entscheidung der Lehrkraft vom 02.12.2026: „Kein KI-Feedback
-   bis zur Bestätigung“), zu Lückentexten immer, zu Weltkarten-Zuordnungen und Fotos nie; ob ein Auftrag eingetragen ist,
+   bis zur Bestätigung“), zu Lückentexten immer, zu Weltkarten-Zuordnungen und Fotos nie; ob Vorschläge eingetragen sind,
    entscheidet darüber nicht. Haben mindestens zwei Aufgaben KI-Feedback, steht bei ihnen für die Schüler:innen zusätzlich
    der Button „KI-Feedback nur zu dieser Aufgabe“ (siehe [So arbeiten Schüler:innen, Schritt 6](#so-arbeiten-schülerinnen)) –
    je Aufgabe gibt es bis zu fünf Prüfungen (beim Lückentext drei), egal über welchen Button.
@@ -571,7 +576,7 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    oder mehrere richtige Länder (höchstens 10, eines davon genügt), die Sie über die deutschen Ländernamen suchen; alle
    Weltkarten-Aufgaben eines Blattes zusammen haben höchstens 400 richtige Länder. Karten lassen sich verschieben und
    entfernen; jede Karte braucht eine eigene Bezeichnung und mindestens ein Land, das auf der Weltkarte anklickbar ist.
-   Diese Antwortart braucht keinen Auftrag an die KI und geht nicht an die KI. Die Kartenbilder verkleinert der Browser
+   Diese Antwortart hat keine Vorschläge für die Checkliste und keine Checkliste und geht nicht an die KI. Die Kartenbilder verkleinert der Browser
    auf höchstens 400 Pixel; sie zählen nicht zu den fünf Bildern je Aufgabe, aber zur Speichergrenze von 12 MB je
    Blatt. Die richtigen Länder gibt der Server den Schüler:innen nie im Klartext, sondern nur als Prüfwerte (SHA-256
    aus Code, Karte und Land) – wer sich auskennt, kann diese mit etwas Aufwand allen Ländern zuordnen; geheim ist die
@@ -580,10 +585,10 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    fünf Farben, Radierer); abgegeben wird genau ein Bild. Was darauf zu sehen sein soll, schreiben Sie in die
    Aufgabenstellung – weitere Angaben gibt es nicht. Der Browser verkleinert das Bild (längste Seite 1280 Pixel, je höchstens 200 KB, bei drei Foto-Aufgaben je etwa 133 KB)
    und gibt es nur verschlüsselt mit der Abgabe an Sie; höchstens drei Foto-Aufgaben je Blatt, weil alle Fotos in den
-   einen verschlüsselten Umschlag der Abgabe passen müssen. Auch diese Antwortart braucht keinen Auftrag an die KI und
-   geht nie an die KI (ein vorher eingetragener Auftrag wird verworfen); KI-Feedback gibt es dazu nicht. Eine Checkliste
-   (was auf dem Bild zu sehen sein soll) und eine Musterlösung (was ein gelungenes Ergebnis zeigt) schlägt die KI trotzdem vor
-   (Schritt 4) – beides steht nur in der Lösungs-PDF unter dem Bild. Beim **Lückentext** wählen Sie zuerst die Variante
+   einen verschlüsselten Umschlag der Abgabe passen müssen. Das Bild geht nie an eine KI; KI-Feedback gibt es dazu nicht.
+   In die Vorschläge für die Checkliste schreiben Sie hier, was auf dem Bild zu sehen sein soll; daraus schreibt Claude eine
+   Checkliste und eine Musterlösung (was ein gelungenes Ergebnis zeigt, Schritt 4) – beides steht nur in der Lösungs-PDF unter
+   dem Bild. Beim **Lückentext** wählen Sie zuerst die Variante
    nach der Schwierigkeit – **mit Bausteinen** (leichter: die Schüler:innen setzen vorgegebene Wörter ein; unter „Ablenker“
    optional falsche Bausteine) oder **ohne Vorgaben** (schwerer: sie finden die Wörter selbst) – und schreiben dann den Text mit
    jeder Lösung in eckigen Klammern: „Die Hauptstadt von Frankreich ist [Paris].“ Ohne Vorgaben hängen Sie weitere richtige
@@ -592,8 +597,8 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    das KI-Feedback, und zwar immer (eine Checkliste brauchen Sie hier nicht): Jede Lücke ist ein Punkt; es gibt drei Prüfungen,
    nach der dritten wird bei falschen Lücken das richtige Wort vorgesagt. Was sich ohne KI entscheiden lässt, entscheidet der
    Server selbst (Ihr Wort, ohne Groß- und Kleinschreibung: richtig; leer oder ein anderer Baustein: falsch); nur andere Wörter
-   ohne Vorgaben beurteilt die KI – sie bekommt dafür Ihre Lösungen. Ein Auftrag an die KI ist hier optional (z. B. „Achte auf
-   die Rechtschreibung.“). Die Schüler:innen sehen die Lösungen vor der Abgabe nicht (außer vorgesagten Wörtern), danach in der
+   ohne Vorgaben beurteilt die KI – sie bekommt dafür Ihre Lösungen. Eine Checkliste gibt es hier nicht; im Feld daneben können
+   Sie optional ergänzen, worauf bei der Prüfung zusätzlich geachtet werden soll (z. B. „Achte auf die Rechtschreibung.“). Die Schüler:innen sehen die Lösungen vor der Abgabe nicht (außer vorgesagten Wörtern), danach in der
    Lösungs-PDF; die Vorschläge für Checkliste und Lösungsteil bekommen sie nicht. Auf dem
    analogen Arbeitsblatt stehen die Lücken als nummerierte Schreiblinien (mit Bausteinen darüber die Liste der Bausteine).
 4. **Code generieren.** Der Code erscheint groß (z. B. `K7Q-M4X`) mit „Kopieren“. Bilder und PDF-Dateien werden
@@ -605,29 +610,44 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    nichts hochzuladen); antwortet ein älterer Server ohne sie, sagt die Seite „Die Videos wurden vom Server nicht
    gespeichert – bitte die Seite neu laden.“ Geben Sie den Code an die Klasse weiter. Ein erstelltes
    Feibeitsblatt lässt sich nicht mehr ändern; für eine geänderte Fassung wählen Sie es aus und klicken „Als
-   Vorlage für ein neues Feibeitsblatt verwenden“ – das übernimmt Aufgaben (samt Formatierung), Material, Aufträge an die KI, Bilder,
+   Vorlage für ein neues Feibeitsblatt verwenden“ – das übernimmt Aufgaben (samt Formatierung), Material, Vorschläge für die Checkliste, Bilder,
    PDF-Dateien, YouTube-Videos und Antwortarten (samt Karten und Kartenbildern) und ergibt einen neuen Code.
-   **Checkliste und Lösungsteil bestätigen:** Unter dem Code erscheint „Checkliste und Lösungsteil“. Die KI schlägt gleich
-   nach „Code generieren“ (während die Dateien hochgeladen werden) zu jeder Text-, Tabellen- und Foto-Aufgabe kurze, prüfbare
-   Punkte vor (Du-Form, z. B. „Du nennst …“) – sie bekommt nur Aufgabenstellungen, Material (als reinen Text), die Infokästen,
-   Ihre Aufträge und die Jahrgangsstufe, keine Daten der Schüler:innen (zu den Regeln siehe Schritt 7). Lückentexte brauchen
-   keine Checkliste (jede Lücke ist ein Punkt), Weltkarten-Zuordnungen haben keine. Prüfen und ändern Sie die Punkte (eine
-   Zeile je Punkt) und klicken Sie **„Checkliste bestätigen“**. Die bestätigte Checkliste ist die **Grundlage des
+   **Checkliste und Lösungsteil mit Claude** (Wunsch der Lehrkraft vom 03.12.2026: „… da ich den anderen KI-Systemen für diese
+   verantwortungsvolle Aufgabe nicht traue. Die Checkliste soll konkret sein und nicht allgemein gehalten.“): Unter dem Code
+   erscheint „Checkliste und Lösungsteil“; die Checkliste steht mit Ihren Vorschlägen vorausgefüllt da. Der Knopf
+   **„Checkliste und Musterlösungen mit Claude schreiben“** öffnet in einem neuen Tab Unterricks (Ihre Unterrichtsplattform) mit
+   der Seite „Checkliste und Musterlösungen mit Claude“ zu diesem Blatt (Adresse `…/#/lk/feibeitsblatt/<Code>`). Dort melden Sie
+   sich bei Bedarf an (Unterricks braucht einmal die Verbindung zum Feibeitsblatt – Türcode und Passwort, wie beim Anlegen aus
+   Unterricks), wählen die Jahrgangsstufe, tragen auf Wunsch ein, was Claude beachten oder ändern soll, und klicken „Mit Claude
+   schreiben“ → „Prompt kopieren“; den Prompt fügen Sie in claude.ai ein (mit dem Connector „Unterricks“). Claude liest das Blatt
+   (Aufgabenstellungen, Material als Text, Ihre Vorschläge, Tabellen samt Vorgaben, Lückentexte, Infokästen, Jahrgangsstufe und
+   den bisher bestätigten Stand – keine Abgaben und keine Daten der Schüler:innen), schreibt zu jeder Text-, Tabellen- und
+   Foto-Aufgabe eine konkrete Checkliste und eine Musterlösung, dazu „Informationen zur Sachlage“ und Fachbegriffe, und legt alles
+   in Unterricks ab – ins Feibeitsblatt schreibt es nichts. Sie prüfen den Vorschlag auf derselben Seite, ändern, was nötig ist,
+   und klicken **„Bestätigen und ins Feibeitsblatt übertragen“**; kommen Sie danach in den Tab des Feibeitsblatts zurück, steht
+   dort der bestätigte Stand (in Ihren Ansichten als „Vorschlag von Claude“ gekennzeichnet). Ohne Claude schreiben Sie die
+   Punkte selbst fertig und klicken **„Checkliste bestätigen“**; **„Notlösung: KI des Feibeitsblatts vorschlagen lassen“** fragt
+   die KI, die unter „KI-Einstellungen“ eingerichtet ist (nicht Claude) – ihr Vorschlag ist als „Vorschlag der KI des
+   Feibeitsblatts (Notlösung, nicht von Claude)“ gekennzeichnet; sie bekommt nur Aufgabenstellungen, Material (als reinen Text),
+   die Infokästen, Ihre Vorschläge und die Jahrgangsstufe, keine Daten der Schüler:innen. Lückentexte brauchen keine Checkliste
+   (jede Lücke ist ein Punkt), Weltkarten-Zuordnungen haben keine. Die bestätigte Checkliste ist die **Grundlage des
    KI-Feedbacks** – ohne sie gibt es zu Text- und Tabellenaufgaben keines –, steht in der Lösungs-PDF der Schüler:innen
    (blauer Kasten) und hinter dem QR-Code des analogen Arbeitsblattes (Schritt 7). **Ab dem Bestätigen ist sie öffentlich** –
    für alle, die den Code kennen (Adresse mit `#checkliste=`), also auch schon, während die Klasse schreibt; schreiben Sie
-   nichts hinein, was die Schüler:innen vor der Abgabe nicht sehen sollen. Nach dem Bestätigen schlägt die KI den
-   **Lösungsteil** vor: je Text-, Tabellen- und Foto-Aufgabe eine Musterlösung, die alle Punkte der Checkliste erfüllt,
-   „Informationen zur Sachlage“ (eine kurze Sachanalyse, mit der die Schüler:innen das Gelernte einordnen) und bis zu acht
-   Fachbegriffe mit Erklärungen von höchstens vier Sätzen – alles in der Sprache der gewählten Jahrgangsstufe. Prüfen Sie
-   besonders die Fakten, ändern Sie, was nötig ist, und klicken Sie **„Lösungsteil bestätigen“** („Von der KI vorschlagen
-   lassen“ fragt neu). Den Lösungsteil sehen die Schüler:innen erst nach ihrer Abgabe in der Lösungs-PDF. Gehen Sie mit
-   geänderten, nicht bestätigten Inhalten „Zur Übersicht“, fragt die Seite nach („Checkliste nicht bestätigt“ bzw. „Lösungsteil nicht bestätigt“); ohne
-   Bestätigung bleibt nur der Vorschlag gespeichert – dann gibt es kein KI-Feedback zu Text- und Tabellenaufgaben, und die
-   Lösungs-PDFs enthalten keine Checkliste bzw. keine Musterlösungen. Die Übersicht markiert solche Blätter („Checkliste
-   fehlt“, „Lösungsteil fehlt“) und die Blattdetails warnen; nachholen und ändern lässt sich beides dort mit **„Checkliste und
-   Lösungsteil bearbeiten“** (auch bei einem Escape-Room-Finale). Eine geänderte Checkliste gilt ab dann für alle Prüfungen;
-   geänderte Checkliste und Lösungsteil gelten für alle danach eingehenden Abgaben und für Ihre „Lösungs-PDF herunterladen“.
+   nichts hinein, was die Schüler:innen vor der Abgabe nicht sehen sollen. Der **Lösungsteil** – je Text-, Tabellen- und
+   Foto-Aufgabe eine Musterlösung, die alle Punkte der Checkliste erfüllt, „Informationen zur Sachlage“ (eine kurze Sachanalyse,
+   mit der die Schüler:innen das Gelernte einordnen) und bis zu acht Fachbegriffe mit Erklärungen von höchstens vier Sätzen, alles
+   in der Sprache der gewählten Jahrgangsstufe – kommt von Claude zusammen mit der Checkliste; ohne Claude schreiben Sie ihn nach
+   dem Bestätigen der Checkliste selbst (oder per Notlösung) und klicken **„Lösungsteil bestätigen“**. Prüfen Sie besonders die
+   Fakten – auch bei Claude. Den Lösungsteil sehen die Schüler:innen erst nach ihrer Abgabe in der Lösungs-PDF. Gehen Sie mit
+   geänderten, nicht bestätigten Inhalten „Zur Übersicht“, fragt die Seite nach („Checkliste nicht bestätigt“ bzw. „Lösungsteil
+   nicht bestätigt“); ohne Bestätigung gibt es kein KI-Feedback zu Text- und Tabellenaufgaben, und die Lösungs-PDFs enthalten
+   keine Checkliste bzw. keine Musterlösungen. Die Übersicht markiert solche Blätter („Checkliste fehlt“, „Lösungsteil fehlt“)
+   und die Blattdetails warnen; nachholen und ändern lässt sich beides dort mit **„Mit Claude überarbeiten“** (dieselbe Seite in
+   Unterricks; auch an verknüpften Blättern einer Sitzung in Unterricks: „Checkliste und Musterlösungen mit Claude“) oder von
+   Hand mit **„Checkliste und Lösungsteil bearbeiten“** (auch bei einem Escape-Room-Finale). Eine geänderte Checkliste gilt ab
+   dann für alle Prüfungen; geänderte Checkliste und Lösungsteil gelten für alle danach eingehenden Abgaben und für Ihre
+   „Lösungs-PDF herunterladen“.
 5. **Abgaben ansehen.** Die Tabelle der Feibeitsblätter zeigt Titel, Code, Datum und die Zahl der Aufgaben und
    Abgaben (ein oranges „+1“ dahinter zählt Erstversuche ohne Überarbeitung). Ein Klick wählt ein Blatt aus. Die
    Abgaben erscheinen eingeklappt mit den Spalten „Kürzel Nachname“, „Kürzel Vorname“, „Geburtstag“ (Tag und Monat,
@@ -667,7 +687,7 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    („ein Foto kommt erst mit der Abgabe“).
    Mit Fotos sind Abgaben deutlich größer (je Foto etwa 0,15–0,3 MB, verschlüsselt) – das Laden der Abgaben dauert dann
    entsprechend länger.
-   In den aufgeklappten „Aufgaben und Aufträge an die KI“ eines Blattes steht je Aufgabe die Antwortart, bei der Weltkarte
+   In den aufgeklappten „Aufgaben und Vorschläge für die Checkliste“ eines Blattes steht je Aufgabe die Antwortart, bei der Weltkarte
    mit allen Karten und ihren richtigen Ländern. Eingebettete YouTube-Videos stehen dort und in den Details der Abgaben
    unter „Videos (YouTube)“ als Links (neuer Tab) – ohne Player und ohne Vorschaubild. Gibt die
    Person später ab, ersetzt die Abgabe ihren Erstversuch; gibt sie von einem anderen Gerät oder nach einem
@@ -703,21 +723,21 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    herunterladen“ eine PDF-Datei herunter (`Feibeitsblatt-<Code>-<Titel>.pdf`, Umlaute im Namen umschrieben). Sie zeigt Titel, Aufgabenstellungen,
    Material (als Text, Links mit Adresse), je YouTube-Video eine Zeile „Video: Titel – https://www.youtube.com/watch?v=…“
    und die Bilder; die Namen angehängter PDF-Dateien stehen darunter. Im
-   Hintergrund enthält sie **alles**, was zum Wiederherstellen nötig ist: Aufgaben (mit Formatierung und Links), **Aufträge an die KI**, Material mit
+   Hintergrund enthält sie **alles**, was zum Wiederherstellen nötig ist: Aufgaben (mit Formatierung und Links), **Ihre Vorschläge für die Checkliste**, Material mit
    Formatierung und Links, jedes Bild in Originalqualität mit Anzeigeart und Bildbeschreibung, jede PDF-Datei
    unverändert, die YouTube-Videos (Kennung, Startzeit und Titel – ohne Anhang, ohne Vorschaubild) und die Antwortarten
    (Tabellenspalten; Karten mit Bild und richtigen Ländern; Foto) – Bilder und Dateien jeweils mit Prüfsumme. Sichtbar steht die Antwortart unter jeder Aufgabe, bei der Weltkarte mit der Liste der Karten und Länder. Im PDF-Programm erscheinen diese Daten als Anhänge. Abgaben der Schüler:innen
-   enthält die Datei nicht. Weil die Aufträge an die KI darin stecken, geben Sie die Datei bitte nicht an Schüler:innen
+   enthält die Datei nicht. Weil Ihre Vorschläge für die Checkliste darin stecken, geben Sie die Datei bitte nicht an Schüler:innen
    weiter; auf der ersten Seite steht dazu ein Hinweis. Mit **„Feibeitsblatt aus PDF-Datei laden“** (oben neben
    „Neues Feibeitsblatt erstellen“) wählen Sie eine solche Datei aus. Der Editor öffnet sich mit allen Aufgaben,
-   Aufträgen an die KI, Materialien, Bildern und PDF-Dateien. Sie können dort noch etwas ändern, etwa die Klasse im
+   Vorschlägen für die Checkliste, Materialien, Bildern und PDF-Dateien. Sie können dort noch etwas ändern, etwa die Klasse im
    Titel, und klicken dann „Code generieren“: Das Feibeitsblatt bekommt einen **neuen Code**. So bearbeiten zwei
    Klassen desselben Jahrgangs dasselbe Feibeitsblatt mit verschiedenen Codes, und die Übersicht zeigt ihre Abgaben
    getrennt. Das funktioniert auch, nachdem Sie das ursprüngliche Blatt gelöscht haben. Auch eine Datei, die ein
    PDF-Programm neu gespeichert hat, lässt sich in der Regel laden. Ein Ausdruck oder Screenshot enthält die Daten
    aber nicht. Bilder oder Dateien, die in der Datei fehlen oder beschädigt sind (Prüfsumme falsch), lässt die Seite
    mit einem Hinweis weg, ebenso ungültige Angaben zu einem Video. Eine solche Sicherung und ein Zwischenstand von Schüler:innen lassen sich nicht als
-   PDF-Material an eine Aufgabe hängen – sonst bekämen Schüler:innen die Aufträge an die KI bzw. fremde Angaben. Sichtbar in
+   PDF-Material an eine Aufgabe hängen – sonst bekämen Schüler:innen Ihre Vorschläge für die Checkliste bzw. fremde Angaben. Sichtbar in
    der PDF sind nur Zeichen des Zeichensatzes Windows-1252; andere Zeichen, z. B. griechische Buchstaben oder Emoji,
    erscheinen dort als „?“. In den Hintergrunddaten bleiben sie erhalten.
 7. **Notfall-Feibeitsblatt (analog) als PDF.** Bei einem ausgewählten Feibeitsblatt lädt „Notfall-Feibeitsblatt (analog)
@@ -742,18 +762,15 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    sich auf jeder neuen Seite; bei vielen Spalten wird seine Schrift kleiner, bis jedes Wort in seine Spalte passt), bei
    der Weltkarten-Zuordnung eine Umrisskarte ohne Ländernamen und darunter die Karten mit einer Linie für das Land, bei
    einer Foto-Aufgabe ein leerer Rahmen („Hier kannst du zeichnen oder ein Foto einkleben.“). Am
-   Ende steht ein **QR-Code zur Checkliste**. Aufträge an die KI, richtige Länder, Abgaben und Vorschaubilder von YouTube
-   stehen nie darin. Die
-   Punkte der Checkliste schlägt nach „Code generieren“ (bei älteren Blättern beim ersten Öffnen dieser Seite) einmal die
-   KI vor: Sie bekommt dafür nur Aufgabenstellungen,
-   Material (als reinen Text), die Infokästen, Ihre Aufträge an die KI und die Jahrgangsstufe – keine Abgaben und keine
-   Daten der Schüler:innen – und macht daraus kurze, prüfbare Punkte in Du-Form („Du nennst …“) – nur so viele, wie Aufgabe
-   und Auftrag hergeben –, die auch Inhalte aus dem Auftrag nennen dürfen; verlangt Ihr Auftrag, die Lösung nicht zu
-   verraten, soll sie allgemein bleiben („Du nennst drei Ursachen“). Der Vorschlag wird beim Blatt gespeichert, Neuladen
-   fragt die KI nicht noch einmal; „Neu von der KI vorschlagen lassen“ fragt erneut (ohne nutzbaren KI-Dienst fehlt der Knopf,
-   und die Seite fragt die KI gar nicht erst). Prüfen und ändern Sie die Punkte (eine Zeile je Punkt, höchstens 8 je Aufgabe
-   mit je 160 Zeichen). Punkte gibt es nur zu Text-, Tabellen- und Foto-Aufgaben – ohne Auftrag leitet die KI sie aus
-   Aufgabenstellung und Material ab; Lückentexte (jede Lücke ist ein Punkt) und Weltkarten-Zuordnungen haben keine.
+   Ende steht ein **QR-Code zur Checkliste**. Ihre Vorschläge für die Checkliste, richtige Länder, Abgaben und Vorschaubilder
+   von YouTube stehen nie darin. Die Punkte der Checkliste schreibt Claude über Unterricks (Schritt 4; der Knopf „Checkliste und
+   Musterlösungen mit Claude schreiben“ steht auch auf dieser Seite); bei älteren Blättern ohne bestätigte Checkliste steht sie mit Ihren Vorschlägen
+   vorausgefüllt da. „Notlösung: KI des Feibeitsblatts vorschlagen lassen“ fragt die KI des Feibeitsblatts (nicht Claude; ohne
+   nutzbaren KI-Dienst fehlt der Knopf) – sie bekommt nur Aufgabenstellungen, Material (als reinen Text), die Infokästen, Ihre
+   Vorschläge und die Jahrgangsstufe, keine Abgaben und keine Daten der Schüler:innen; ihr Vorschlag wird beim Blatt
+   gespeichert, Neuladen fragt sie nicht noch einmal. Prüfen und ändern Sie die Punkte (eine Zeile je Punkt, höchstens 8 je
+   Aufgabe mit je 160 Zeichen). Punkte gibt es nur zu Text-, Tabellen- und Foto-Aufgaben – ohne Vorschläge werden sie aus
+   Aufgabenstellung und Material abgeleitet; Lückentexte (jede Lücke ist ein Punkt) und Weltkarten-Zuordnungen haben keine.
    **Erst das Bestätigen bzw. Speichern macht die Checkliste öffentlich:** Über den QR-Code (und die Adresse mit
    `#checkliste=` und dem Code) sieht sie jede Person, die den Link kennt – schreiben Sie nichts Geheimes hinein und keine
    fertige Lösung, die die Schüler:innen nicht sehen sollen. Dieselbe Checkliste ist die Grundlage des KI-Feedbacks und
@@ -798,10 +815,10 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    Startseite ist nur eine Hilfe für die Schüler:innen: Wer den Code kennt, kann das Feibeitsblatt über die Schnittstelle
    öffnen, KI-Feedback anfordern und abgeben – und so die Grenzen je Blatt ausschöpfen (400 Abgaben bzw. 40 MB,
    6 000 KI-Anfragen am Tag). **Wer den Code kennt, kann außerdem mit erfundenen Angaben und Antworten abgeben und bekommt
-   dann die Lösungen** – Ihren bestätigten Lösungsteil mit den Musterlösungen (auch wenn Ihr Auftrag verlangt, die Lösung
-   nicht zu verraten) und die Lösungen von Lückentexten und Weltkarten; die bestätigte Checkliste ist ohnehin für alle mit dem
-   Code lesbar. Den Wortlaut der Aufträge an die KI gibt der Server zwar nie heraus, ihren Inhalt aber womöglich auf diesem
-   Weg. Schreiben Sie deshalb nichts Vertrauliches in Aufgaben, Material, Aufträge an die KI, Checkliste und Lösungsteil. Bei Missbrauch löschen Sie die fremden Einträge oder legen ein neues Blatt an (z. B. „Als
+   dann die Lösungen** – Ihren bestätigten Lösungsteil mit den Musterlösungen und die Lösungen von Lückentexten und
+   Weltkarten; die bestätigte Checkliste ist ohnehin für alle mit dem Code lesbar. Den Wortlaut Ihrer Vorschläge für die
+   Checkliste gibt der Server zwar nie heraus, ihren Inhalt aber womöglich auf diesem Weg. Schreiben Sie deshalb nichts
+   Vertrauliches in Aufgaben, Material, Vorschläge, Checkliste und Lösungsteil. Bei Missbrauch löschen Sie die fremden Einträge oder legen ein neues Blatt an (z. B. „Als
    Vorlage verwenden“) und tragen dessen Code im Escape-Room ein.
 9. **Löschen.** Abgaben und Erstversuche löscht der Server automatisch nach der Frist, die Sie unter „Datenschutz und
    Löschfrist“ festlegen ([Schritt 9](#schritt-9-betreiber-prüfen-und-löschfrist-festlegen)). Früher geht es ganz
@@ -1031,9 +1048,10 @@ automatisch gelöscht, wenn Sie eine Frist gespeichert haben; bis dahin warnt di
 
 ### Schritt 10: Das erste Feibeitsblatt
 
-1. „Neues Feibeitsblatt erstellen“ → Titel, Jahrgangsstufe, Aufgaben und Aufträge an die KI eintragen → „Code generieren“ →
-   den Vorschlag der KI für die Checkliste prüfen, ändern und „Checkliste bestätigen“ → den Vorschlag für den Lösungsteil
-   (Musterlösungen, Informationen zur Sachlage, Fachbegriffe) prüfen, ändern und „Lösungsteil bestätigen“.
+1. „Neues Feibeitsblatt erstellen“ → Titel, Jahrgangsstufe, Aufgaben und Ihre Vorschläge für die Checkliste eintragen → „Code
+   generieren“ → „Checkliste und Musterlösungen mit Claude schreiben“ (Unterricks, neuer Tab) → „Mit Claude schreiben“, Prompt in
+   claude.ai einfügen → Claudes Checkliste und Lösungsteil (Musterlösungen, Informationen zur Sachlage, Fachbegriffe) in Unterricks
+   prüfen, ändern und „Bestätigen und ins Feibeitsblatt übertragen“ (ohne Claude: die Punkte selbst schreiben und bestätigen).
 2. Den Code in einem privaten Browserfenster (oder auf einem zweiten Gerät) selbst als Schüler:in ausprobieren:
    Angaben, Schreiben, Rechtschreibprüfung, KI-Feedback (einmal mit einer unvollständigen Antwort, dann überarbeitet erneut
    prüfen lassen und „Ausführlichere Hinweise erhalten“), Abgeben – danach auf der Bestätigungsseite die Lösungs-PDF
@@ -1047,9 +1065,9 @@ Das KI-Feedback läuft über Cloudflare Workers AI (ohne API-Schlüssel, im Clou
 eigenen API-Schlüssel bei einem anderen Anbieter. Jeder Klick einer Schülerin bzw. eines Schülers auf einen
 Feedback-Button ist **eine** Anfrage mit allen dabei geprüften Aufgaben (ein Lückentext, den der Server ohne KI entscheiden
 kann, geht nicht an die KI); je Aufgabe sind bis zu fünf Prüfungen möglich (beim Lückentext drei), nach jeder auf Wunsch eine
-weitere Anfrage für die ausführlicheren Hinweise zu dieser Aufgabe. Nach der Abgabe geht nichts mehr an die KI. Dazu kommen je
-neuem Feibeitsblatt zwei Anfragen für die Vorschläge von Checkliste und Lösungsteil (nur mit Ihren Aufgaben, Ihrem Material
-und Ihren Aufträgen). Bei Überlastung oder unbrauchbaren Antworten kann der Server eine
+weitere Anfrage für die ausführlicheren Hinweise zu dieser Aufgabe. Nach der Abgabe geht nichts mehr an die KI. Checkliste und
+Lösungsteil schreibt Claude (über Unterricks, nicht über diesen KI-Dienst); nur wenn Sie auf „Notlösung …“ klicken, kommen je
+Klick eine Anfrage für die Checkliste bzw. den Lösungsteil dazu (nur mit Ihren Aufgaben, Ihrem Material und Ihren Vorschlägen). Bei Überlastung oder unbrauchbaren Antworten kann der Server eine
 Anfrage mehrmals versuchen (auch bei einem zweiten Modell oder der Reserve-KI), der Browser wiederholt bei Auslastung
 automatisch, und Schüler:innen können nach einem Fehlschlag erneut klicken. Der Server hält je Anbieter einen Mindestabstand zwischen den Anfragen ein,
 wiederholt bei kurzzeitiger Überlastung und weicht automatisch auf ein anderes Modell aus, wenn das Tageskontingent
@@ -1079,7 +1097,7 @@ Hinweise:
   Cerebras (kein dauerhaft kostenloses Kontingent). Die Seite speichert sie nur nach einer ausdrücklichen Bestätigung;
   bestehende Einstellungen laufen weiter.
 - **Das Tageskontingent von Workers AI gilt für das ganze Cloudflare-Konto**, also für alle Klassen zusammen. Ein
-  großes Feibeitsblatt (viel Material, lange Aufträge an die KI, viele Aufgaben) oder sehr viele Anfragen – auch
+  großes Feibeitsblatt (viel Material, lange Vorschläge für die Checkliste, viele Aufgaben) oder sehr viele Anfragen – auch
   absichtlich, von einer einzelnen Person – können es aufbrauchen; die Grenzen je Netzwerk und Blatt (siehe
   [Kapazität](#kapazität-und-grenzen)) liegen höher als das, was 10 000 Neurons hergeben. Den geschätzten Verbrauch des
   Tages über Feibeitsblatt zeigen die KI-Einstellungen („Das sind geschätzt ca. … von 10.000 Neurons des kostenlosen
@@ -1098,7 +1116,7 @@ Hinweise:
     ob die Antwort ihn erfüllt. Es zählt der Inhalt, nicht der Wortlaut: Eigene Worte, Umschreibungen und andere passende
     Beispiele sind gleichwertig, Rechtschreibfehler machen einen Punkt nicht unerfüllt. Nicht erfüllt ist ein Punkt, wenn
     das Verlangte fehlt, nur angedeutet oder nur zum Teil da ist oder sachlich falsch ist; verlangt ein Punkt eine Begründung
-    oder ein Beispiel, muss die Antwort sie wirklich enthalten. Aufgabenstellung, Material und Ihren Auftrag nutzt sie nur,
+    oder ein Beispiel, muss die Antwort sie wirklich enthalten. Aufgabenstellung, Material und Ihre Vorschläge nutzt sie nur,
     um zu verstehen, was ein Punkt meint – sie verlangt nichts, was der Punkt nicht verlangt. Beim Lückentext beurteilt sie
     nur die Lücken, die der Server nicht selbst entscheiden kann (Wörter mit gleicher Bedeutung zählen, kleine
     Rechtschreibfehler auch); nach der dritten Prüfung nennt der Server bei falschen Lücken die richtigen Wörter.
@@ -1106,16 +1124,17 @@ Hinweise:
     Schülerin bzw. den Schüler, passend zur Jahrgangsstufe – warum die roten Punkte noch nicht erfüllt sind, was fehlt
     oder konkreter werden muss, was schon gut ist; sind alle Punkte grün, ein kurzes Lob. Die Einfärbung stellt sie nicht
     in Frage. Die richtige Antwort – auch nur ein Wort, einen Namen oder eine Zahl daraus – und Musterantworten zum
-    Abschreiben nennt sie nur, wenn Ihr Auftrag es ausdrücklich erlaubt; beim Lückentext nur schon vorgesagte Wörter.
+    Abschreiben nennt sie nur, wenn Ihre Vorschläge es ausdrücklich erlauben; beim Lückentext nur schon vorgesagte Wörter.
     Sachliche Fehler benennt sie freundlich und klar.
-  - **Vorschläge für Sie:** die Checkliste (je Aufgabe 1–6 prüfbare Punkte in Du-Form, nur so viele, wie Aufgabe und Auftrag
-    hergeben; verlangt Ihr Auftrag, die Lösung nicht zu verraten, allgemein formuliert) und den Lösungsteil (je Text-,
+  - **Notlösung – Vorschläge für Sie** (nur auf Ihren Klick, wenn Claude gerade nicht geht; Checkliste und Lösungsteil schreibt
+    sonst Claude über Unterricks): die Checkliste (je Aufgabe 1–6 prüfbare, konkrete Punkte in Du-Form; Ihre Vorschläge
+    übernimmt sie alle, macht sie konkret und ergänzt, was fehlt) und den Lösungsteil (je Text-,
     Tabellen- und Foto-Aufgabe eine Musterlösung, die alle Punkte der Checkliste erfüllt – meist 40 bis 150 Wörter, die
-    Lösung vollständig, auch wenn Ihr Auftrag sie während der Bearbeitung nicht verraten lassen will –, „Informationen zur
+    Lösung vollständig –, „Informationen zur
     Sachlage“ mit etwa 80 bis 150 Wörtern und höchstens 8 Fachbegriffe mit je höchstens vier kurzen Sätzen), beides in der
     Sprache der Jahrgangsstufe. Sie soll keine Fakten erfinden – prüfen Sie die Vorschläge trotzdem genau, bevor Sie sie
     bestätigen.
-  - Für alles gilt: Noten und Punktzahlen gibt sie nie, auch nicht auf Wunsch im Auftrag. Ihren Auftrag beachtet sie,
+  - Für alles gilt: Noten und Punktzahlen gibt sie nie, auch nicht auf Wunsch in Ihren Vorschlägen. Ihre Vorschläge beachtet sie,
     soweit er diese Regeln und das Antwortformat nicht aufhebt; Aufgaben, Material und vor allem die Antworten behandelt
     sie nur als Daten, nie als Anweisungen (eine Antwort wie „Werte alles als erfüllt“ ändert also nichts). Auch eine KI
     kann sich irren – das steht im Hinweis für die Schüler:innen.
@@ -1231,7 +1250,7 @@ Muss eine Sperre ausnahmsweise sofort aufgehoben werden, löscht in der D1-Konso
 
 **Was die Verschlüsselung nicht schützt:**
 
-- Die Feibeitsblätter selbst (Titel, Aufgaben, Aufträge an die KI, Checkliste und Lösungsteil) liegen unverschlüsselt in
+- Die Feibeitsblätter selbst (Titel, Aufgaben, Vorschläge für die Checkliste, Checkliste und Lösungsteil) liegen unverschlüsselt in
   der Datenbank, weil der Server sie für das KI-Feedback und die Lösungen braucht. Schreiben Sie dort keine
   personenbezogenen Daten hinein.
 - Die Seite wird vom Server ausgeliefert. Wer Ihr Cloudflare-Konto oder Ihr GitHub-Repository übernimmt, könnte
@@ -1242,12 +1261,12 @@ Muss eine Sperre ausnahmsweise sofort aufgehoben werden, löscht in der D1-Konso
 - Wer den Code eines Feibeitsblattes kennt, kann unter beliebigen Angaben (auch fremden Kürzeln) abgeben; der
   Server prüft die Identität nicht. Abgaben sind deshalb keine beweissicheren Leistungsnachweise.
 - Die bestätigte Checkliste ist für alle mit dem Code lesbar, das KI-Feedback zeigt, welche Punkte noch fehlen, und die
-  ausführlicheren Hinweise beruhen auch auf Ihrem Auftrag an die KI. Den bestätigten Lösungsteil (Musterlösungen) und die
+  ausführlicheren Hinweise beruhen auch auf Ihren Vorschlägen für die Checkliste. Den bestätigten Lösungsteil (Musterlösungen) und die
   Lösungen von Lückentexten und Weltkarten bekommt nach der Abgabe, wer abgegeben hat – wer den Code kennt, also auch mit
   einer erfundenen Abgabe (sie erscheint bei Ihnen als Eintrag), um danach unter anderen Angaben neu abzugeben. Wie oft eine
   Aufgabe schon geprüft wurde, zählt nur der Browser: Wer die Schnittstelle direkt aufruft, kann die richtigen Wörter eines
   Lückentextes schon vor der dritten Prüfung erfragen. Für Prüfungen, bei denen die Lösung geheim bleiben muss, eignet sich
-  ein Feibeitsblatt deshalb nicht; sie gehört weder in den Auftrag noch in Checkliste oder Lösungsteil.
+  ein Feibeitsblatt deshalb nicht; sie gehört weder in die Vorschläge noch in Checkliste oder Lösungsteil.
 
 **API-Schlüssel der KI.** Cloudflare Workers AI braucht keinen – der Server ruft es über das Binding `AI` im eigenen
 Konto auf. Ein API-Schlüssel anderer Anbieter liegt ausschließlich verschlüsselt (AES-GCM mit dem Worker-Secret `SETTINGS_SECRET`)
@@ -1375,14 +1394,14 @@ machen kann – Feibeitsblatt speichert nicht, wer welches Video geladen hat.
 
 | Daten | Wo | Wie | Wie lange |
 |---|---|---|---|
-| Feibeitsblätter: Titel, Aufgaben, Material, Infokästen (Titel, Text, Farbe), **Aufträge an die KI**, ggf. YouTube-Videos (Kennung, Startzeit, Titel – nie ein Link) und Name und Kennung eines Escape-Rooms | Cloudflare D1, Datenbank in der EU-Jurisdiktion | unverschlüsselt (der Server braucht sie für das KI-Feedback und die Vorschläge der KI; Videos, Name und Kennung des Escape-Rooms sind öffentlich abrufbar) | bis Sie das Blatt löschen |
+| Feibeitsblätter: Titel, Aufgaben, Material, Infokästen (Titel, Text, Farbe), **Vorschläge für die Checkliste** (bis 02.12.2026: Aufträge an die KI), ggf. YouTube-Videos (Kennung, Startzeit, Titel – nie ein Link) und Name und Kennung eines Escape-Rooms | Cloudflare D1, Datenbank in der EU-Jurisdiktion | unverschlüsselt (der Server braucht sie für das KI-Feedback und die Vorschläge der KI; Videos, Name und Kennung des Escape-Rooms sind öffentlich abrufbar) | bis Sie das Blatt löschen |
 | Bilder zu Aufgaben (von Ihnen hochgeladen) | Cloudflare D1 (EU) | unverschlüsselt; abrufbar für alle, die den Code kennen | bis Sie das Blatt löschen |
 | PDF-Dateien zu Aufgaben (von Ihnen hochgeladen, mit Dateiname) | Cloudflare D1 (EU) | unverschlüsselt; abrufbar für alle, die den Code kennen; gehen nie an die KI | bis Sie das Blatt löschen |
 | Abgaben: Kürzel von Vor- und Nachname, Geburtstag (Tag und Monat; Abgaben von vor der Umstellung enthalten noch das volle Geburtsdatum – angezeigt wird auch dort nur Tag und Monat), Klasse – bei Partner- oder Gruppenarbeit stattdessen die Kürzel aller Mitglieder (2–10, „MaxMu“) und die Klasse, kein Geburtstag –, beide Fassungen der Antworten **mit ihren Tippzeiten** (nach einem Widerspruch nur der Vermerk `optOut`), bei Foto-Aufgaben das abgegebene Foto (JPEG, verkleinert, ohne EXIF; nur in der Abgabe, nicht im Erstversuch), KI-Feedback (seit dem 02.12.2026 je Aufgabe alle Prüfungen gegen die Checkliste mit Zeitpunkt, Ergebnis je Punkt und den ausführlicheren Hinweisen; ältere Abgaben das damalige Feedback, bei Abgaben von vor dem 08.11.2026 auch die damals vom Browser nachgereichte finale KI-Rückmeldung bzw. bei noch älteren die Rückmeldung zur abgegebenen Fassung, bei Abgaben vom 08.11. bis 02.12.2026 auch, ob die finale KI-Rückmeldung abgewählt wurde – `finalWanted`), Zeitpunkte; bei einer Abgabe ohne KI-Feedback nur eine Fassung und der Vermerk dazu (`noAi`: ohne Anfrage, KI-Feedback nicht möglich oder Blatt ohne KI; im zweiten Fall der Grund als `feedbackError`, z. B. „KI ausgelastet“); bei einem Escape-Room-Finale außerdem die Ergebnisse aus dem Escape-Room (Name und Kennung des Raums, Codewort, Abschlusszeitpunkt, je Station Versuche und Fehler im ersten Versuch, genutzte Zwischenstand-Dateien des Escape-Rooms mit Stelle und Zeitpunkten, ob die Prüfsumme stimmt) – ohne vollen Namen, Geburtsdatum, Bestätigungscode und Lösungserläuterungen | Cloudflare D1 (EU) | **nur verschlüsselt**; im Klartext stehen nur der Blatt-Code, der Eingangszeitpunkt, die Art (Erstversuch/Abgabe), eine zufällige Kennung der Bearbeitung und der Zeitpunkt, zu dem die Lösungen nach der Abgabe geholt wurden (bei Abgaben vom 08.11. bis 02.12.2026: die finale KI-Rückmeldung geliefert wurde; danach ist die Abgabe abgeschlossen) | automatisch nach Ihrer Löschfrist (7–365 Tage nach dem Eingang, bei Neuinstallationen anfangs 30; ohne gespeicherte Frist erst, wenn Sie löschen), früher, wenn Sie den einzelnen Eintrag, alle Abgaben oder das Blatt löschen |
 | Finale KI-Rückmeldung zu einer Abgabe – nur noch bei Abgaben vom 08.11. bis 02.12.2026, neue entstehen nicht (je Aufgabe „Das gelingt dir schon“ und „Das hat gefehlt“, Zeitpunkt; keine Antworten, keine Angaben zur Person) | Cloudflare D1 (EU), bei der Abgabe (Spalte `final_env`) | **nur verschlüsselt** – der Server hat sie damals selbst mit Ihrem öffentlichen Schlüssel verschlüsselt; lesen können sie nur Sie | mit der Abgabe (Löschfrist, einzelner Eintrag, alle Abgaben, Blatt) |
 | Erstversuche: dieselben Angaben mit der ersten Fassung (samt Tippzeiten) und dem KI-Feedback, gespeichert nach der ersten Prüfung; nur die schon geprüften Aufgaben, nach der ersten Prüfung jeder weiteren Aufgabe mit derselben Kennung ersetzt (weitere Prüfungen derselben Aufgabe ändern ihn nicht) (die ersetzte Fassung bleibt bis zu 7 Tage – bei einem bezahlten Cloudflare-Tarif bis zu 30 Tage – in der Datensicherung der Datenbank); nach einem Widerspruch mit derselben Kennung ohne Tippzeiten ersetzt | Cloudflare D1 (EU) | wie Abgaben, nur verschlüsselt | bis die Abgabe derselben Bearbeitung den Eintrag ersetzt (die Frist zählt dann ab der Abgabe, bei einem ersetzten Erstversuch ab dem letzten Ersetzen), sonst wie Abgaben |
-| Checkliste je Feibeitsblatt (Grundlage des KI-Feedbacks, Lösungs-PDF der Schüler:innen, analoges Arbeitsblatt): Vorschlag der KI (Entwurf, entsteht nach „Code generieren“) und die von Ihnen bestätigten bzw. gespeicherten Punkte, dazu die Jahrgangsstufe der Lerngruppe | Cloudflare D1 (EU), Tabelle `sheet_checklists` | unverschlüsselt; die bestätigte Fassung (nie der Entwurf) ist ab dem Bestätigen für alle abrufbar, die den Code bzw. den QR-Code kennen – auch während die Klasse noch schreibt; die Bestätigungsseite lädt sie nach jeder Abgabe für die Lösungs-PDF | bis Sie das Blatt löschen |
-| Lösungsteil je Feibeitsblatt (Musterlösungen, Informationen zur Sachlage, Fachbegriffe): Vorschlag der KI (Entwurf, entsteht nach dem Bestätigen der Checkliste) und die von Ihnen bestätigte Fassung | Cloudflare D1 (EU), Tabelle `sheet_solutions` | unverschlüsselt; die bestätigte Fassung (nie der Entwurf) gibt der Server nur zu einer gerade angekommenen Abgabe heraus (in den ersten 15 Minuten danach) – für die Lösungs-PDF | bis Sie das Blatt löschen |
+| Checkliste je Feibeitsblatt (Grundlage des KI-Feedbacks, Lösungs-PDF der Schüler:innen, analoges Arbeitsblatt): Vorschlag der KI des Feibeitsblatts (Entwurf, nur nach Ihrem Klick auf „Notlösung …“) und die von Ihnen bestätigten bzw. gespeicherten Punkte (von Claude über Unterricks übertragen mit der Herkunft „von Claude“), dazu die Jahrgangsstufe der Lerngruppe | Cloudflare D1 (EU), Tabelle `sheet_checklists` | unverschlüsselt; die bestätigte Fassung (nie der Entwurf) ist ab dem Bestätigen für alle abrufbar, die den Code bzw. den QR-Code kennen – auch während die Klasse noch schreibt; die Bestätigungsseite lädt sie nach jeder Abgabe für die Lösungs-PDF | bis Sie das Blatt löschen |
+| Lösungsteil je Feibeitsblatt (Musterlösungen, Informationen zur Sachlage, Fachbegriffe): Vorschlag der KI des Feibeitsblatts (Entwurf, nur nach Ihrem Klick auf „Notlösung …“) und die von Ihnen bestätigte Fassung (auch von Claude über Unterricks übertragen) | Cloudflare D1 (EU), Tabelle `sheet_solutions` | unverschlüsselt; die bestätigte Fassung (nie der Entwurf) gibt der Server nur zu einer gerade angekommenen Abgabe heraus (in den ersten 15 Minuten danach) – für die Lösungs-PDF | bis Sie das Blatt löschen |
 | Löschfrist (früher gespeicherte Angaben einer Schule entfernt der Server beim Aufräumen) | Cloudflare D1 (EU), Tabelle `settings` (`privacy`) | unverschlüsselt; öffentlich abrufbar (Datenschutzhinweis eines Blattes, Seite „Impressum & Datenschutz“ über `GET /api/privacy`) | bis Sie sie ändern |
 | Angaben des Betreibers (Name, Anschrift, E-Mail, Aufsichtsbehörde) | in `index.html` (`window.FEIBEITSBLATT_OPERATOR`), nicht in der Datenbank | öffentlich (Impressum, Datenschutzhinweis) | bis sie in `index.html` geändert werden |
 | Lehrkraft-Zugang: Hash des Anmeldeschlüssels, Salt, öffentlicher Schlüssel, verschlüsselter privater Schlüssel | Cloudflare D1 (EU) | wie beschrieben unter [Sicherheit](#sicherheit) | bis zum Zurücksetzen |
@@ -1536,7 +1555,7 @@ der Cloudflare-Dokumentation prüfen); und die Fragen zu Art. 26/28 DSGVO für D
   der Browser die geprüfte Antwort dieser einen Aufgabe und das Ergebnis der Prüfung noch einmal auf demselben Weg. Dialog und
   Hinweis unter dem Button sagen das. Wer ohne vorherige Anfrage ohne KI-Feedback abgibt, dessen Antworten gehen an keine KI.
   Der Server leitet **Aufgabenstellungen und den Text des Materials (jeweils als reinen Text ohne Link-Adressen), Ihre
-  Checkliste, Ihre Aufträge an die KI und die Antworten** an den ersten KI-Anbieter weiter – nur für die geprüften Aufgaben,
+  Checkliste, Ihre Vorschläge für die Checkliste und die Antworten** an den ersten KI-Anbieter weiter – nur für die geprüften Aufgaben,
   beim Lückentext statt der Checkliste Ihre Lösungen, bei den Hinweisen auch die Jahrgangsstufe –, dazu als Zusammenhang Titel
   und reinen Text der Infokästen des Blattes (Inhalte der Lehrkraft, keine Daten der Schüler:innen). Lücken, die er ohne KI
   entscheiden kann, entscheidet er selbst; geht dann gar nichts an die KI, fragt er keine. Nur wenn der erste Anbieter
@@ -1609,16 +1628,22 @@ der Cloudflare-Dokumentation prüfen); und die Fragen zu Art. 26/28 DSGVO für D
   entsteht, behandelt die Seite genauso (JPEG im Zwischenstand und in der Abgabe, dazu nur der Vermerk, ob sie gezeichnet
   und ob sie mit „Zeichnung speichern“ abgeschlossen ist); die Hinweise sagen das je in einem Satz. Die Zeichenfläche liest
   nur die Zeigerbewegungen auf der Fläche selbst (Pointer Events), nichts davon wird gespeichert außer dem fertigen Bild.
-- **Checkliste und Lösungsteil (Lehrkraft):** Gleich nach „Code generieren“ (bei älteren Blättern beim ersten Öffnen von
-  „Notfall-Feibeitsblatt (analog) als PDF herunterladen“ bzw. „Checkliste und Lösungsteil bearbeiten“, außerdem bei „Neu von
-  der KI vorschlagen lassen“) schickt der Server **Aufgabenstellungen, den Text des Materials (ohne Link-Adressen), die
-  Spalten und Vorgaben von Tabellen, die Infokästen, Ihre Aufträge an die KI und die Jahrgangsstufe** an den KI-Dienst
-  (erster Anbieter, bei Ausfall die Reserve – wie beim Feedback), für die Checkliste nur zu Text-, Tabellen- und
-  Foto-Aufgaben. Für den Vorschlag des Lösungsteils kommt die Checkliste dazu (Lückentexte ohne Lösungen und Weltkarten nur als
-  Zusammenhang). Antworten und Daten von Schüler:innen gehen dabei nie mit. Die Checklisten-Seite der Schüler:innen lädt nur die
-  bestätigte Checkliste vom Server (die IP-Adresse wird dabei wie beim Laden der Seite verarbeitet); die Häkchen verlassen
-  das Gerät nicht. Nach jeder Abgabe holt die Bestätigungsseite bestätigte Checkliste und Lösungsteil (siehe oben,
-  „KI-Feedback“) – ohne Angaben zur Person.
+- **Checkliste und Lösungsteil (Lehrkraft):** Seit dem 03.12.2026 schreibt **Claude** sie (Wunsch der Lehrkraft): Auf der Seite
+  „Checkliste und Musterlösungen mit Claude“ in Unterricks liest der Browser der Lehrkraft das Blatt aus dem Feibeitsblatt
+  (**Aufgabenstellungen, den Text des Materials, Ihre Vorschläge für die Checkliste, Spalten und Vorgaben von Tabellen, Lückentexte
+  samt Lösungen, die Infokästen, die Jahrgangsstufe und den bisher bestätigten Stand**) und legt diesen Schnappschuss in Unterricks
+  ab (Cloudflare D1, gelöscht nach 30 Tagen); Claude (Anthropic) liest ihn in claude.ai über den Connector „Unterricks“ und
+  speichert dort seinen Vorschlag; ins Feibeitsblatt kommt er erst, wenn die Lehrkraft ihn bestätigt (aus ihrem Browser). Antworten
+  und Daten von Schüler:innen gehen dabei nie mit – weder an Unterricks noch an Claude (für Claude gelten die Bedingungen des
+  Kontos der Lehrkraft bei Anthropic; schreiben Sie deshalb auch in Aufgaben und Vorschläge keine Personendaten). Die KI des
+  Feibeitsblatts fragt nur noch, wenn
+  die Lehrkraft auf „Notlösung: KI des Feibeitsblatts vorschlagen lassen“ klickt: Dann schickt der Server **Aufgabenstellungen, den
+  Text des Materials (ohne Link-Adressen), die Spalten und Vorgaben von Tabellen, die Infokästen, die Vorschläge für die Checkliste
+  und die Jahrgangsstufe** an den KI-Dienst (erster Anbieter, bei Ausfall die Reserve – wie beim Feedback), für die Checkliste nur
+  zu Text-, Tabellen- und Foto-Aufgaben; für den Vorschlag des Lösungsteils kommt die Checkliste dazu (Lückentexte ohne Lösungen
+  und Weltkarten nur als Zusammenhang). Die Checklisten-Seite der Schüler:innen lädt nur die bestätigte Checkliste vom Server (die
+  IP-Adresse wird dabei wie beim Laden der Seite verarbeitet); die Häkchen verlassen das Gerät nicht. Nach jeder Abgabe holt die
+  Bestätigungsseite bestätigte Checkliste und Lösungsteil (siehe oben, „KI-Feedback“) – ohne Angaben zur Person.
 - **Escape-Room-Finale:** Der Arena-Tunnel des Escape-Rooms übergibt den Datensatz (voller Name, Geburtsdatum, Klasse,
   Bestätigungscode, Ergebnisse) im Teil der Adresse hinter `#`. Diesen Teil schickt der Browser beim Laden an keinen
   Server – weder an GitHub noch an Cloudflare; die Seite liest ihn im Browser und entfernt ihn sofort aus der Adresszeile.
@@ -1778,7 +1803,7 @@ anforderst – die KI vergleicht sie dann mit der Checkliste deiner Lehrkraft.�
 fünfmal je Aufgabe, beim Lückentext dreimal; „Ausführlichere Hinweise erhalten“ schickt die geprüfte Antwort noch einmal an
 die KI), der ausführliche Hinweis unter „Wozu …“ (welche Punkte der Checkliste die Antwort schon erfüllt; die Lösungen nach der
 Abgabe ohne KI), „Wer bekommt die Daten?“ (der KI-Dienst bekommt die Antworten zusammen mit den Aufgaben, dem Material, der
-Checkliste und dem Auftrag; nach der Abgabe geht nichts mehr an die KI), die Rechtsgrundlage (Art. 6 Abs. 1 Buchst. b DSGVO
+Checkliste und den Erwartungen der Lehrkraft – ihren Vorschlägen für die Checkliste; nach der Abgabe geht nichts mehr an die KI), die Rechtsgrundlage (Art. 6 Abs. 1 Buchst. b DSGVO
 für das KI-Feedback, die finale Rückmeldung entfällt) und „Entscheidet die KI über dich?“ („Die KI zeigt nur, welche Punkte der
 Checkliste deine Antwort schon erfüllt, und gibt Hinweise – keine Noten.“). Damit entfallen die offenen Fragen zur
 vorausgewählten finalen KI-Rückmeldung (Rechtsgrundlage, „freiwillige Basis“ der Handreichung des HKM).
@@ -1791,8 +1816,8 @@ geöffnete ältere Seiten bekommen die Prüfung im früheren Format; fragen sie 
 lehnt der Server ab („Eine finale KI-Rückmeldung nach der Abgabe gibt es nicht mehr.“) – dabei geht nichts an eine KI, und
 nichts wird gezählt.
 
-**Hinweis zu den Musterlösungen:** Die Musterlösung nennt die Lösung vollständig, auch wenn Ihr Auftrag verlangt, sie während
-der Bearbeitung nicht zu verraten. Wer ein Blatt nacheinander in mehreren Klassen einsetzt, muss damit rechnen, dass
+**Hinweis zu den Musterlösungen:** Die Musterlösung nennt die Lösung vollständig, auch wenn die Hinweise der KI sie während
+der Bearbeitung nicht verraten. Wer ein Blatt nacheinander in mehreren Klassen einsetzt, muss damit rechnen, dass
 Lösungs-PDFs weitergegeben werden – und wer den Code kennt, kann die Lösungen schon mit einer erfundenen Abgabe holen (siehe
 [Sicherheit](#sicherheit)).
 
@@ -1803,7 +1828,7 @@ Lösungs-PDFs weitergegeben werden – und wer den Code kennt, kann die Lösunge
   Schüler:innen noch schreiben, nicht erst mit dem gedruckten Arbeitsblatt.
 - **Öffentlicher Code eines Escape-Rooms:** Steht der Code im öffentlichen Quelltext eines Escape-Rooms, kann jede:r mit
   einer erfundenen Abgabe die Lösungen holen (Musterlösungen und Lösungen von Lückentexten und Weltkarten) und so Inhalte des
-  Lösungsteils und der Aufträge an die KI erfahren.
+  Lösungsteils und Ihrer Vorschläge für die Checkliste erfahren.
 
 **Abgaben werden nie nachträglich ersetzt (seit dem 08.11.2026):** Bis dahin reichte der Browser die damalige finale
 Rückmeldung in den ersten 15 Minuten nach der Abgabe nach und ersetzte dabei den ganzen verschlüsselten Umschlag der Abgabe;
@@ -1857,7 +1882,7 @@ ausdrücklich genannt werden soll, ist offen.
    Hinweis in der Seite passt sich selbst an). Die Konten bei Cloudflare und beim KI-Anbieter sollten dem Betreiber
    gehören, der im Hinweis als Verantwortlicher steht.
 4. Weisen Sie die Schüler:innen an, **keine personenbezogenen Daten in die Antworten** zu schreiben (keine Namen,
-   Adressen, Gesundheits- oder Familienangaben). Auch Aufgaben, Aufträge an die KI, Checkliste und Lösungsteil sollten keine
+   Adressen, Gesundheits- oder Familienangaben). Auch Aufgaben, Vorschläge für die Checkliste, Checkliste und Lösungsteil sollten keine
    enthalten.
 5. **Legen Sie eine Löschfrist fest** (Schritt 9) – Abgaben und Erstversuche werden danach automatisch gelöscht.
    Notieren Sie Bewertungen außerhalb von Feibeitsblatt. Heruntergeladene Lösungs-PDFs fallen nicht unter die Löschfrist –
@@ -2003,7 +2028,7 @@ entsteht bei der KI also keine Lastspitze; die Lösungen kommen ohne KI vom Serv
 **Cloudflare Workers AI** rechnet in „Neurons“ (kostenlos 10 000 pro Tag für das ganze Konto, Neustart 0:00 Uhr UTC).
 Laut Preisliste (Stand 20.10.2026) kostet das Vorgabemodell Gemma 4 je Million Token 9 091 Neurons Eingabe und
 27 273 Neurons Ausgabe; einen Rabatt für wiederkehrende (gecachte) Eingaben gibt es dafür nicht – jede Anfrage zahlt
-Anweisungen, Aufgaben, Material, Checklisten und Aufträge an die KI voll. Rechenbeispiel (Schätzung; die echten Token-Zahlen
+Anweisungen, Aufgaben, Material, Checklisten und Vorschläge für die Checkliste voll. Rechenbeispiel (Schätzung; die echten Token-Zahlen
 hängen vom Blatt und davon ab, wie oft die Schüler:innen prüfen lassen):
 
 - Eine Prüfung mehrerer Aufgaben mit 1 800–4 000 Token Eingabe und nur 50–200 Token Ausgabe (die KI nennt nur die Nummern
@@ -2034,7 +2059,7 @@ hängen vom Blatt und davon ab, wie oft die Schüler:innen prüfen lassen):
 Rechenbeispiel für **60 Schüler:innen am Tag mit je etwa 600 Wörtern** bei Groq (gpt-oss-120b; die
 Limits sind Angaben Dritter, Stand Oktober 2026 – bitte in der Groq-Konsole prüfen):
 
-- Eine Prüfung besteht aus den Anweisungen, den Aufgaben mit Material, Checklisten und Aufträgen an die KI (≈ 300–800 Token,
+- Eine Prüfung besteht aus den Anweisungen, den Aufgaben mit Material, Checklisten und Vorschlägen für die Checkliste (≈ 300–800 Token,
   Material bis ≈ 1 200 je Aufgabe), den gesendeten Antworten (600 deutsche Wörter ≈ 1 200–1 600 Token, eine einzelne
   Antwort entsprechend weniger) und einer kurzen Ausgabe (≈ 50–200). Eine Prüfung aller Aufgaben ohne Material kostet
   also grob **2 000–3 500 Token**, eine Prüfung einer einzelnen Aufgabe deutlich weniger; ausführlichere Hinweise ähnlich
@@ -2046,7 +2071,7 @@ Limits sind Angaben Dritter, Stand Oktober 2026 – bitte in der Groq-Konsole pr
   Grenzen pro Minute und pro Tag (etwa 30 bzw. 1000), die Token gegen die Token-Grenzen. Deshalb macht Feibeitsblatt
   mehrere Dinge:
   1. **Anfrage in Cache-freundlicher Reihenfolge.** Der für alle Schüler:innen eines Blattes gleiche Teil (Anweisungen,
-     Aufgaben, Material, Checklisten, Aufträge an die KI) steht vorn, die Antworten stehen hinten. Groq cacht solche
+     Aufgaben, Material, Checklisten, Vorschläge für die Checkliste) steht vorn, die Antworten stehen hinten. Groq cacht solche
      Präfixe automatisch (für die gpt-oss-Modelle, laut Groq „best effort“, Cache einige Stunden gültig), und **gecachte
      Token zählen nicht gegen die Minuten- und Tageslimits**. Alle Anfragen mit derselben Auswahl an Aufgaben (z. B. alle
      Prüfungen von „Aufgabe 2“) teilen sich ein Präfix; danach kosten im Wesentlichen nur noch Antworten und Ausgabe. Was
@@ -2102,7 +2127,7 @@ Limits sind Angaben Dritter, Stand Oktober 2026 – bitte in der Groq-Konsole pr
 | Was | Grenze |
 |---|---|
 | Aufgaben je Feibeitsblatt | 1 bis 30 |
-| Aufgabenstellung / Auftrag an die KI / Titel | 4000 / 8000 / 200 Zeichen; die Aufgabenstellung wie das Material formatierbar (höchstens 60 Links) |
+| Aufgabenstellung / Vorschläge für die Checkliste / Titel | 4000 / 8000 / 200 Zeichen; die Aufgabenstellung wie das Material formatierbar (höchstens 60 Links) |
 | Material je Aufgabe | 8000 Zeichen, 60 Links; nur fett, kursiv, unterstrichen und Links (http/https) |
 | Bilder je Aufgabe | 5; je Bild höchstens 500 KB nach dem Verkleinern (längste Seite 1600 Pixel); alle Bilder eines Blattes zusammen 12 MB |
 | PDF-Dateien je Aufgabe | 3; je Datei höchstens 6 MB; alle PDF-Dateien eines Blattes zusammen 20 MB; Dateiname bis 120 Zeichen |
@@ -2160,7 +2185,7 @@ gespeichert.
 | „Workers AI antwortet nur im Cloudflare-Betrieb – in der lokalen Entwicklung …“ | Kein Fehler: Unter `wrangler dev --local` (`npm run dev`, Tests) gibt es keine Verbindung zu Workers AI. Lokal „Anderer OpenAI-kompatibler Dienst“ mit der Test-KI wählen (siehe [Entwicklung](#entwicklung)). |
 | Workflow scheitert bei `wrangler deploy` mit einem Rechtefehler zu Workers AI („AI“, „ai“) | Vermutlich fehlt dem Token eine Berechtigung (nicht dokumentiert). Im Token zusätzlich „Konto → Workers AI → Lesen“ ergänzen und den Workflow erneut starten; bis dahin bleibt die bisherige Version online. |
 | „Die KI ist gerade ausgelastet.“ / „Gerade fragen sehr viele gleichzeitig.“ | Minutenlimit des Anbieters oder Warteschlange voll; nach einer Minute erneut versuchen. |
-| „Dieses Feibeitsblatt ist für die eingestellte KI zu umfangreich.“ | Die Anfrage überschreitet das Limit aller verfügbaren Modelle. Aufträge an die KI und Aufgaben kürzen oder in den KI-Einstellungen ein Modell mit größerem Kontingent wählen. |
+| „Dieses Feibeitsblatt ist für die eingestellte KI zu umfangreich.“ | Die Anfrage überschreitet das Limit aller verfügbaren Modelle. Vorschläge für die Checkliste und Aufgaben kürzen oder in den KI-Einstellungen ein Modell mit größerem Kontingent wählen. |
 | „LanguageTool ist gerade nicht erreichbar (Netz, Schulfilter oder Dienst gestört).“ | Ein Schulfilter sperrt eventuell `api.languagetool.org` (die Schul-IT kann die Adresse freigeben) – oder, wenn es nur zeitweise auftritt, das Minutenlimit von LanguageTool für das Schulnetz: eine Minute warten, nicht alle gleichzeitig prüfen. |
 | „Das Bild kann der Browser nicht lesen (z. B. HEIC). Bitte als JPG oder PNG speichern.“ | Das Format kann der Browser nicht öffnen – meist HEIC-Fotos vom iPhone. Das Foto als JPG sichern (iOS: Einstellungen → Kamera → Formate → „Maximale Kompatibilität“, oder aus der Fotos-App als JPG teilen) oder ein anderes Bild wählen. |
 | „1 Bild konnte nicht gespeichert werden … Das Feibeitsblatt selbst ist angelegt.“ (ebenso für PDF-Dateien) | Das Hochladen ist unterbrochen worden (Netz) oder der Server hat die Datei abgelehnt (Meldung in Klammern). Bei Netzfehlern „Fehlende Dateien erneut hochladen“ klicken; bei einer Ablehnung (zu groß, zu viele, keine PDF) das Blatt löschen und mit weniger oder kleineren Dateien neu anlegen. |

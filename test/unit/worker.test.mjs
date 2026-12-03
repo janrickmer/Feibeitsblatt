@@ -170,7 +170,7 @@ test("sheets: create, list, public view never contains solutions; KI-Feedback er
     // die Neuinstallation (Setup ohne Blätter) löscht nach 30 Tagen (updatedAt/auto bleiben intern); keine Wartezeit auf eine finale
     // KI-Rückmeldung mehr (finalWaitSec entfällt)
     privacy: { retentionDays: 30 }, escape: null });
-  // frisch angelegt: ohne bestätigte Checkliste kein KI-Feedback – auch nicht zu einer Aufgabe mit Auftrag an die KI
+  // frisch angelegt: ohne bestätigte Checkliste kein KI-Feedback – auch nicht zu einer Aufgabe mit Vorschlägen für die Checkliste
   r = await call("GET", "/api/sheet/" + code.slice(0, 3).toLowerCase() + "-" + code.slice(3));
   assert.deepEqual(r.json.sheet, want([]));
   assert.equal(/Chloroplasten|Sauerstoff|solution/.test(r.text), false);
@@ -230,7 +230,7 @@ test("Escape-Room-Blatt: escape {id, name} nur beim Anlegen, in Liste, Einzelans
     mock.reset();
     r = await call("POST", "/api/teacher/sheets/" + c + "/checklist", { auth, body: {} });
     assert.equal(r.status, 200, r.text); assert.equal(r.json.generated, true);
-    // Vorschlag für jede Text-Aufgabe – auch ohne Auftrag an die KI (dann aus der Aufgabenstellung)
+    // Vorschlag für jede Text-Aufgabe – auch ohne Vorschläge für die Checkliste (dann aus der Aufgabenstellung)
     assert.deepEqual(r.json.draft.tasks.map((t) => t.points), [expectedChecklist(tasks[0].solution), expectedChecklist(tasks[1].text)]);
     assert.deepEqual(r.json.draft.tasks.map((t) => t.points), mockDraftPoints(tasks));
     assert.equal(mock.state.requests.length, 1); assert.equal(mock.state.requests[0].kind, "checklist");
@@ -514,7 +514,7 @@ test("answer types: table + map stored, public view has only checks, card images
   assert.equal(pub[0].images.filter((m) => m.mode === "card").length, 40);
   r = await call("GET", "/api/teacher/sheets/" + c, { auth });
   assert.deepEqual(r.json.sheet.tasks[0].answer, answer);
-  assert.equal(r.json.sheet.tasks[0].solution, "");   // Weltkarte: kein Auftrag an die KI
+  assert.equal(r.json.sheet.tasks[0].solution, "");   // Weltkarte: keine Vorschläge für die Checkliste
   // KI: nur Aufgabe 2 (Tabelle) mit der Zeile zu den Spalten; die Weltkarte geht nie an die KI – auch nicht mit Punkten in der Checkliste
   await confirmChecklist(c, [["Du ordnest Kaffee zu."], ["Du nennst Weizen."]]);
   const before = mock.state.requests.length;
@@ -941,7 +941,7 @@ test("aiFeedback: false ohne bestätigte Checkliste (die Weltkarte zählt nie, a
   await confirmChecklist(c, [["Du ordnest Kaffee zu."], []]);
   r = await call("GET", "/api/sheet/" + c);
   assert.deepEqual([r.json.sheet.aiFeedback, r.json.sheet.aiTasks], [false, []]);
-  // ein bestätigter Punkt zur Textaufgabe (auch ohne Auftrag an die KI): KI-Feedback zu Aufgabe 2
+  // ein bestätigter Punkt zur Textaufgabe (auch ohne Vorschläge für die Checkliste): KI-Feedback zu Aufgabe 2
   await confirmChecklist(c, [[], ["Du schreibst einen Text."]]);
   r = await call("GET", "/api/sheet/" + c);
   assert.deepEqual([r.json.sheet.aiFeedback, r.json.sheet.aiTasks], [true, [2]]);
@@ -963,7 +963,7 @@ test("aiTasks: Nummern der Aufgaben mit KI-Feedback (Text und Tabelle mit bestä
     { text: "Deine Meinung?", solution: " \n " },                                         // 2 Text ohne Punkte
     { text: "Fülle die Tabelle.", solution: "Auftrag-Drei: zwei Folgen", answer: table },   // 3 Tabelle mit Punkten
     { text: "Ordne zu.", solution: "Auftrag-Vier wird verworfen", answer: map },          // 4 Weltkarte: nie an die KI
-    { text: "Fotografiere dein Plakat.", solution: "Auftrag-Fünf wird verworfen", answer: { type: "photo" } },   // 5 Foto: nie an die KI
+    { text: "Fotografiere dein Plakat.", solution: "Vorschlag-Fünf", answer: { type: "photo" } },   // 5 Foto: nie an die KI (die Vorschläge bleiben gespeichert)
     { text: "Tabelle ohne Punkte.", solution: "Auftrag-Sechs", answer: table },             // 6 Tabelle mit Auftrag, aber ohne Punkte
     { text: "Fasse zusammen.", solution: "Auftrag-Sieben: kurz" },                         // 7 Text mit Punkten
   ];
@@ -992,7 +992,7 @@ test("aiTasks: Nummern der Aufgaben mit KI-Feedback (Text und Tabelle mit bestä
     assert.equal(r.status, 200, r.text);
     assert.deepEqual(parsePrompt(mock.state.requests[0].messages[1].content).map((b) => b.nr), [1, 3, 7]);
     assert.deepEqual(r.json.results.map((x, i) => (x && !x.note ? i + 1 : null)).filter(Boolean), [1, 3, 7]);
-    assert.equal(/Punkt-Vier|Punkt-Fünf|\[Foto\]/.test(mock.state.requests[0].messages[1].content), false);
+    assert.equal(/Punkt-Vier|Punkt-Fünf|Vorschlag-Fünf|\[Foto\]/.test(mock.state.requests[0].messages[1].content), false);
     // je Aufgabe einzeln: auf jeder Nummer aus aiTasks geht genau diese Aufgabe an die KI
     for (const n of [1, 3, 7]) {
       mock.reset();
@@ -1249,16 +1249,16 @@ test("submit and list submissions (decryptable), counts", async () => {
   d1.db.prepare("DELETE FROM submissions WHERE id > ?").run(rows[0].id);
 });
 
-test("Antwortart Foto: ohne Auftrag an die KI gespeichert (höchstens 3 je Blatt), nie an die KI; große Umschläge nur bei Blättern mit Foto-Aufgabe; Liste seitenweise nach Bytes", async () => {
+test("Antwortart Foto: mit Vorschlägen für die Checkliste gespeichert (höchstens 3 je Blatt), nie im Prüf-Prompt; große Umschläge nur bei Blättern mit Foto-Aufgabe; Liste seitenweise nach Bytes", async () => {
   let r = await call("POST", "/api/teacher/sheets", { auth, body: { title: "Plakat", tasks: [
-    { text: "Fotografiere dein Kunstwerk.", solution: "Auftrag-Marker", answer: { type: "photo", hint: "weg", maxBytes: 9 } },
+    { text: "Fotografiere dein Kunstwerk.", solution: "Vorschlag-Marker", answer: { type: "photo", hint: "weg", maxBytes: 9 } },
     { text: "Erkläre die Photosynthese.", solution: "- Licht" }] } });
   assert.equal(r.status, 200, r.text);
   const c = r.json.code;
   const stored = JSON.parse(d1.db.prepare("SELECT tasks FROM sheets WHERE code=?").get(c).tasks);
-  assert.deepEqual(stored[0], { text: "Fotografiere dein Kunstwerk.", solution: "", answer: { type: "photo" } });
+  assert.deepEqual(stored[0], { text: "Fotografiere dein Kunstwerk.", solution: "Vorschlag-Marker", answer: { type: "photo" } });   // seit 03.12.2026: Vorschläge für die Checkliste
   r = await call("GET", "/api/teacher/sheets/" + c, { auth });
-  assert.deepEqual(r.json.sheet.tasks.map((t) => [t.answer, t.solution]), [[{ type: "photo" }, ""], [{ type: "text" }, "- Licht"]]);
+  assert.deepEqual(r.json.sheet.tasks.map((t) => [t.answer, t.solution]), [[{ type: "photo" }, "Vorschlag-Marker"], [{ type: "text" }, "- Licht"]]);
   // die Checkliste kann auch zur Foto-Aufgabe Punkte haben (für die Lösungs-PDF) – KI-Feedback gibt es dazu nie
   r = await call("GET", "/api/teacher/sheets/" + c + "/checklist", { auth });
   assert.deepEqual(r.json.ckTasks, [1, 2]);
@@ -1267,14 +1267,14 @@ test("Antwortart Foto: ohne Auftrag an die KI gespeichert (höchstens 3 je Blatt
   assert.deepEqual(r.json.sheet.tasks.map((t) => t.answer), [{ type: "photo" }, { type: "text" }]);
   assert.equal(r.json.sheet.aiFeedback, true);   // Aufgabe 2 hat bestätigte Punkte
   assert.deepEqual(r.json.sheet.aiTasks, [2]);   // die Foto-Aufgabe nie (auch nicht mit Auftrag beim Anlegen oder Punkten in der Checkliste)
-  assert.equal(/Auftrag-Marker|maxBytes|"hint"/.test(r.text), false);
+  assert.equal(/Vorschlag-Marker|maxBytes|"hint"/.test(r.text), false);
   // KI: die Foto-Aufgabe geht nie an die KI (der Browser schickt nur die Textform „[Foto]“, auch die steht nicht im Prompt)
   const before = mock.state.requests.length;
   r = await call("POST", "/api/feedback", { body: { code: c, answers: ["[Foto]", "Licht"], recipients: ["custom:127.0.0.1:" + mock.port] } });
   assert.equal(r.status, 200, r.text);
   assert.equal(mock.state.requests.length, before + 1);
   const prompt = mock.state.requests.slice(before).map((q) => JSON.stringify(q.body || q)).join("\n");
-  assert.equal(/Kunstwerk|\[Foto\]|### Aufgabe 1/.test(prompt), false);
+  assert.equal(/Kunstwerk|Vorschlag-Marker|\[Foto\]|### Aufgabe 1/.test(prompt), false);
   assert.equal(r.json.results[0].note, "Zu dieser Aufgabe gibt es kein KI-Feedback.");
   assert.deepEqual(r.json.results[1], { covered: ["Du nennst das Licht."], missing: [] });
   // Blatt nur mit Foto-Aufgaben: kein KI-Feedback; mehr als 3 Foto-Aufgaben → 400
@@ -2517,7 +2517,7 @@ test("Checkliste: nur mit Anmeldung; die KI schlägt einmal vor (Text-, Tabellen
     const q = mock.state.requests[0], prompt = q.messages.map((m) => m.content).join("\n");
     assert.equal(q.kind, "checklist"); assert.equal(q.messages[0].content, CHECKLIST_SYSTEM); assert.equal(q.temperature, 0.2); assert.deepEqual(q.response_format, { type: "json_object" });
     assert.ok(prompt.includes("(Nummern: 1, 2, 3):\n\n### Aufgabe 1\n"), prompt);
-    assert.ok(prompt.includes("### Aufgabe 2\nAufgabenstellung:\n<<<\nDeine Meinung?\n>>>\nErwartungen der Lehrkraft: keine – leite die Punkte aus Aufgabenstellung und Material ab."), prompt);
+    assert.ok(prompt.includes("### Aufgabe 2\nAufgabenstellung:\n<<<\nDeine Meinung?\n>>>\nVorschläge der Lehrkraft für die Checkliste: keine – leite die Punkte aus Aufgabenstellung und Material ab."), prompt);
     assert.ok(prompt.includes("Die Antwort ist eine Tabelle mit den Spalten:\n<<<\nProdukt | Land\n>>>"), prompt);
     assert.equal(/Ordne zu|Brasilien|example\.org|Antwort zu Aufgabe|Antworten der Schülerin/.test(prompt), false);
     assert.equal(q.messages[1].content.includes("Lerngruppe"), false, "ohne Jahrgangsstufe keine Zeile zur Lerngruppe");
@@ -2548,7 +2548,7 @@ test("Checkliste: nur mit Anmeldung; die KI schlägt einmal vor (Text-, Tabellen
     assert.deepEqual(r.json.checklist, { draft: null, final, updatedAt: r.json.checklist.updatedAt });
     assert.equal(r.json.aiFeedback, true);   // jetzt mit Punkten zu Text und Tabelle
     assert.deepEqual((await call("GET", "/api/sheet/" + c)).json.sheet.aiTasks, [1, 3]);   // Aufgabe 2 ohne Punkte, die Weltkarte nie
-    // öffentlich: nur die gespeicherte Checkliste mit Titel und reinem Aufgabentext – nie Auftrag an die KI oder Entwurf
+    // öffentlich: nur die gespeicherte Checkliste mit Titel und reinem Aufgabentext – nie Vorschläge für die Checkliste oder Entwurf
     r = await pub();
     assert.equal(r.status, 200, r.text); assert.equal(r.headers.get("cache-control"), "no-store");
     assert.deepEqual(r.json, { ok: true, code: c, title: "Analog", ai: true, tasks: ckTasks.map((t, i) => ({ n: i + 1, text: t.text, points: final.tasks[i].points })) });
@@ -2593,7 +2593,7 @@ test("Checkliste mit Jahrgangsstufe (grade 1–13, Wunsch der Lehrkraft vom 02.1
     r = await call("POST", path, { auth, body: { grade: 6 } });
     assert.equal(r.status, 200, r.text); assert.equal(r.json.generated, true);
     assert.deepEqual(r.json.draft, { v: 1, ai: true, grade: 6, tasks: mockDraftPoints(tasks).map((points, i) => ({ n: i + 1, points })) });
-    assert.ok(userOf().startsWith("Lerngruppe: Klasse 6 (Sekundarstufe I)\n\nAufgaben, Material und Erwartungen der Lehrkraft (Nummern: 1, 2):"), userOf());
+    assert.ok(userOf().startsWith("Lerngruppe: Klasse 6 (Sekundarstufe I)\n\nAufgaben, Material und Vorschläge der Lehrkraft (Nummern: 1, 2):"), userOf());
     // force ohne Angabe: die gespeicherte Jahrgangsstufe bleibt
     r = await call("POST", path, { auth, body: { force: true } });
     assert.equal(r.status, 200, r.text); assert.equal(r.json.draft.grade, 6);
