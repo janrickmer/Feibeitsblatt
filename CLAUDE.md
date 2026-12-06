@@ -1150,7 +1150,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   dann `h2#b-sheet-h` „Feibeitsblatt – so sehen es Ihre Schüler:innen“ und `div.bsheet#b-sheet` (Papierfläche) mit dem Titel `#b-title-sec`
   (`#b-title-pen`, `#b-title-done`; leer: „Feibeitsblatt vom …“), `table.builder[role=presentation]` > `#b-rows` (Tests nutzen weiter
   `#b-rows > tr`; Aufgaben `tr.btask`, Infokästen `tr.bbox-row`) und `.badd-row` (`#b-add`, `#b-add-box`). **Abschnitt** (`bSec`/`bSecWire`):
-  `div.bsec` > `.bview-wrap` (`.bview` = Ansicht + `button.bpen` mit SVG-Stift, aria-label/title „<Name> bearbeiten“) und `.bedit` (die
+  `div.bsec` > `.bview-wrap` (`.bview` = Ansicht + `button.bpen` mit SVG-Stift, 36 px, Trefferfläche 44 px per `::after`, aria-label/title „<Name> bearbeiten“) und `.bedit` (die
   bisherigen Eingabefelder + `.bdone-row` > `button.bdone` „Fertig“, aria-label „Fertig – <Name>“); `el._sec` mit `setName`, `show`,
   `setOpen(on, focus)`, `open`, `empty`, `first()`, `fallback()`, `pens`, `onToggle`. Offen: Klasse `.editing`, Ansicht verborgen; „Fertig“ baut
   die Ansicht neu und gibt den Fokus an den Stift (leer: an `fallback()`, z. B. „+ Material hinzufügen“). Namen (`renumber`): „Aufgabenstellung n“,

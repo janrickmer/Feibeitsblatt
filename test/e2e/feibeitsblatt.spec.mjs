@@ -10453,7 +10453,8 @@ test("7y Blatt-Editor als Schüleransicht: jedes Element steht so da, wie es die
   await expect(pen("Aufgabenstellung 3")).toBeFocused();
   // Handy: kein waagerechtes Scrollen
   await tp.setViewportSize({ width: 375, height: 800 });
-  expect(await tp.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  // (die unsichtbaren Messfelder der wachsenden Textfelder behalten bis zum nächsten Bildaufbau ihre alte Breite)
+  await expect.poll(() => tp.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await tp.setViewportSize({ width: 1280, height: 800 });
   await shots(tp, "7y-blatt-editor", [375, 1280], SHOTS);
   // „Code generieren“ öffnet ein geschlossenes Feld mit Fehler und setzt den Fokus hinein
