@@ -148,6 +148,27 @@ export async function teacherLogin(page, password) {
   await expect(page.locator("#tv-overview")).toBeVisible();
 }
 
+/* Blatt-Editor als Schüleransicht: ein Element zum Bearbeiten öffnen – wie die Lehrkraft über seinen Stift (Material ohne Inhalt über
+   „+ Material hinzufügen“). n = Nummer der Aufgabe (bzw. des Infokastens bei part "box"); offen → nichts. part: q | mat | vid | file | img | ans | sol | box | title */
+const B_PEN = { q: "Aufgabenstellung N", mat: "Material zu Aufgabe N", vid: "Videos zu Aufgabe N", file: "PDF-Dateien zu Aufgabe N", img: "Bilder zu Aufgabe N",
+  ans: "Antwortfeld zu Aufgabe N", sol: "Vorschläge für die Checkliste N", box: "Infokasten N", title: "Titel" };
+export async function bEdit(page, n, part) {
+  const sec = part === "title" ? page.locator("#b-title-sec") : part === "box" ? page.locator("#b-rows > tr.bbox-row").nth(n - 1).locator(".bsec-box")
+    : page.locator("#b-rows > tr.btask").nth(n - 1).locator(".bsec-" + part);
+  if (await sec.evaluate((e) => e.classList.contains("editing"))) return;
+  const add = page.locator("#b-rows > tr.btask").nth(n - 1).locator(".bmat-add");
+  if (part === "mat" && await add.isVisible()) await add.click();
+  else await page.getByRole("button", { name: B_PEN[part].replace("N", n) + " bearbeiten", exact: true }).first().click();
+  await expect(sec).toHaveClass(/editing/);
+}
+// … und wieder schließen („Fertig“)
+export async function bDone(page, n, part) {
+  const sec = part === "title" ? page.locator("#b-title-sec") : part === "box" ? page.locator("#b-rows > tr.bbox-row").nth(n - 1).locator(".bsec-box")
+    : page.locator("#b-rows > tr.btask").nth(n - 1).locator(".bsec-" + part);
+  await page.getByRole("button", { name: "Fertig – " + B_PEN[part].replace("N", n), exact: true }).click();
+  await expect(sec).not.toHaveClass(/editing/);
+}
+
 /* Geometrie im Schreibbereich */
 export const lineHeightOf = (page, sel) => page.$eval(sel, (e) => parseFloat(getComputedStyle(e).lineHeight));
 export const topOf = (page, sel) => page.$eval(sel, (e) => e.getBoundingClientRect().top);
