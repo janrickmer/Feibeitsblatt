@@ -10390,10 +10390,10 @@ test("7y Blatt-Editor als Schüleransicht: jedes Element steht so da, wie es die
   await expect(r1.locator(".bp-table td.tpre")).toHaveText(["Duschen"]);
   await expect(r1.locator(".bsec-ans .bp-btn")).toHaveText(["+ Zeile"]);
   await expect(pen("Antwortfeld zu Aufgabe 1")).toBeFocused();
-  // Aufgabe 2: Lückentext mit Bausteinen (alphabetisch samt Ablenker, Lücken nummeriert)
-  await tp.click("#b-add");
+  // Aufgabe 2 (ein neues Blatt beginnt mit drei leeren Aufgaben): Lückentext mit Bausteinen (alphabetisch samt Ablenker, Lücken nummeriert)
+  await expect(rows).toHaveCount(3);
   const r2 = rows.nth(1);
-  await expect(tp.locator("#bq-2")).toBeFocused();
+  await tp.click("#bq-2");
   await tp.keyboard.type("Setze die richtigen Wörter ein.");
   await done("Aufgabenstellung 2").click();
   await pen("Antwortfeld zu Aufgabe 2").click();
@@ -10406,9 +10406,8 @@ test("7y Blatt-Editor als Schüleransicht: jedes Element steht so da, wie es die
   await expect(r2.locator(".bp-gslot")).toHaveText(["1", "2"]);
   await expect(r2.locator(".bp-gchip")).toHaveText(["Steine", "verdunstet", "Wolken"]);
   // Aufgabe 3: Weltkarte mit der ersten, noch leeren Karte (Hinweis statt Vorschlägen für die Checkliste), dann Foto oder Zeichnung
-  await tp.click("#b-add");
   const r3 = rows.nth(2);
-  await expect(tp.locator("#bq-3")).toBeFocused();
+  await tp.click("#bq-3");
   await tp.keyboard.type("Fotografiere deinen Wasserfilter.");
   await done("Aufgabenstellung 3").click();
   await pen("Antwortfeld zu Aufgabe 3").click();
@@ -10445,6 +10444,13 @@ test("7y Blatt-Editor als Schüleransicht: jedes Element steht so da, wie es die
     "Vorschläge für die Checkliste 1 bearbeiten", "Infokasten 1 bearbeiten", "Aufgabenstellung 2 bearbeiten", "Antwortfeld zu Aufgabe 2 bearbeiten",
     "Aufgabenstellung 3 bearbeiten", "Antwortfeld zu Aufgabe 3 bearbeiten"]);
   expect(await tp.locator("#tv-builder").evaluate((el) => el.querySelectorAll(".task, .task-text, .task-material, .yt-load, .filebtn, .tbox, iframe, textarea.answer, .tablew, .mapw, .photow, .gapw").length)).toBe(0);
+  // „+ Aufgabe hinzufügen“: die neue Aufgabe steht zum Eintragen offen; ✕ entfernt die leere ohne Rückfrage, der Fokus geht an den Stift der vorigen
+  await tp.click("#b-add");
+  await expect(tp.locator("#bq-4")).toBeFocused();
+  await expect(rows.nth(3).locator(".bsec-q")).toHaveClass(/editing/);
+  await rows.nth(3).locator(".acts .x").click();
+  await expect(rows).toHaveCount(3);
+  await expect(pen("Aufgabenstellung 3")).toBeFocused();
   // Handy: kein waagerechtes Scrollen
   await tp.setViewportSize({ width: 375, height: 800 });
   expect(await tp.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
