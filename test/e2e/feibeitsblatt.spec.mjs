@@ -4191,6 +4191,7 @@ test("4b Lehrkraft: Feibeitsblatt als PDF-Datei sichern → wieder hochladen →
   const rows = page.locator("#b-rows > tr");
   await expect(rows).toHaveCount(3);
   for (let i = 0; i < 3; i++) {
+    await bEdit(page, i + 1, "q");   // Zeilenumbrüche zeigt innerText nur im offenen Editor
     await expect(rows.nth(i).locator(".bq-edit")).toHaveText(TASKS[i].text, { useInnerText: true });
     await expect(rows.nth(i).locator("textarea.s:not(.measure)")).toHaveValue(TASKS[i].solution);
   }
@@ -4216,6 +4217,7 @@ test("4b Lehrkraft: Feibeitsblatt als PDF-Datei sichern → wieder hochladen →
   // neuer Titel für die Parallelgruppe → neues Blatt mit neuem Code; Bilder und PDF-Datei werden hochgeladen
   // (nicht „…klasse“: Test 5 sucht dieses Wort als Klartext-Feldnamen im Datenbankordner)
   const TITLE2 = TITLE + " – Kurs B";
+  await bEdit(page, 0, "title");   // nach dem Laden steht der Titel als Ansicht da
   await page.fill("#b-title", TITLE2);
   await clickGen(page);
   await expect(page.locator("#b-result")).toBeVisible();
@@ -5453,7 +5455,8 @@ test("7s Antwortart Foto: Lehrkraft legt eine Foto-Aufgabe an (mit Vorschlägen 
   await tp.setInputFiles("#t-import-file", { name: "p.pdf", mimeType: "application/pdf", buffer: xpdf });
   await expect(tp.locator("#tv-builder")).toBeVisible({ timeout: 30_000 });
   expect(await tp.$$eval(".bans-type", (l) => l.map((x) => x.value))).toEqual(["photo", "text"]);
-  await expect(tp.locator("#bs-1")).toBeVisible();   // seit dem 03.12.2026 auch bei Fotos: Vorschläge für die Checkliste
+  // seit dem 03.12.2026 auch bei Fotos: Vorschläge für die Checkliste (nach dem Laden als Ansicht, nur für die Lehrkraft)
+  await expect(tp.locator("#b-rows > tr").nth(0).locator(".bsec-sol .bteach-list li")).toHaveText(["Das ganze Kunstwerk ist zu sehen"]);
   await expect(tp.locator("#bs-1")).toHaveValue("Das ganze Kunstwerk ist zu sehen");
   await expect(tp.locator("#b-err")).toHaveText("");
   await tp.click("#b-back");   // frisch geladen, nichts geändert → ohne Rückfrage
@@ -5490,7 +5493,7 @@ test("7d Testdatei „Ein Auto – eine Welt“: Import übernimmt alles (Weltka
   await expect(tp.locator("#bs-1")).toBeHidden();
   await expect(tp.locator("#bc-2")).toHaveValue(rec.tasks[1].answer.columns.join("\n"));
   await expect(tp.locator("#br-2")).toHaveValue(String(rec.tasks[1].answer.rows));
-  for (const [i, x] of rec.tasks.entries()) await expect(tp.locator("#bq-" + (i + 1))).toHaveText(x.text, { useInnerText: true });
+  for (const [i, x] of rec.tasks.entries()) { await bEdit(tp, i + 1, "q"); await expect(tp.locator("#bq-" + (i + 1))).toHaveText(x.text, { useInnerText: true }); }
   await clickGen(tp);
   await expect(tp.locator("#b-result")).toBeVisible();
   await expect(tp.locator("#b-res-img")).toHaveText(`Alle ${cardImgs.length} Bilder sind gespeichert.`, { timeout: 60_000 });
@@ -5664,6 +5667,7 @@ test("7e Formatierte Aufgabenstellung: Lehrkraft setzt ein Wort fett und fügt e
   await expect(tp.locator("#b-err")).toHaveText("");
   await expect(tp.locator("#bq-1 b")).toHaveText("Wasserkreislauf");
   await expect(tp.locator("#bq-1 a")).toHaveAttribute("href", LINK);
+  await bEdit(tp, 1, "q");
   await expect(tp.locator("#bq-1")).toHaveText(PLAIN1, { useInnerText: true });
   await expect(tp.locator("#bq-2 i")).toHaveText("einen");
   await clickGen(tp);
@@ -8661,6 +8665,7 @@ test("7o Escape-Room-Finale (2): Abgabe mit den Ergebnissen aus dem Raum (versch
   await expect(tp.locator("#b-import")).toBeVisible();
   await tp.check("#b-esc");
   await expect(tp.locator("#b-import-esc")).toBeVisible();
+  await bEdit(tp, 0, "title");
   await tp.fill("#b-title", "Finale FastFashion – Kurs B");
   await clickGen(tp);
   await expect(tp.locator("#b-res-esc")).toBeVisible();
@@ -10400,15 +10405,18 @@ test("7y Blatt-Editor als Schüleransicht: jedes Element steht so da, wie es die
   await expect(r2.locator(".bp-gaptext")).toHaveText("Wasser 1 und bildet 2.");
   await expect(r2.locator(".bp-gslot")).toHaveText(["1", "2"]);
   await expect(r2.locator(".bp-gchip")).toHaveText(["Steine", "verdunstet", "Wolken"]);
-  // Aufgabe 3: Weltkarte ohne Karten (Hinweis, keine Vorschläge für die Checkliste), dann Foto oder Zeichnung
+  // Aufgabe 3: Weltkarte mit der ersten, noch leeren Karte (Hinweis statt Vorschlägen für die Checkliste), dann Foto oder Zeichnung
   await tp.click("#b-add");
   const r3 = rows.nth(2);
+  await expect(tp.locator("#bq-3")).toBeFocused();
   await tp.keyboard.type("Fotografiere deinen Wasserfilter.");
   await done("Aufgabenstellung 3").click();
   await pen("Antwortfeld zu Aufgabe 3").click();
   await tp.selectOption("#bt-3", "map");
   await done("Antwortfeld zu Aufgabe 3").click();
-  await expect(r3.locator(".bsec-ans .bp-empty")).toHaveText("Noch keine Karten für die Weltkarten-Zuordnung – mit dem Stift anlegen.");
+  await expect(r3.locator(".bp-mcard-label")).toHaveText(["(ohne Bezeichnung)"]);
+  await expect(r3.locator(".bp-mhelp")).toHaveText(/^Wähle zuerst eine Karte und klicke dann auf das passende Land in der Weltkarte\./);
+  await expect(r3.locator("svg.bp-world")).toHaveCount(1);
   await expect(r3.locator(".bsec-sol")).toBeHidden();
   await expect(r3.locator(".nosol")).toHaveText(/^Für die Weltkarten-Zuordnung gibt es keine Checkliste: .* im Antwortfeld \(Stift\)/);
   await pen("Antwortfeld zu Aufgabe 3").click();
