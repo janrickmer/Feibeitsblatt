@@ -911,13 +911,144 @@
   @media (forced-colors: active){ :is(.tt-r,.tt-y,.tt-g,.tt-p,.tt-sr,.tt-sy,.tt-sg){forced-color-adjust:none} }
   .dfb2{margin-top:10px; padding-left:10px; border-left:3px solid var(--line)}
   .dangerzone{margin-top:34px; padding-top:20px; border-top:1px solid var(--line); display:flex; flex-direction:column; align-items:flex-start; gap:12px}
-  /* Neues Feibeitsblatt: Tabelle mit Aufgabenstellung | Vorschläge für die Checkliste (intern: solution; bis 03.12.2026 „Auftrag an die KI“) */
-  table.builder td{padding:10px 12px}
-  table.builder th:first-child, table.builder td.c1{width:44%}
-  table.builder th.act, table.builder td.act{width:52px; padding-left:4px; padding-right:10px}
+  /* ---------- Neues Feibeitsblatt: Blatt-Editor als Schüleransicht (Wunsch der Lehrkraft vom 06.12.2026) ----------
+     Das Blatt sieht aus wie im Schreibbereich (.sheet, Aufgaben auf --task-bg, Infokästen); jedes Element hat einen Stift (.bpen), der die
+     Eingabefelder an Ort und Stelle öffnet (.bedit mit „Fertig“). Gestrichelt = nur für die Lehrkraft (Einstellungen, „Ergänzen“, Vorschläge
+     für die Checkliste, Platzhalter leerer Elemente). Die Tabelle #b-rows ist nur noch Gerüst (role="presentation"): je Zeile eine Karte, rechts
+     daneben ↑/↓/✕. Die Ansichten haben eigene Klassen (bp-…). */
+  .bset{margin:0 0 16px; padding:14px 18px 2px; border:1.5px dashed var(--line); border-radius:12px; background:var(--paper)}
+  .panel .bset h2.pvh{margin:0 0 10px}
+  .panel h2.pvh.bsheet-h{margin:22px 0 10px}
+  .bsheet{position:relative; width:100%; max-width:790px; background:var(--paper2); border:1px solid var(--line); border-radius:6px;
+    box-shadow:0 24px 60px -40px var(--shadow); padding:44px 14px 36px 56px; font-family:var(--serif); font-size:18.5px; line-height:1.78; color:var(--ink)}
+  .bsheet > .badd-row, .bsheet > #b-add-box-hint{margin-right:54px; font-family:var(--sans)}
+  .bsheet > #b-add-box-hint{margin-top:6px; font-size:12.5px; line-height:1.5}
+  .bsec-title{margin:0 54px 1.5em 0}
+  .bp-title{margin:0; font-family:var(--serif); font-weight:700; font-size:1.45em; line-height:1.3; overflow-wrap:anywhere}
+  table.builder{display:block; width:100%; border:0; border-collapse:separate; font-size:inherit}
+  table.builder > tbody{display:block}
+  table.builder > tbody > tr{display:grid; grid-template-columns:minmax(0, 1fr) 42px; column-gap:12px; align-items:start}
+  table.builder > tbody > tr + tr{margin-top:1.78em}
+  table.builder > tbody > tr > td{display:block; padding:0; border:0; min-width:0; background:none; vertical-align:top}
+  table.builder > tbody > tr > td.c1, table.builder > tbody > tr > td.c12{grid-column:1; grid-row:1}
+  table.builder > tbody > tr > td.c2{grid-column:1; grid-row:2}
+  table.builder > tbody > tr > td.act{grid-column:2; grid-row:1 / span 2}
+  table.builder .acts{padding-top:10px}
   table.builder .rowlbl{display:block; font-family:var(--sans); font-size:11.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:0 0 4px}
-  /* Infokasten-Zeilen im Blatt-Editor (Block BOX): die Zeile zeigt die gewählte Fläche; Titel, Text, Hintergrund und Stelle */
-  table.builder td.c12{padding:10px 12px}
+  /* Aufgabe als Karte: Raster wie .task (Frage, Miniaturen rechts, Rest darunter), Vorschläge für die Checkliste unten auf derselben Fläche */
+  table.builder td.bp-task{display:grid; grid-template-columns:minmax(0,1fr); grid-template-areas:"q" "body"; padding:18px 20px 14px; background:var(--task-bg); border-radius:12px 12px 0 0}
+  table.builder td.bp-task.has-thumbs{grid-template-columns:minmax(0,1fr) 112px; grid-template-rows:auto 1fr; grid-template-areas:"q thumbs" "body thumbs"; column-gap:16px}
+  table.builder td.bp-solc{padding:0 20px 18px; background:var(--task-bg); border-radius:0 0 12px 12px}
+  .bp-qa{grid-area:q; min-width:0}
+  .bp-thumbs{grid-area:thumbs; align-self:start; padding-top:4px}
+  .bp-body{grid-area:body; min-width:0}
+  table.builder .rowlbl.bp-label{font-size:12px; letter-spacing:.14em; margin:0 0 2px; cursor:default}
+  .bp-qa .bsec{margin:0 0 6px}
+  .bp-text{font-weight:700; white-space:pre-wrap; overflow-wrap:anywhere}
+  .bp-text.qtext.has-b{font-weight:400}
+  /* Element: Ansicht mit Stift oben rechts (über der Ecke, Text weicht ihm in der ersten Zeile aus) */
+  .bsec{position:relative}
+  .bview-wrap{position:relative; border-radius:8px}
+  .bview-wrap:hover, .bview-wrap:focus-within{outline:2px dashed var(--accent2); outline-offset:4px}
+  .bview.flow::before{content:""; float:right; width:26px; height:22px}
+  .bpen{position:absolute; top:-12px; right:-16px; z-index:2; display:grid; place-items:center; width:36px; height:36px; padding:0; border:1px solid var(--line);
+    border-radius:50%; background:#fff; color:var(--accent); cursor:pointer; box-shadow:0 2px 6px -2px var(--shadow)}
+  .bpen::after{content:""; position:absolute; inset:-5px; border-radius:50%}   /* Trefferfläche 44 px (sichtbar 36 px) */
+  .bpen:hover{background:var(--soft); border-color:var(--accent2)}
+  .bpen:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
+  .pen-ico{width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+  .bp-thumbs .bpen{right:-12px}
+  .bsec-q .bpen{top:-36px}
+  .bsec-q .bview.flow::before{display:none}
+  .bteach-h{padding-right:30px}
+  /* Element offen: Eingabefelder auf eigener Fläche mit „Fertig“ */
+  .bedit{padding:10px 12px 12px; margin:0 0 12px; border:2px solid var(--accent2); border-radius:10px; background:var(--paper2); font-family:var(--sans); font-size:15px; line-height:1.5}
+  .bedit .fhint{margin:4px 0 0}
+  .bdone-row{display:flex; justify-content:flex-end; margin:10px 0 0}
+  .bsheet .bsec.bmat, .bsheet .bsec.bq, .bsheet .bsec.bimgs{margin:0; font-family:inherit}
+  .bsec-ans .bans{margin:0; padding:0; border:0}
+  /* Platzhalter leerer Elemente und Hinweise nur für die Lehrkraft */
+  .bp-empty{margin:0; padding:8px 12px; border:1.5px dashed var(--line); border-radius:8px; color:var(--muted); font:italic 14px/1.5 var(--sans)}
+  .bp-err{margin:0 0 8px; padding:6px 10px; border:1.5px dashed var(--red); border-radius:8px; color:var(--red); font:600 13.5px/1.45 var(--sans)}
+  .badd{display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin:0 0 12px; padding:6px 8px; border:1.5px dashed var(--line); border-radius:9px; font-family:var(--sans); line-height:1.4}
+  .badd-lbl{font-size:11.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--muted)}
+  .badd-stat{font-family:var(--sans); font-size:12.5px; line-height:1.45}
+  .badd-stat > span{display:block; margin:0 0 8px}
+  .badd-stat > span:empty{display:none}
+  .bteach{padding:10px 12px; border:1.5px dashed var(--accent2); border-radius:9px; background:var(--paper); font-family:var(--sans); font-size:14.5px; line-height:1.5}
+  .bteach .bedit{margin:0; border:0; padding:0; background:none}
+  .bteach-h{margin:0 0 4px; font-size:11.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--muted)}
+  .bteach-list{margin:0; padding-left:1.3em}
+  .bteach-list li{overflow-wrap:anywhere}
+  .bteach .nosol{margin:6px 0 0}
+  .bteach .bsec.hidden + .nosol{margin:0}
+  /* Ansichten der Elemente (nachgebaut wie im Schreibbereich; nicht bedienbar) */
+  .bp-material{margin:0 0 12px; padding:10px 14px 4px; background:var(--paper2); border-left:3px solid var(--line); border-radius:6px; font-size:17px; line-height:1.65}
+  .bp-material > .sublabel{display:block; margin:0 0 4px}
+  .bp-videos{margin:0 0 12px}
+  .bp-yt{display:flex; flex-direction:column; align-items:flex-start; gap:8px; max-width:640px; padding:12px 16px 14px; margin:0 0 12px; background:var(--soft); border:1px solid var(--line); border-radius:8px; font-family:var(--sans); font-size:14.5px; line-height:1.45}
+  .bp-yt:last-child{margin-bottom:0}
+  .bp-yt p{margin:0}
+  .bp-yt-title{font-weight:700; overflow-wrap:anywhere}
+  .bp-yt-title::before{content:"▶\00a0" / ""; color:var(--accent)}
+  .bp-yt-note{font-size:13.5px}
+  .bp-yt a{font-size:13.5px; color:var(--accent)}
+  .bp-files{margin:0 0 12px; font-family:var(--sans)}
+  .bp-files > .sublabel{display:block; margin:0 0 6px}
+  .bp-filelist{display:flex; flex-direction:column; align-items:flex-start; gap:6px}
+  .bp-file{display:inline-flex; align-items:center; gap:8px; max-width:100%; padding:7px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; font-size:14px; line-height:1.35}
+  .bp-file-name{min-width:0; overflow-wrap:anywhere; font-weight:600}
+  .bp-file-meta{flex:0 0 auto; font-size:12.5px; color:var(--muted)}
+  .bp-thumbs-in{display:flex; flex-direction:column; gap:8px}
+  .bp-thumbs-in img{display:block; width:112px; height:auto; border:1px solid var(--line); border-radius:6px; background:#fff}
+  .bp-figs{display:flex; flex-wrap:wrap; gap:10px; margin:0 0 10px}
+  .bp-figs img{display:block; max-width:min(420px, 100%); max-height:300px; width:auto; height:auto; border:1px solid var(--line); border-radius:6px; background:#fff}
+  .bp-answer{min-height:calc(3 * 1.78em + 22px); padding:10px 13px; border:1px solid var(--line); border-radius:9px; background:var(--paper2); color:#b9b0a0}
+  .bp-row{display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:8px 0 0; font-family:var(--sans); line-height:1.4}
+  .bp-btn{display:inline-flex; align-items:center; min-height:36px; padding:6px 14px; border:1px solid var(--line); border-radius:999px; background:var(--paper2); color:var(--ink);
+    font:600 13.5px/1.3 var(--sans); cursor:default}
+  .bp-btn.pri{background:var(--ink); border-color:var(--ink); color:var(--paper2)}
+  table.bp-table{border-collapse:collapse; width:100%; min-width:max-content; font-family:var(--serif); font-size:17px; line-height:1.5; background:var(--paper2)}
+  table.bp-table th{font-family:var(--sans); font-size:12.5px; font-weight:700; letter-spacing:.04em; text-align:left; background:var(--soft); border:1px solid var(--line); padding:7px 10px; vertical-align:bottom}
+  table.bp-table td{border:1px solid var(--line); padding:6px 10px; min-width:140px; height:calc(1.5em + 12px); vertical-align:top; white-space:pre-wrap; overflow-wrap:anywhere}
+  table.bp-table td.tpre{background:var(--soft); font-style:italic}
+  .bp-mhelp{margin:0 0 8px; font:13.5px/1.5 var(--sans); color:var(--muted)}
+  .bp-mcards{display:grid; grid-template-columns:repeat(auto-fill, minmax(124px, 1fr)); gap:8px; margin:0 0 6px}
+  .bp-mcard{display:flex; flex-direction:column; align-items:center; gap:3px; padding:7px 6px 6px; border:1.5px solid var(--line); border-radius:9px; background:#fff; font:13px/1.3 var(--sans); text-align:center}
+  .bp-mcard-img img{display:block; max-width:84px; max-height:84px; width:auto; height:auto; object-fit:contain; border-radius:4px}
+  .bp-mcard-label{font-weight:700; overflow-wrap:anywhere}
+  .bp-mcard-hint{font-size:11.5px; color:var(--muted); overflow-wrap:anywhere}
+  .bp-map{border:1px solid var(--line); border-radius:9px; overflow:hidden; background:#d8e8f2; line-height:0}
+  .bp-world{display:block; width:100%; height:auto; aspect-ratio:1000 / 520}
+  .bp-world path.c{fill:#f4efe2; stroke:#8b8272; stroke-width:.6; vector-effect:non-scaling-stroke}
+  .bp-world path.c.off{fill:#ded8ca}
+  .bp-photo-none{margin:0 0 8px; padding:18px 14px; border:1.5px dashed var(--line); border-radius:8px; background:var(--paper2); color:var(--muted); font:14px/1.5 var(--sans); text-align:center}
+  .bp-draw{margin-top:14px; padding-top:12px; border-top:1px dashed var(--line)}
+  .bp-canvas{width:100%; max-width:480px; aspect-ratio:4 / 3; border:1.5px solid var(--line); border-radius:8px; background:#fff; margin-top:8px}
+  .bp-gaptext{white-space:pre-wrap; overflow-wrap:anywhere; font-size:17px; line-height:2.2; background:var(--paper2); border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin:0 0 8px}
+  .bp-ginput{display:inline-block; width:8ch; height:1.4em; margin:0 3px; vertical-align:baseline; background:#fff; border-bottom:2px solid var(--accent2); border-radius:4px 4px 0 0}
+  .bp-gslot{display:inline-block; min-width:5.5em; margin:0 3px; padding:0 10px; line-height:1.4; vertical-align:baseline; color:var(--muted); background:#fff; border:2px dashed var(--accent2); border-radius:6px; font-size:.9em}
+  .bp-gbank{display:flex; flex-wrap:wrap; gap:8px; margin:0 0 6px}
+  .bp-gchip{display:inline-flex; align-items:center; min-height:40px; padding:6px 14px; font-size:17px; background:#fff; border:1px solid var(--accent2); border-radius:8px; box-shadow:0 1px 0 var(--line)}
+  .bp-boxlbl{margin:0 0 6px}
+  .bp-tbox{padding:16px 20px; background:var(--tbox-bg, var(--task-bg)); border-radius:12px}
+  .bp-tbox-title{margin:0 0 6px; font-family:var(--serif); font-size:1.32em; line-height:1.3; font-weight:700; overflow-wrap:anywhere}
+  .bp-tbox-title:last-child{margin:0}
+  .bp-tbox-text{font-size:16px; line-height:1.6; font-weight:400}
+  .bp-tbox .bp-tbox-text p{margin:0 0 6px; overflow-wrap:anywhere}
+  .bp-tbox .bp-tbox-text p:last-child{margin:0}
+  .bsec-box > .bedit{margin:0}
+  @media (max-width:640px){
+    .bsheet{padding:22px 4px 24px 14px; font-size:17px}
+    table.builder > tbody > tr{grid-template-columns:minmax(0, 1fr) 36px; column-gap:6px}
+    table.builder td.bp-task{padding:14px 12px 10px}
+    table.builder td.bp-solc{padding:0 12px 14px}
+    table.builder td.bp-task.has-thumbs{grid-template-columns:minmax(0,1fr); grid-template-areas:"q" "thumbs" "body"; column-gap:0}
+    .bp-thumbs-in{flex-direction:row; flex-wrap:wrap; margin:0 0 10px}
+    .bp-thumbs-in img{width:88px}
+    .bpen{right:-8px}
+    .bsec-title, .bsheet > .badd-row, .bsheet > #b-add-box-hint{margin-right:42px}
+  }
   .bbox{padding:12px 14px 14px; border-radius:10px; font-family:var(--sans); background:var(--tbox-bg, var(--task-bg))}
   .bbox .field{margin:0 0 10px}
   .bbox input.bbox-title{width:100%; font-family:var(--serif); font-size:19px; font-weight:700}
@@ -1027,19 +1158,11 @@
     .bigcode{font-size:28px}
     table.batch td, table.batch th{padding:9px 10px}
     tr.details > td{padding:12px 10px 16px}
-    /* Vergleichstabelle und Blatt-Baukasten untereinander statt nebeneinander */
+    /* Vergleichstabelle untereinander statt nebeneinander (der Blatt-Editor ist schon eine Spalte, siehe „Blatt-Editor als Schüleransicht“) */
     table.cmp, table.cmp tbody, table.cmp tr, table.cmp td{display:block; width:100%}
     table.cmp thead{display:none}
     table.cmp td + td{border-left:0; border-top:1px solid var(--line)}
     table.cmp td::before{content:attr(data-label); display:block; font-family:var(--sans); font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:2px; white-space:normal}
-    table.builder thead{display:none}
-    table.builder, table.builder tbody{display:block; width:100%}
-    table.builder tr{display:grid; grid-template-columns:1fr auto; border-bottom:1px solid var(--line)}
-    table.builder tbody tr:last-child{border-bottom:0}
-    table.builder td{display:block; border-bottom:0 !important}
-    table.builder td.c1, table.builder td.c12{grid-column:1; grid-row:1}
-    table.builder td.c2{grid-column:1; grid-row:2; padding-top:0}
-    table.builder td.act{grid-column:2; grid-row:1 / span 2; width:auto}
     table.batch.sheets .hide-s{display:none}
     table.batch.subs th{font-size:10.5px; letter-spacing:.03em; padding:8px 6px}
     table.batch.subs td{padding:9px 6px; font-size:14.5px}
@@ -1525,14 +1648,11 @@
     <div id="tv-builder" class="hidden">
       <button type="button" class="backlink" id="b-back">← zurück zur Übersicht</button>
       <h1>Neues Feibeitsblatt</h1>
-      <p class="sub">Tragen Sie links die Aufgabenstellungen ein und rechts jeweils Ihre Vorschläge für die Checkliste: was eine gute Antwort enthalten soll (siehe Hinweis unten). Nach „Code generieren“ schreibt Claude daraus die Checkliste und die Musterlösungen – über Unterricks, in claude.ai –; Sie prüfen und bestätigen beides. Beim KI-Feedback vergleicht eine KI die Antworten der Schüler:innen mit der bestätigten Checkliste: Erfüllte Punkte sehen sie grün, fehlende rot. Ihre Vorschläge selbst sehen die Schüler:innen nicht. Zu jeder Aufgabe können Sie bis zu fünf Bilder hochladen (JPG, PNG, WebP) und je Bild wählen: „Miniatur rechts“ (neben Aufgabenstellung und Antwortfeld, Klick vergrößert) oder „Groß zwischen Aufgabe und Antwortfeld“. Eine kurze Bildbeschreibung wird Schüler:innen vorgelesen, die das Bild nicht sehen können. Unter „Material“ können Sie zu jeder Aufgabe einen Text hinterlegen (fett, kursiv, unterstrichen) und Links einfügen; Schüler:innen öffnen Links immer in einem neuen Tab. Außerdem können Sie je Aufgabe bis zu drei PDF-Dateien (je höchstens 6 MB) als Material hochladen – Schüler:innen laden eine Datei mit einem Klick herunter. Unter dem Material können Sie je Aufgabe bis zu drei YouTube-Videos einbetten: Schüler:innen sehen zuerst nur einen Platzhalter und laden ein Video erst mit einem Klick (mit Hinweis zum Datenschutz); auf dem analogen Arbeitsblatt steht stattdessen ein QR-Code mit dem Link.</p>
+      <p class="sub">So sehen Ihre Schüler:innen das neue Feibeitsblatt. Mit dem Stift neben einem Element – Titel, Aufgabenstellung, Material, Videos, PDF-Dateien, Bilder, Antwortfeld oder Infokasten – bearbeiten Sie es an Ort und Stelle; „Fertig“ zeigt es wieder so, wie es die Schüler:innen sehen. Was gestrichelt umrandet ist, sehen nur Sie: die Knöpfe zum Ergänzen einer Aufgabe und unter jeder Aufgabe Ihre Vorschläge für die Checkliste – was eine gute Antwort enthalten soll (siehe Hinweis unten). Nach „Code generieren“ schreibt Claude daraus die Checkliste und die Musterlösungen – über Unterricks, in claude.ai –; Sie prüfen und bestätigen beides. Beim KI-Feedback vergleicht eine KI die Antworten der Schüler:innen mit der bestätigten Checkliste: Erfüllte Punkte sehen sie grün, fehlende rot. Je Aufgabe sind bis zu fünf Bilder möglich (JPG, PNG, WebP) – je Bild „Miniatur rechts“ (Klick vergrößert) oder „Groß zwischen Aufgabe und Antwortfeld“, mit einer kurzen Bildbeschreibung, die Schüler:innen vorgelesen wird, die das Bild nicht sehen können –, dazu Material als Text (fett, kursiv, unterstrichen, Links; Schüler:innen öffnen Links immer in einem neuen Tab), bis zu drei PDF-Dateien (je höchstens 6 MB) und unter dem Material bis zu drei YouTube-Videos: Schüler:innen sehen zuerst nur einen Platzhalter und laden ein Video erst mit einem Klick (mit Hinweis zum Datenschutz); auf dem analogen Arbeitsblatt steht stattdessen ein QR-Code mit dem Link.</p>
       <div id="b-form">
         <p class="note hidden" id="b-import" style="margin:0 0 14px"></p>
-        <div class="field" style="max-width:640px">
-          <label for="b-title">Titel</label>
-          <input type="text" id="b-title" maxlength="200" placeholder="z. B. Das Gewissen – Klasse 8b" autocomplete="off">
-          <p class="fhint">Leer lassen: „Feibeitsblatt vom <span id="b-today"></span>“.</p>
-        </div>
+        <section class="bset" aria-labelledby="b-set-h">
+          <h2 class="pvh" id="b-set-h">Einstellungen (nicht auf dem Feibeitsblatt)</h2>
         <div class="field" style="max-width:640px">
           <label for="b-grade">Jahrgangsstufe der Lerngruppe</label>
           <select id="b-grade" aria-describedby="b-grade-hint"><option value="">Bitte wählen</option></select>
@@ -1553,22 +1673,30 @@
             <p class="fhint" id="b-esc-hint">Kennung genau wie im Quelltext des Escape-Rooms (ESCAPE_ROOM.id): 3 bis 60 Zeichen, nur a–z, 0–9 und Bindestrich. Schüler:innen öffnen dieses Feibeitsblatt dann nur über den Escape-Room – über den Link am Ende oder mit ihrer Überblick-PDF; die Eingabe des Codes auf der Startseite ist gesperrt, es gibt nur Einzelarbeit und kein analoges Arbeitsblatt. Den Code tragen Sie nach dem Anlegen im Quelltext des Escape-Rooms ein (FEIBEITSBLATT_CODE). Liegt der Quelltext öffentlich (z. B. GitHub Pages), kann jede:r mit dem Code das Feibeitsblatt öffnen und abgeben – schreiben Sie in die Aufgaben und Vorschläge für die Checkliste nichts Vertrauliches. Nach einer (auch erfundenen) Abgabe bekommt jede:r den bestätigten Lösungsteil mit den Musterlösungen, und die bestätigte Checkliste ist mit dem Code abrufbar.</p>
           </div>
         </fieldset>
+        </section>
         <p class="note" id="b-soltip" style="margin:0 0 14px"><b>Vorschläge für die Checkliste:</b> Schreiben Sie je Aufgabe auf, was eine gute Antwort enthalten soll – am besten eine Zeile je Punkt, etwa welche Inhalte, Begriffe, Beispiele oder Argumente vorkommen sollen. Nach „Code generieren“ macht Claude daraus eine konkrete Checkliste (die Punkte, die eine gute Antwort erfüllt), ergänzt, was fehlt, und schreibt die Musterlösungen; beides prüfen, ändern und bestätigen Sie. Bis dahin steht die Checkliste mit Ihren Vorschlägen vorausgefüllt da – Sie können sie auch selbst fertig schreiben. Beim KI-Feedback gleicht eine KI die Antworten nur mit der bestätigten Checkliste ab – je Punkt erfüllt (grün) oder noch nicht (rot); eigene Worte der Schüler:innen zählen genauso wie Ihre Formulierung. Die Punkte sehen die Schüler:innen beim KI-Feedback und in ihrer Lösungs-PDF; Ihre Vorschläge selbst sehen sie nicht – schreiben Sie trotzdem nichts hinein, was geheim bleiben muss (z. B. für eine Klassenarbeit). Ohne Vorschläge leitet Claude die Checkliste aus Aufgabenstellung und Material ab. Ohne bestätigte Checkliste gibt es zu einer Text- oder Tabellenaufgabe kein KI-Feedback; beim Lückentext prüft die KI jede Lücke anhand Ihrer Lösungen (bis zu dreimal, danach wird das richtige Wort vorgesagt).<br><b>Beispiel</b> zur Aufgabe „Erkläre, wozu Pflanzen Licht brauchen.“: „Licht liefert die Energie für die Fotosynthese“ · „Die Pflanze stellt damit Zucker her“ · „Der Begriff Fotosynthese fällt“ – je in einer eigenen Zeile.</p>
-        <div class="tablewrap">
-          <table class="batch builder">
-            <thead><tr>
-              <th>Aufgabenstellung</th>
-              <th>Vorschläge für die Checkliste (was eine gute Antwort enthalten soll; daraus schreibt Claude die Checkliste und die Musterlösung)</th>
-              <th class="act"><span class="sr-only">Zeile verschieben oder entfernen</span></th>
-            </tr></thead>
+        <h2 class="pvh bsheet-h" id="b-sheet-h">Feibeitsblatt – so sehen es Ihre Schüler:innen</h2>
+        <div class="bsheet" id="b-sheet" role="group" aria-labelledby="b-sheet-h">
+          <div class="bsec bsec-title" id="b-title-sec">
+            <div class="bview-wrap"><div class="bview flow"></div><button type="button" class="bpen" id="b-title-pen" aria-label="Titel bearbeiten" title="Titel bearbeiten"><svg class="pen-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20l1.2-4.6L15.6 5a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z"/><path d="M13.5 7l3.5 3.5"/></svg></button></div>
+            <div class="bedit hidden">
+              <div class="field">
+                <label for="b-title">Titel</label>
+                <input type="text" id="b-title" maxlength="200" placeholder="z. B. Das Gewissen – Klasse 8b" autocomplete="off">
+                <p class="fhint">Leer lassen: „Feibeitsblatt vom <span id="b-today"></span>“.</p>
+              </div>
+              <div class="bdone-row"><button type="button" class="btn ghost small bdone" id="b-title-done" aria-label="Fertig – Titel">Fertig</button></div>
+            </div>
+          </div>
+          <table class="builder" role="presentation">
             <tbody id="b-rows"></tbody>
           </table>
+          <div class="row badd-row">
+            <button type="button" class="btn ghost small" id="b-add">+ Aufgabe hinzufügen</button>
+            <button type="button" class="btn ghost small" id="b-add-box" aria-describedby="b-add-box-hint">+ Infokasten hinzufügen</button>
+          </div>
+          <p class="fhint" id="b-add-box-hint">Infokästen stehen zwischen den Aufgaben (oder am Ende) – für Hinweise, Einleitungen oder Überleitungen, mit einem Titel in großer, fetter Schrift. Unter „Stelle“ wählen Sie, vor welcher Aufgabe ein Infokasten steht. Höchstens 20 je Feibeitsblatt.</p>
         </div>
-        <div class="row">
-          <button type="button" class="btn ghost small" id="b-add">+ Aufgabe hinzufügen</button>
-          <button type="button" class="btn ghost small" id="b-add-box" aria-describedby="b-add-box-hint">+ Infokasten hinzufügen</button>
-        </div>
-        <p class="fhint" id="b-add-box-hint" style="margin:6px 0 0; max-width:720px">Infokästen stehen zwischen den Aufgaben (oder am Ende) – für Hinweise, Einleitungen oder Überleitungen, mit einem Titel in großer, fetter Schrift. Unter „Stelle“ wählen Sie, vor welcher Aufgabe ein Infokasten steht. Höchstens 20 je Feibeitsblatt.</p>
         <p class="err" id="b-err" aria-live="polite"></p>
         <div class="row">
           <button type="button" class="btn" id="b-gen">Code generieren</button>
@@ -6851,6 +6979,7 @@ function worldDatalist() {   // eine gemeinsame Vorschlagsliste für alle Eingab
   if (!dl) { dl = h("datalist", { id: "world-dl" }, worldIndex().names.map((nm) => h("option", { value: nm }))); document.body.appendChild(dl); }
   return dl.id;
 }
+const MAP_HELP_TEXT = "Wähle zuerst eine Karte und klicke dann auf das passende Land in der Weltkarte. Mit „+“ und „−“, zwei Fingern oder dem Mausrad (nach einem Klick in die Karte) vergrößerst du die Karte; ziehen verschiebt sie.";
 function mapWidget(i, spec, pe) {
   const n = i + 1, items = spec.items, W = WORLD_MAP.w, H = WORLD_MAP.h, wi = worldIndex();
   const cardImgs = new Map(((S.sheet.cards && S.sheet.cards[i]) || []).map((m) => [m.id, m]));
@@ -6894,7 +7023,7 @@ function mapWidget(i, spec, pe) {
   const clear = h("button", { type: "button", class: "btn ghost small mapw-clear", text: "Alle Zuordnungen löschen" });
   const arrows = svgEl("svg", { class: "mapw-arrows", "aria-hidden": "true", focusable: "false" });
   const el = h("div", { class: "mapw", id: "a-" + n, role: "group", "aria-labelledby": "l-" + n, "aria-describedby": "q-" + n + " mh-" + n }, [
-    h("p", { class: "mapw-help", id: "mh-" + n, text: "Wähle zuerst eine Karte und klicke dann auf das passende Land in der Weltkarte. Mit „+“ und „−“, zwei Fingern oder dem Mausrad (nach einem Klick in die Karte) vergrößerst du die Karte; ziehen verschiebt sie." }),
+    h("p", { class: "mapw-help", id: "mh-" + n, text: MAP_HELP_TEXT }),
     cardsBox, h("div", { class: "mapw-head" }, [prog, zoomBar]), mapBox, inRow, h("div", { class: "mapw-bar" }, [clear]), live, arrows
   ]);
   const w = { el };
@@ -14188,9 +14317,10 @@ function openBuilder(title, rows, escape) {
   const init = rows && rows.length ? rows : [{}, {}, {}];
   init.forEach((r) => (r.box ? addBoxRow(r.box) : addRow(r.text, r.solution, r.images, r.material, r.files, r.answer, r.textFmt, r.videos)));
   if (!taskRowsOf().length) addRow("", "");   // nur Infokästen: mindestens eine Aufgaben-Zeile
+  titleSec.setOpen(!$("b-title").value.trim());   // leer: gleich zum Eintragen offen, sonst wie bei den Schüler:innen
   T.builderDirty = false;
   growAll();
-  focusSoon("b-title", 30);
+  focusSoon(titleSec.open ? "b-title" : "b-title-pen", 30);
 }
 // „Feibeitsblatt für einen Escape-Room“: Name und Kennung nur mit Haken sichtbar (beim Entfernen des Hakens bleiben die Eingaben stehen).
 // Kein Fokussprung beim Setzen des Hakens (WCAG 3.2.2): die Felder stehen direkt dahinter und sind per Tab erreichbar.
@@ -14400,7 +14530,7 @@ function answerEditor(tr, init) {
   const photo = h("div", { class: "bans-photo" }, [h("p", { class: "fhint", text: `Die Schüler:innen nehmen ein Foto auf (auf Handy und Tablet direkt mit der Kamera) oder wählen ein Bild aus – z. B. ihr Plakat oder einen Screenshot. ` +
     `Sie können auch direkt im Feibeitsblatt auf einer weißen Fläche zeichnen (Finger, Stift oder Maus; fünf Farben, Radierer) – z. B. ein Schaubild. Abgegeben wird genau ein Bild. Schreiben Sie in die Aufgabenstellung, was darauf zu sehen sein soll. ` +
     `Der Browser verkleinert das Bild (längste Seite ${PHOTO_MAX_SIDE} Pixel, höchstens ${Math.round(PHOTO_MAX_BYTES / 1024)} KB) und gibt es nur verschlüsselt mit der Abgabe an Sie; Sie sehen es in der Übersicht und in der Lösungs-PDF. ` +
-    `Höchstens ${ANS_LIMITS.photoTasks} Foto-Aufgaben je Feibeitsblatt. Das Bild geht nie an eine KI; ein KI-Feedback gibt es dazu nicht. Was auf dem Bild zu sehen sein soll, können Sie rechts als Vorschläge für die Checkliste eintragen – die Punkte stehen in der Lösungs-PDF.` })]);
+    `Höchstens ${ANS_LIMITS.photoTasks} Foto-Aufgaben je Feibeitsblatt. Das Bild geht nie an eine KI; ein KI-Feedback gibt es dazu nicht. Was auf dem Bild zu sehen sein soll, können Sie unter der Aufgabe als Vorschläge für die Checkliste eintragen – die Punkte stehen in der Lösungs-PDF.` })]);
   // Lückentext (Block GAP): Variante – mit Bausteinen oder ohne Vorgaben (bewusst ohne Vorauswahl: die Lehrkraft wählt nach der
   // Schwierigkeit) –, der Text mit Lücken in eckigen Klammern und – nur mit Bausteinen – Ablenker
   answerEditor.seq = (answerEditor.seq || 0) + 1;
@@ -14542,7 +14672,7 @@ const taskRowsOf = () => Array.from($("b-rows").children).filter((r) => !r._box)
 const boxRowsOf = () => Array.from($("b-rows").children).filter((r) => r._box);
 const renumberOf = (tr) => taskRowsOf().indexOf(tr) + 1 || taskRowsOf().length + 1;
 const NO_SOL_TEXT = {
-  map: "Für die Weltkarten-Zuordnung gibt es keine Checkliste: Die richtigen Länder stehen bei den Karten links – die Schüler:innen prüfen ihre Zuordnungen direkt auf der Karte.",
+  map: "Für die Weltkarten-Zuordnung gibt es keine Checkliste: Die richtigen Länder stehen bei den Karten im Antwortfeld (Stift) – die Schüler:innen prüfen ihre Zuordnungen direkt auf der Karte.",
 };
 // Foto: das Feld bleibt (die Punkte stehen in der Lösungs-PDF); Lückentext: optional – geprüft wird je Lücke mit den Lösungen
 const NOTE_SOL_TEXT = {
@@ -14550,6 +14680,136 @@ const NOTE_SOL_TEXT = {
   gap: "Beim Lückentext gibt es keine Checkliste – geprüft wird jede Lücke mit Ihren Lösungen. Optional können Sie hier ergänzen, worauf bei der Prüfung zusätzlich geachtet werden soll – z. B. auf die Rechtschreibung.",
 };
 const GAP_SOL_TEXT = NOTE_SOL_TEXT.gap;
+/* ---------- Blatt-Editor als Schüleransicht (Wunsch der Lehrkraft vom 06.12.2026) ----------
+ * Jedes Element des Blattes steht so da, wie es die Schüler:innen sehen (Ansicht .bview), mit einem Stift (.bpen) daneben. Der Stift
+ * öffnet die Eingabefelder an Ort und Stelle (.bedit), „Fertig“ schließt sie und baut die Ansicht neu. Die Eingabefelder (ids, tr._…)
+ * bleiben immer im DOM – „Code generieren“, Vorlage, Import und Prüfungen lesen sie wie bisher. Die Ansichten nutzen eigene Klassen
+ * (bp-…), nie die des Schreibbereichs (.task, .yt-…, .filebtn, .anstable …) – Tests zählen jene seitenweit; sie sind nicht bedienbar
+ * (Spannen statt Knöpfen), nur Links im Material öffnen sich wie bei den Schüler:innen in einem neuen Tab. */
+const PEN_PATHS = ["M4 20l1.2-4.6L15.6 5a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z", "M13.5 7l3.5 3.5"];
+const penIcon = () => svgEl("svg", { class: "pen-ico", viewBox: "0 0 24 24", "aria-hidden": "true", focusable: "false" }, PEN_PATHS.map((d) => svgEl("path", { d })));
+const penButton = () => h("button", { type: "button", class: "bpen" }, [penIcon()]);
+const bEmpty = (text) => h("p", { class: "bp-empty", text });
+const bpBtn = (text, pri) => h("span", { class: "bp-btn" + (pri ? " pri" : ""), text });
+// Caret ans Ende eines contenteditable (Stift: weiterschreiben, wo der Text aufhört)
+function caretEnd(ed) {
+  try { const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } catch (e) { /* egal */ }
+}
+// s = {el, wrap, view, pen, done, edit, render(view) → "" | "empty", first?() → Element zum Fokussieren, fallback?() → Fokus, wenn die Ansicht leer ist}
+function bSecWire(s) {
+  s.el._sec = s; s.open = false; s.empty = false;
+  s.setName = (name) => {
+    s.label = name;
+    [s.pen].concat(s.pens || []).forEach((p) => { p.setAttribute("aria-label", name + " bearbeiten"); p.title = name + " bearbeiten"; });
+    s.done.setAttribute("aria-label", "Fertig – " + name);
+  };
+  s.show = () => {   // Ansicht neu bauen (nur geschlossen)
+    if (s.open) return;
+    s.view.textContent = "";
+    s.empty = (s.render ? s.render(s.view) : "") === "empty";
+    s.wrap.classList.toggle("hidden", s.empty);
+  };
+  s.setOpen = (on, focus) => {
+    s.open = !!on;
+    s.el.classList.toggle("editing", s.open);
+    s.edit.classList.toggle("hidden", !s.open);
+    if (s.open) s.wrap.classList.add("hidden"); else s.show();
+    if (s.onToggle) s.onToggle(s.open);
+    if (s.open) {
+      growAll();
+      if (focus) {
+        const f = s.first ? s.first() : s.edit.querySelector("input:not([type=file]):not([type=hidden]), select, textarea, [contenteditable=true], button");
+        if (f) { f.focus(); if (f.isContentEditable) caretEnd(f); }
+      }
+    }
+  };
+  const openIt = () => s.setOpen(true, true);
+  s.pen.addEventListener("click", openIt);
+  (s.pens || []).forEach((p) => p.addEventListener("click", openIt));
+  s.done.addEventListener("click", () => {
+    s.setOpen(false);
+    const t = !s.empty ? s.pen : s.fallback ? s.fallback() : null;
+    if (t) t.focus();
+  });
+  return s;
+}
+function bSec(cls, editKids, render, flow) {
+  const view = h("div", { class: "bview" + (flow ? " flow" : "") }), pen = penButton();
+  const done = h("button", { type: "button", class: "btn ghost small bdone", text: "Fertig" });
+  const wrap = h("div", { class: "bview-wrap" }, [view, pen]);
+  const edit = h("div", { class: "bedit hidden" }, editKids.concat([h("div", { class: "bdone-row" }, [done])]));
+  return bSecWire({ el: h("div", { class: "bsec " + cls }, [wrap, edit]), wrap, view, pen, done, edit, render });
+}
+// Ein Element öffnen und fokussieren (Prüfungen von „Code generieren“ zeigen so auf ein Feld, das gerade geschlossen ist)
+function bReveal(node) {
+  if (!node) return;
+  const sec = node.closest && node.closest(".bsec");
+  if (sec && sec._sec && !sec._sec.open) sec._sec.setOpen(true);
+  try { node.focus(); } catch (e) { /* egal */ }
+}
+// Die Weltkarte (nur Ansicht): einmal gebaut, je Aufgabe geklont
+let bpWorldNode = null;
+function bpWorld() {
+  if (!bpWorldNode) {
+    const g = svgEl("g");
+    for (const [id, , d] of WORLD_MAP.countries) g.appendChild(svgEl("path", { d, class: id ? "c" : "c off" }));
+    bpWorldNode = svgEl("svg", { class: "bp-world", viewBox: `0 0 ${WORLD_MAP.w} ${WORLD_MAP.h}`, "aria-hidden": "true", focusable: "false" }, [g]);
+  }
+  return bpWorldNode.cloneNode(true);
+}
+// Antwortfeld, wie es die Schüler:innen sehen (Textfeld, Tabelle samt Vorgaben, Weltkarte mit Karten, Foto oder Zeichnung, Lückentext)
+function bAnsView(a, n) {
+  if (a.type === "table") {
+    const cols = (a.columns || []).slice(0, ANS_LIMITS.columns);
+    if (!cols.length) return bEmpty("Noch keine Spalten für die Tabelle – mit dem Stift eintragen.");
+    const cell = (r, k) => oneLine((a.cells[r] && a.cells[r][k]) || "", PRE_LIMITS.cell);
+    let pre = false;
+    const body = h("tbody", null, Array.from({ length: a.rows }, (_, r) => h("tr", null, cols.map((c, k) => { const v = cell(r, k); if (v) pre = true; return h("td", { class: v ? "tpre" : null, text: v }); }))));
+    return h("div", { class: "bp-ans" }, [h("div", { class: "tablew-scroll" }, [h("table", { class: "bp-table" }, [
+      h("caption", { class: "sr-only", text: `Tabelle zu Aufgabe ${n}` }), h("thead", null, [h("tr", null, cols.map((c) => h("th", { scope: "col", text: c })))]), body])]),
+      pre ? h("p", { class: "fhint", text: PRE_NOTE_STUDENT }) : null, h("div", { class: "bp-row" }, [bpBtn("+ Zeile")])]);
+  }
+  if (a.type === "map") {
+    if (!a.items.length) return bEmpty("Noch keine Karten für die Weltkarten-Zuordnung – mit dem Stift anlegen.");
+    return h("div", { class: "bp-ans" }, [h("p", { class: "bp-mhelp", text: MAP_HELP_TEXT }),
+      h("div", { class: "bp-mcards" }, a.items.map((it) => h("span", { class: "bp-mcard" }, [
+        it.img ? h("span", { class: "bp-mcard-img" }, [h("img", { src: it.img.url, alt: "", width: it.img.w, height: it.img.h })]) : null,
+        h("span", { class: "bp-mcard-label", text: oneLine(it.label, ANS_LIMITS.label) || "(ohne Bezeichnung)" }),
+        oneLine(it.hint, ANS_LIMITS.hint) ? h("span", { class: "bp-mcard-hint", text: oneLine(it.hint, ANS_LIMITS.hint) }) : null]))),
+      h("div", { class: "bp-map" }, [bpWorld()])]);
+  }
+  if (a.type === "photo") {
+    return h("div", { class: "bp-ans" }, [h("p", { class: "bp-photo-none", text: "Noch kein Foto." }), h("div", { class: "bp-row" }, [bpBtn("Foto aufnehmen", true), bpBtn("Bild auswählen")]),
+      h("p", { class: "fhint", text: PHOTO_HINT }), h("div", { class: "bp-draw" }, [h("p", { class: "fhint", text: DRAW_HINT }), h("div", { class: "bp-canvas" })])]);
+  }
+  if (a.type === "gap") {
+    if (!String(a.src || "").trim()) return bEmpty("Noch kein Lückentext – mit dem Stift eintragen.");
+    const bank = a.mode === "bank", r = gapParse(a.src, bank);
+    if (r.error) return h("p", { class: "bp-err", text: "Lückentext: " + r.error });
+    const text = h("div", { class: "bp-gaptext" });
+    r.parts.forEach((p, k) => {
+      if (p) text.appendChild(document.createTextNode(p));
+      if (k < r.gaps.length) text.appendChild(h("span", { class: bank ? "bp-gslot" : "bp-ginput", text: bank ? String(k + 1) : "" }));
+    });
+    const ex = bank ? gapExtras(a.extra) : [];
+    const words = bank ? r.gaps.map((g) => g.a).concat(Array.isArray(ex) ? ex : []).filter(Boolean).sort((x, y) => x.localeCompare(y, "de") || (x < y ? -1 : x > y ? 1 : 0)) : [];
+    return h("div", { class: "bp-ans" }, [a.mode ? null : h("p", { class: "bp-err", text: "Bitte wählen Sie noch die Variante des Lückentexts: mit Bausteinen oder ohne Vorgaben (mit dem Stift)." }),
+      h("p", { class: "fhint", text: bank ? GAP_HINT_BANK : GAP_HINT_FREE }), text, bank ? h("div", { class: "bp-gbank" }, words.map((w) => h("span", { class: "bp-gchip", text: w }))) : null]);
+  }
+  return h("div", { class: "bp-ans" }, [h("div", { class: "bp-answer", text: "Deine Antwort …" }), h("div", { class: "bp-row" }, [bpBtn("Rechtschreibung und Grammatik prüfen")])]);
+}
+function bVidView(vids, n) {
+  return h("div", { class: "bp-videos" }, vids.map((v, k) => h("div", { class: "bp-yt" }, [
+    h("p", { class: "bp-yt-title", text: (v.title || `Video ${k + 1} zu Aufgabe ${n}`) + (v.start ? ` (ab ${fmtVideoStart(v.start)})` : "") }),
+    h("p", { class: "bp-yt-note", text: YT_CONSENT }),
+    h("div", { class: "bp-row" }, [bpBtn(YT_LOAD_TEXT, true), newTabLink(youtubeUrl(v), "Video in neuem Tab öffnen")])])));
+}
+function bFileView(files) {
+  return h("div", { class: "bp-files" }, [h("span", { class: "sublabel", text: "Material als PDF-Datei" }), h("div", { class: "bp-filelist" }, files.map((f) => h("span", { class: "bp-file" }, [
+    h("span", { class: "filebtn-icon", "aria-hidden": "true", text: "PDF" }), h("span", { class: "bp-file-name", text: f.name }),
+    h("span", { class: "bp-file-meta", text: `PDF, ${fmtKB(f.size)} · ${FILE_OPEN}` })])))]);
+}
+const bImg = (im, k, n) => h("img", { src: im.url, alt: im.alt || `Bild ${k + 1} zu Aufgabe ${n}`, width: im.w, height: im.h });
 function addRow(text, solution, images, material, files, answer, textFmt, videos) {
   const tb = $("b-rows");
   const dirty = () => { T.builderDirty = true; };
@@ -14559,8 +14819,7 @@ function addRow(text, solution, images, material, files, answer, textFmt, videos
   const qEd = q.ed;
   const ta2 = h("textarea", { class: "grow s", rows: "3", maxlength: "8000", placeholder: "Was soll eine gute Antwort enthalten? Eine Zeile je Punkt, z. B. „nennt die Fotosynthese“ – Claude macht daraus konkrete Punkte der Checkliste und ergänzt, was fehlt.", spellcheck: "true" });
   ta2.value = solution || "";
-  const l1 = h("span", { class: "rowlbl" }), l2 = h("label", { class: "rowlbl" });
-  l1.addEventListener("click", () => qEd.focus());   // wie ein <label>: Klick setzt den Cursor in den Editor
+  const l1 = h("span", { class: "rowlbl bp-label" }), l2 = h("label", { class: "rowlbl" });
   const up = h("button", { type: "button", class: "iconbtn up", text: "↑" });
   const down = h("button", { type: "button", class: "iconbtn down", text: "↓" });
   const del = h("button", { type: "button", class: "iconbtn x", text: "✕" });
@@ -14578,41 +14837,93 @@ function addRow(text, solution, images, material, files, answer, textFmt, videos
   const mat = fmtEditor({ cls: "bmat-edit", barCls: "bmat-bar", placeholder: "Material (optional): Text, Zitat, Hinweise oder Links für die Schüler:innen …",
     barLabel: "Formatierung des Materials", model: material, onInput: dirty });
   const matEd = mat.ed, matBar = mat.bar;
-  const matLbl = h("span", { class: "rowlbl", style: "margin-top:10px" });
+  const matLbl = h("span", { class: "rowlbl" });
+  const matAdd = h("button", { type: "button", class: "btn ghost small bmat-add", text: "+ Material hinzufügen" });
   // YouTube-Videos unter dem Material (bis zu 3): nur Kennung, Startzeit und Titel – eigener Knopf außerhalb der Werkzeugleiste
   const vidList = h("ul", { class: "bvids" });
   const vidAdd = h("button", { type: "button", class: "btn ghost small bvid-add", text: "YouTube-Video im Feibeitsblatt einbetten" });
   const vidStat = h("span", { class: "fhint bvid-stat", role: "status" });
   const noSol = h("p", { class: "fhint nosol hidden" });
-  const tr = h("tr", null, [
-    h("td", { class: "c1" }, [h("div", { class: "bq" }, [l1, q.bar, qEd, h("p", { class: "fhint", text: "Fett, kursiv, unterstrichen und Links; Links öffnen sich bei den Schüler:innen in einem neuen Tab. Die KI bekommt nur den reinen Text." })]),
-      h("div", { class: "bmat" }, [matLbl, matBar, matEd, h("p", { class: "fhint", text: "Fett, kursiv, unterstrichen und Links; Links öffnen sich bei den Schüler:innen in einem neuen Tab." }),
-        vidList, h("div", { class: "bimg-row bvid-row" }, [vidAdd, vidStat])]),
-      h("div", { class: "bimgs" }, [imgList, h("div", { class: "bimg-row" }, [imgAdd, file, imgStat])]),
-      h("div", { class: "bimgs bfiles" }, [fileList, h("div", { class: "bimg-row" }, [pdfAdd, pdfIn, pdfStat])])]),
-    h("td", { class: "c2" }, [l2, ta2, noSol]),
-    h("td", { class: "act" }, [h("div", { class: "acts" }, [up, down, del])])
-  ]);
+  const tr = h("tr", { class: "btask" });
   tr._l1 = l1; tr._l2 = l2;
+  // Abschnitte: Ansicht wie bei den Schüler:innen + Eingabefelder hinter dem Stift
+  const fmtHint = "Fett, kursiv, unterstrichen und Links; Links öffnen sich bei den Schüler:innen in einem neuen Tab.";
+  const secQ = bSec("bsec-q bq", [q.bar, qEd, h("p", { class: "fhint", text: fmtHint + " Die KI bekommt nur den reinen Text." })], (v) => {
+    const m = serializeMaterial(qEd, { keepIndent: true }), t = fmtPlain(m);
+    v.appendChild(t ? taskTextDom("div", { class: "bp-text" }, t, isFormatted(m) ? m : null) : bEmpty("Noch keine Aufgabenstellung – mit dem Stift eintragen."));
+  }, true);
+  secQ.first = () => qEd;
+  const secMat = bSec("bsec-mat bmat", [matLbl, matBar, matEd, h("p", { class: "fhint", text: fmtHint })], (v) => {
+    const m = serializeMaterial(matEd);
+    if (!m.length) return "empty";
+    v.appendChild(h("div", { class: "bp-material" }, [h("span", { class: "sublabel", text: "Material" }), materialDom(m, { links: true })]));
+    return "";
+  });
+  secMat.first = () => matEd; secMat.fallback = () => matAdd;
+  const secVid = bSec("bsec-vid", [vidList, h("p", { class: "fhint", text: "Neue Videos fügen Sie mit „YouTube-Video im Feibeitsblatt einbetten“ unter „Ergänzen“ hinzu." })],
+    (v) => { if (!tr._videos.length) return "empty"; v.appendChild(bVidView(tr._videos, renumberOf(tr))); return ""; });
+  secVid.fallback = () => vidAdd;
+  const secFile = bSec("bsec-file", [fileList], (v) => { if (!tr._files.length) return "empty"; v.appendChild(bFileView(tr._files)); return ""; });
+  secFile.fallback = () => pdfAdd;
+  // Bilder: „Miniatur rechts“ in einer eigenen Spalte (wie bei den Schüler:innen), „Groß …“ zwischen Material und Antwortfeld – beide mit Stift
+  const thumbs = h("div", { class: "bp-thumbs hidden" }), thumbsView = h("div", { class: "bp-thumbs-in" }), thumbsPen = penButton();
+  thumbs.append(h("div", { class: "bview-wrap" }, [thumbsView, thumbsPen]));
+  const secImg = bSec("bsec-img bimgs", [imgList, h("p", { class: "fhint", text: "Weitere Bilder fügen Sie mit „+ Bild hinzufügen“ unter „Ergänzen“ hinzu." })], (v) => {
+    const n = renumberOf(tr), figs = tr._images.map((im, k) => (im.mode === "inline" ? bImg(im, k, n) : null)).filter(Boolean);
+    if (!figs.length) return "empty";
+    v.appendChild(h("div", { class: "bp-figs" }, figs));
+    return "";
+  });
+  secImg.pens = [thumbsPen]; secImg.fallback = () => (thumbs.classList.contains("hidden") ? imgAdd : thumbsPen);
+  const c1 = h("td", { class: "c1 bp-task" });
+  const renderThumbs = () => {
+    const n = renumberOf(tr), list = secImg.open ? [] : tr._images.map((im, k) => (im.mode === "inline" ? null : bImg(im, k, n))).filter(Boolean);
+    thumbsView.textContent = ""; list.forEach((x) => thumbsView.appendChild(x));
+    thumbs.classList.toggle("hidden", !list.length); c1.classList.toggle("has-thumbs", !!list.length);
+  };
+  secImg.onToggle = renderThumbs;
+  const secSol = bSec("bsec-sol", [l2, ta2, h("p", { class: "fhint", text: "Was eine gute Antwort enthalten soll – eine Zeile je Punkt. Daraus schreibt Claude die Checkliste und die Musterlösung; die Schüler:innen sehen Ihre Vorschläge nicht." })], (v) => {
+    const lines = ta2.value.split("\n").map((x) => x.trim()).filter(Boolean);
+    v.appendChild(h("p", { class: "bteach-h", text: "Vorschläge für die Checkliste – nur für Sie sichtbar" }));
+    v.appendChild(lines.length ? h("ul", { class: "bteach-list" }, lines.map((x) => h("li", { text: x }))) : bEmpty("Noch keine Vorschläge – mit dem Stift eintragen. Ohne Vorschläge leitet Claude die Checkliste aus Aufgabenstellung und Material ab."));
+  });
+  secSol.first = () => ta2;
   // Weltkarte: keine Vorschläge für die Checkliste (das Feld ist verborgen, b-gen sendet "") – stattdessen der Grund; Foto und Lückentext: mit Hinweis
   tr._solSync = (kind) => {
     const why = NO_SOL_TEXT[kind] || "", note = why || NOTE_SOL_TEXT[kind] || "";
-    ta2.classList.toggle("hidden", !!why); noSol.classList.toggle("hidden", !note);
+    secSol.el.classList.toggle("hidden", !!why); noSol.classList.toggle("hidden", !note);
     if (note && noSol.textContent !== note) noSol.textContent = note;
   };
-  tr.querySelector("td.c1").appendChild(answerEditor(tr, answer));
+  const ansBox = answerEditor(tr, answer);
+  const secAns = bSec("bsec-ans", [ansBox], (v) => { v.appendChild(bAnsView(tr._ans, renumberOf(tr))); });
+  secAns.first = () => tr._ansSel;
+  // Ergänzen (nur für die Lehrkraft): Material, Bilder, PDF-Dateien, Videos
+  const addBar = h("div", { class: "badd" }, [h("span", { class: "badd-lbl", text: "Ergänzen:" }), matAdd, imgAdd, file, pdfAdd, pdfIn, vidAdd]);
+  c1.append(h("div", { class: "bp-qa" }, [l1, secQ.el]), thumbs,
+    h("div", { class: "bp-body" }, [secMat.el, secVid.el, secFile.el, secImg.el, addBar, h("div", { class: "badd-stat" }, [imgStat, pdfStat, vidStat]), secAns.el]));
+  tr.append(c1, h("td", { class: "c2 bp-solc" }, [h("div", { class: "bteach" }, [secSol.el, noSol])]), h("td", { class: "act" }, [h("div", { class: "acts" }, [up, down, del])]));
+  tr._secs = { q: secQ, mat: secMat, vid: secVid, file: secFile, img: secImg, ans: secAns, sol: secSol };
+  tr._render = () => {
+    Object.values(tr._secs).forEach((s) => s.show());
+    renderThumbs();
+    matAdd.classList.toggle("hidden", secMat.open || !secMat.empty);
+  };
+  secMat.onToggle = () => matAdd.classList.toggle("hidden", secMat.open || !secMat.empty);
+  l1.addEventListener("click", () => (secQ.open ? qEd.focus() : secQ.setOpen(true, true)));   // wie ein <label>: Klick setzt den Cursor in den Editor
+  matAdd.addEventListener("click", () => secMat.setOpen(true, true));
   tr._images = []; tr._imgList = imgList; tr._imgAdd = imgAdd; tr._imgStat = imgStat; tr._matEd = matEd; tr._matLbl = matLbl; tr._qEd = qEd;
   tr._files = []; tr._fileList = fileList; tr._fileAdd = pdfAdd; tr._fileStat = pdfStat;
   tr._videos = cleanVideos(videos); tr._vidList = vidList; tr._vidAdd = vidAdd; tr._vidStat = vidStat;   // vorbefüllt (Vorlage, Import): nicht „geändert“
+  // Nach dem Hinzufügen zeigt die Aufgabe die Eingabefelder des Elements (Anzeigeart und Beschreibung der Bilder, Liste zum Entfernen)
   imgAdd.addEventListener("click", () => { file.value = ""; file.click(); });
-  file.addEventListener("change", () => addImages(tr, Array.from(file.files || [])));
+  file.addEventListener("change", async () => { const k = tr._images.length; await addImages(tr, Array.from(file.files || [])); if (tr._images.length > k && tr.isConnected) secImg.setOpen(true); });
   pdfAdd.addEventListener("click", () => { pdfIn.value = ""; pdfIn.click(); });
-  pdfIn.addEventListener("change", () => addPdfFiles(tr, Array.from(pdfIn.files || [])));
+  pdfIn.addEventListener("change", async () => { const k = tr._files.length; await addPdfFiles(tr, Array.from(pdfIn.files || [])); if (tr._files.length > k && tr.isConnected) secFile.setOpen(true); });
   vidAdd.addEventListener("click", async () => {
     if (tr._videos.length >= VIDEO_LIMITS.perTask) return;   // aria-disabled: der Hinweis daneben nennt den Grund
     const v = await askVideo(tr._videos);
     if (!v || !tr.isConnected || !T.authKey || tr._videos.length >= VIDEO_LIMITS.perTask) return;   // abgebrochen, Zeile entfernt oder abgemeldet
-    tr._videos.push(v); renderVideos(tr); T.builderDirty = true;
+    tr._videos.push(v); renderVideos(tr); T.builderDirty = true; secVid.setOpen(true);
   });
   (images || []).forEach((im) => { if (tr._images.length < IMG_PER_TASK) tr._images.push(im); });
   renderImages(tr);
@@ -14624,21 +14935,32 @@ function addRow(text, solution, images, material, files, answer, textFmt, videos
   down.addEventListener("click", () => { const n = tr.nextElementSibling; if (n) { tb.insertBefore(n, tr); renumber(); down.focus(); T.builderDirty = true; } });
   del.addEventListener("click", async () => {
     const hasMat = !!matEd.textContent.trim(), hasFiles = tr._images.length || tr._files.length || tr._videos.length, hasAns = tr._ans.type !== "text";
-    if (taskRowsOf().length <= 1 && !hasFiles && !hasMat && !hasAns) { qEd._clear(); ta2.value = ""; growAll(); return; }
+    if (taskRowsOf().length <= 1 && !hasFiles && !hasMat && !hasAns) { qEd._clear(); ta2.value = ""; tr._render(); growAll(); return; }
     if ((qEd.textContent.trim() || ta2.value.trim() || hasFiles || hasMat || hasAns) && !(await askConfirm({ title: "Zeile entfernen?", text: "Aufgabenstellung, Vorschläge für die Checkliste, Material, Videos, Bilder, PDF-Dateien und Antwortart dieser Zeile werden entfernt.", ok: "Entfernen", cancel: "Abbrechen", danger: true }))) return;
     tr._images.forEach((im) => URL.revokeObjectURL(im.url));
     tr._ans.items.forEach((it) => { if (it.img) URL.revokeObjectURL(it.img.url); });
     if (taskRowsOf().length <= 1) {
       qEd._clear(); ta2.value = ""; matEd._clear(); tr._images = []; renderImages(tr); tr._files = []; renderFiles(tr); tr._videos = []; renderVideos(tr);
       Object.assign(tr._ans, { type: "text", columns: [], rows: 3, cells: [], items: [] }); tr._ansSel.value = "text"; tr._colsIn.value = ""; tr._rowsIn.value = "3"; tr._ansSync();
-      growAll(); T.builderDirty = true; return;
+      tr._render(); growAll(); T.builderDirty = true; return;
     }
+    const next = tr.nextElementSibling || tr.previousElementSibling;
     tr.remove(); renumber(); T.builderDirty = true;
+    bFocusRow(next);
   });
   tb.appendChild(tr);
   renumber();
   tr._ansSync();
+  // Anfangs: leere Aufgabenstellung und leere Vorschläge gleich zum Eintragen offen, alles andere so, wie es die Schüler:innen sehen
+  secQ.setOpen(!fmtPlain(serializeMaterial(qEd, { keepIndent: true })));
+  secSol.setOpen(!ta2.value.trim() && tr._ans.type !== "map");
+  tr._render();
   return tr;
+}
+// Fokus auf eine Zeile (nach dem Entfernen der vorigen): ihr erstes Feld, wenn es offen ist, sonst ihr erster Stift
+function bFocusRow(tr) {
+  const f = !tr ? $("b-add") : tr._box ? (tr._box.sec.open ? tr._box.titleIn : tr._box.sec.pen) : (tr._secs.q.open ? tr._qEd : tr._secs.q.pen);
+  if (f) f.focus();
 }
 /* Infokasten-Zeile im Blatt-Editor (Block BOX): Titel (optional, groß und fett), Text wie das Material (fett/kursiv/unterstrichen, Links),
    Hintergrund (wie die Aufgaben oder eine zarte Farbe – die Zeile zeigt die Fläche) und Stelle („vor Aufgabe k“ bzw. „nach der letzten
@@ -14668,12 +14990,23 @@ function addBoxRow(b) {
   const up = h("button", { type: "button", class: "iconbtn up", text: "↑", title: "Nach oben" });
   const down = h("button", { type: "button", class: "iconbtn down", text: "↓", title: "Nach unten" });
   const del = h("button", { type: "button", class: "iconbtn x", text: "✕", title: "Infokasten entfernen" });
-  wrap.append(lbl, h("div", { class: "field" }, [titleLbl, titleIn]), bodyLbl, body.bar, body.ed,
+  wrap.append(h("div", { class: "field" }, [titleLbl, titleIn]), bodyLbl, body.bar, body.ed,
     h("p", { class: "fhint", text: "Fett, kursiv, unterstrichen und Links; Links öffnen sich bei den Schüler:innen in einem neuen Tab. Der Titel erscheint groß und fett, der Text darunter kleiner und nicht fett. Die KI bekommt Titel und Text als Zusammenhang zu den Aufgaben." }),
     h("div", { class: "bbox-opts" }, [colors, h("div", { class: "bbox-posf" }, [posLbl, posSel])]));
   setColor(BOX_COLOR_IDS.includes(box.color) ? box.color : "");
-  const tr = h("tr", { class: "bbox-row" }, [h("td", { class: "c12", colspan: "2" }, [wrap]), h("td", { class: "act" }, [h("div", { class: "acts" }, [up, down, del])])]);
-  tr._box = { uid, lbl, titleIn, titleLbl, ed: body.ed, bar: body.bar, posSel, posLbl, colors, radios };
+  // Ansicht wie bei den Schüler:innen (Titel groß und fett, Text, Fläche), Eingabefelder hinter dem Stift
+  const sec = bSec("bsec-box", [wrap], (v) => {
+    const title = boxLine(titleIn.value, BOX_LIMITS.title), text = boxTrim(serializeMaterial(body.ed));
+    if (!title && !text.length) { v.appendChild(bEmpty("Leerer Infokasten – er wird nicht gespeichert. Mit dem Stift ausfüllen.")); return; }
+    const c = (radios.map((l) => l.querySelector("input")).find((r) => r.checked) || {}).value || "";
+    const bx = h("div", { class: "bp-tbox" + (c ? " tbox-" + c : "") }, [title ? h("p", { class: "bp-tbox-title", text: title }) : null]);
+    if (text.length) { const m = materialDom(text, { links: true }); m.classList.add("bp-tbox-text"); bx.appendChild(m); }
+    v.appendChild(bx);
+  });
+  sec.first = () => titleIn;
+  lbl.classList.add("bp-boxlbl");
+  const tr = h("tr", { class: "bbox-row" }, [h("td", { class: "c12", colspan: "2" }, [lbl, sec.el]), h("td", { class: "act" }, [h("div", { class: "acts" }, [up, down, del])])]);
+  tr._box = { uid, lbl, titleIn, titleLbl, ed: body.ed, bar: body.bar, posSel, posLbl, colors, radios, sec };
   titleIn.addEventListener("input", () => { titleIn.classList.remove("invalid"); dirty(); });
   posSel.addEventListener("change", () => {
     const v = posSel.value, rows = taskRowsOf();
@@ -14688,11 +15021,11 @@ function addBoxRow(b) {
     if (!tr.isConnected) return;
     const next = tr.nextElementSibling || tr.previousElementSibling;
     tr.remove(); renumber(); dirty();
-    const f = next && (next._box ? next._box.titleIn : next._qEd);
-    (f || $("b-add-box")).focus();
+    if (next) bFocusRow(next); else $("b-add-box").focus();
   });
   tb.appendChild(tr);
   renumber();
+  sec.setOpen(!(titleIn.value.trim() || body.ed.textContent.trim()));   // neu (leer): gleich zum Ausfüllen offen
   return tr;
 }
 // Infokasten-Zeilen nummerieren: „Infokasten k“, Stelle (vor Aufgabe j bzw. nach der letzten), Namen für Screenreader, ↑/↓ an den Enden gesperrt
@@ -14720,8 +15053,15 @@ function boxRenumber(all, nTasks) {
     up.setAttribute("aria-label", `Infokasten ${k} nach oben verschieben`);
     down.setAttribute("aria-label", `Infokasten ${k} nach unten verschieben`);
     x.setAttribute("aria-label", `Infokasten ${k} entfernen`);
+    b.sec.setName(`Infokasten ${k}`); b.sec.show();
   });
 }
+// Titel des Blattes: Ansicht wie die Überschrift im Schreibbereich (leer: „Feibeitsblatt vom …“), Eingabefeld hinter dem Stift
+const titleSec = bSecWire({ el: $("b-title-sec"), wrap: $("b-title-sec").querySelector(".bview-wrap"), view: $("b-title-sec").querySelector(".bview"),
+  pen: $("b-title-pen"), done: $("b-title-done"), edit: $("b-title-sec").querySelector(".bedit"),
+  render: (v) => { const t = $("b-title").value.trim().slice(0, 200); v.appendChild(h("p", { class: "bp-title", text: t || "Feibeitsblatt vom " + $("b-today").textContent })); } });
+titleSec.setName("Titel"); titleSec.first = () => $("b-title");
+$("b-title").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); titleSec.setOpen(false); $("b-title-pen").focus(); } });
 $("b-add-box").addEventListener("click", () => {
   if (boxRowsOf().length >= BOX_LIMITS.perSheet) return;
   const tr = addBoxRow(null); T.builderDirty = true;
@@ -14759,6 +15099,11 @@ function renumber() {
     tr.querySelector(".bq-bar").setAttribute("aria-label", `Formatierung der Aufgabenstellung ${n}`);
     tr.querySelector(".bmat-bar").setAttribute("aria-label", `Formatierung des Materials ${n}`);
     tr.querySelector(".up").title = "Nach oben"; tr.querySelector(".down").title = "Nach unten"; tr.querySelector(".acts .x").title = "Zeile entfernen";
+    const sx = tr._secs;
+    sx.q.setName(`Aufgabenstellung ${n}`); sx.mat.setName(`Material zu Aufgabe ${n}`); sx.vid.setName(`Videos zu Aufgabe ${n}`); sx.file.setName(`PDF-Dateien zu Aufgabe ${n}`);
+    sx.img.setName(`Bilder zu Aufgabe ${n}`); sx.ans.setName(`Antwortfeld zu Aufgabe ${n}`); sx.sol.setName(`Vorschläge für die Checkliste ${n}`);
+    tr.querySelector(".bmat-add").setAttribute("aria-label", `Material zu Aufgabe ${n} hinzufügen`);
+    if (tr._render) tr._render();
   });
   $("b-add").disabled = rows.length >= 30;
   $("b-add-box").disabled = all.length - rows.length >= BOX_LIMITS.perSheet;
@@ -14893,14 +15238,14 @@ $("b-gen").addEventListener("click", async () => {
     cardUps.splice(0).forEach((c) => uploads.push({ kind: "image", task: tasks.length, im: Object.assign({}, c.it.img, { mode: "card", alt: "" }), id: c.id, label: `Aufgabe ${tasks.length}, Bild zu Karte ${c.k + 1}` }));
     pdfs.forEach((f, k) => uploads.push({ kind: "file", task: tasks.length, f, id: hexOf(crypto.getRandomValues(new Uint8Array(8))), label: `Aufgabe ${tasks.length}, PDF-Datei ${k + 1}` }));
   });
-  if (bad) { bad.focus(); return; }
+  if (bad) { bReveal(bad); return; }
   if (pending.length && tasks.length) tasks[tasks.length - 1].after = pending;   // Infokästen nach der letzten Aufgabe
   if (boxN > BOX_LIMITS.perSheet) { err.textContent = `Höchstens ${BOX_LIMITS.perSheet} Infokästen je Feibeitsblatt.`; return; }
   if (checks > ANS_LIMITS.checks) { err.textContent = `Die Weltkarten-Aufgaben haben zusammen zu viele richtige Länder (${checks}, höchstens ${ANS_LIMITS.checks} je Feibeitsblatt).`; return; }
   const imgTotal = uploads.reduce((n, u) => n + (u.kind === "image" ? u.im.blob.size : 0), 0), fileTotal = uploads.reduce((n, u) => n + (u.kind === "file" ? u.f.size : 0), 0);
   if (imgTotal > IMG_SHEET_BYTES) { err.textContent = `Die Bilder sind zusammen zu groß (${fmtKB(imgTotal)}, höchstens ${fmtKB(IMG_SHEET_BYTES)} je Feibeitsblatt). Bitte einige Bilder entfernen.`; return; }
   if (fileTotal > FILE_SHEET_BYTES) { err.textContent = `Die PDF-Dateien sind zusammen zu groß (${fmtKB(fileTotal)}, höchstens ${fmtKB(FILE_SHEET_BYTES)} je Feibeitsblatt). Bitte einige Dateien entfernen.`; return; }
-  if (!tasks.length) { err.textContent = "Bitte tragen Sie mindestens eine Aufgabenstellung ein."; const f = $("b-rows").querySelector(".bq-edit"); if (f) f.focus(); return; }
+  if (!tasks.length) { err.textContent = "Bitte tragen Sie mindestens eine Aufgabenstellung ein."; bReveal($("b-rows").querySelector(".bq-edit")); return; }
   if (tasks.length > 30) { err.textContent = "Ein Feibeitsblatt kann höchstens 30 Aufgaben haben."; return; }
   // Feibeitsblatt für einen Escape-Room: Name (einzeilig, 1–80 Zeichen) und Kennung (wie ESCAPE_ROOM.id) – dieselben Regeln wie der Server
   let escape = null;

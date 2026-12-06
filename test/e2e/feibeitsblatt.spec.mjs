@@ -17,6 +17,7 @@ import {
   UNKNOWN_CODE_MSG, NO_SOLUTION_NOTE, GREEN, RED, openPage, closePage, confirmDialog, teacherLogin,
   lineHeightOf, gapAfterTask, mockState, mockReset, mockMode, mockRequests, mockCount, d1Query, scanState, isYouTubeUrl,
   LIVE_OFF_MSG, LIVE_SETUP_FAIL, liveUnavailable, chooseGroupHost, fillGroup, startGroupHost, openGroupSheet, joinGroup, startGroupLocal,
+  bEdit, bDone,
 } from "./helpers.mjs";
 
 test.describe.configure({ mode: "serial" });
@@ -814,9 +815,9 @@ test("1 Lehrkraft: 1104 → Passwort festlegen → KI-Einstellungen (Mock) + Ver
   await page.click("#t-new");
   await expect(page.locator("#tv-builder")).toBeVisible();
   await expect(page.locator("#b-rows > tr")).toHaveCount(3);
-  // Spalte 2 sind die Vorschläge für die Checkliste (intern weiter „solution“; bis 03.12.2026 „Auftrag an die KI“): Kopf, Beschriftung,
-  // Platzhalter und Hinweis erklären sie – daraus schreibt Claude die Checkliste
-  await expect(page.locator("table.builder thead th").nth(1)).toHaveText("Vorschläge für die Checkliste (was eine gute Antwort enthalten soll; daraus schreibt Claude die Checkliste und die Musterlösung)");
+  // Unter jeder Aufgabe stehen die Vorschläge für die Checkliste (intern weiter „solution“; bis 03.12.2026 „Auftrag an die KI“), nur für die
+  // Lehrkraft sichtbar: Beschriftung, Platzhalter und Hinweise erklären sie – daraus schreibt Claude die Checkliste. Leer sind sie gleich offen.
+  await expect(page.locator("#b-rows > tr.btask").nth(0).locator(".bsec-sol .bedit .fhint")).toHaveText("Was eine gute Antwort enthalten soll – eine Zeile je Punkt. Daraus schreibt Claude die Checkliste und die Musterlösung; die Schüler:innen sehen Ihre Vorschläge nicht.");
   await expect(page.locator('label[for="bs-1"]')).toHaveText("Vorschläge für die Checkliste 1");
   await expect(page.locator("#bs-1")).toHaveAttribute("placeholder", /^Was soll eine gute Antwort enthalten\? Eine Zeile je Punkt, z\. B\. „/);
   await expect(page.locator("#b-soltip")).toContainText("Nach „Code generieren“ macht Claude daraus eine konkrete Checkliste (die Punkte, die eine gute Antwort erfüllt), ergänzt, was fehlt, und schreibt die Musterlösungen");
@@ -844,8 +845,11 @@ test("1 Lehrkraft: 1104 → Passwort festlegen → KI-Einstellungen (Mock) + Ver
   await page.fill("#bq-2", TASKS[1].text); await page.fill("#bs-2", TASKS[1].solution);
   await page.fill("#bq-3", TASKS[2].text);
 
-  // Material zu Aufgabe 1: tippen, fett/kursiv per Tastenkürzel, unterstrichen per Knopf, Link per Dialog
+  // Material zu Aufgabe 1 (über „+ Material hinzufügen“ unter „Ergänzen“): tippen, fett/kursiv per Tastenkürzel, unterstrichen per Knopf, Link per Dialog
+  await expect(page.locator("#b-rows > tr.btask").nth(0).locator(".bmat-add")).toHaveAccessibleName("Material zu Aufgabe 1 hinzufügen");
+  await bEdit(page, 1, "mat");
   const ed1 = page.locator("#b-rows > tr").nth(0).locator(".bmat-edit");
+  await expect(ed1).toBeFocused();
   await expect(ed1).toHaveAttribute("aria-label", "Material zu Aufgabe 1");
   await expect(ed1).toHaveClass(/is-empty/);
   await ed1.click();
@@ -919,13 +923,14 @@ test("1 Lehrkraft: 1104 → Passwort festlegen → KI-Einstellungen (Mock) + Ver
   await expect(row0.locator(".bmat .fmtbtn", { hasText: "F" })).toHaveAttribute("aria-pressed", "true");
   // die Werkzeugleiste des Materials bleibt, wie sie ist; der Knopf für YouTube-Videos steht darunter (eigener Tab-Stopp, kein Formatknopf)
   await expect(row0.locator(".bmat .fmtbtn")).toHaveText(["F", "K", "U", "Link"]);
-  const vidAdd0 = row0.locator(".bmat .bvid-add");
+  const vidAdd0 = row0.locator(".badd .bvid-add");
   await expect(vidAdd0).toHaveText("YouTube-Video im Feibeitsblatt einbetten");
   await expect(vidAdd0).toHaveAccessibleName("YouTube-Video im Feibeitsblatt einbetten – zu Aufgabe 1");
   await expect(vidAdd0).not.toHaveClass(/fmtbtn/);
   expect(await vidAdd0.evaluate((b) => !!(b.closest(".bmat-bar") || b.closest(".acts")))).toBe(false);
   await expect(row0.locator(".bvid")).toHaveCount(0);
   // Material zu Aufgabe 2 aus der Zwischenablage (HTML): nur fett/kursiv/unterstrichen und http(s)-Links bleiben
+  await bEdit(page, 2, "mat");
   const ed2 = page.locator("#b-rows > tr").nth(1).locator(".bmat-edit");
   await ed2.click();
   await ed2.evaluate((el) => {
@@ -2486,9 +2491,9 @@ test("2c Live-Gruppenarbeit: Gruppensprecher:in bekommt Zugangswort und Zahlenco
   await tp.click("#b-add"); await expect(tp.locator("#bq-4")).toBeFocused();
   await tp.fill("#bq-1", TASKS[0].text); await tp.fill("#bs-1", TASKS[0].solution);
   await tp.fill("#bq-2", "Tragt zwei Begriffe in die Tabelle ein.");
-  await tp.selectOption("#bt-2", "table"); await tp.fill("#bc-2", "Begriff; Erklärung"); await tp.fill("#br-2", "2");
+  await bEdit(tp, 2, "ans"); await tp.selectOption("#bt-2", "table"); await tp.fill("#bc-2", "Begriff; Erklärung"); await tp.fill("#br-2", "2");
   await tp.fill("#bq-3", TASKS[1].text); await tp.fill("#bs-3", TASKS[1].solution);
-  await tp.fill("#bq-4", "Fotografiert euer Plakat."); await tp.selectOption("#bt-4", "photo");
+  await tp.fill("#bq-4", "Fotografiert euer Plakat."); await bEdit(tp, 4, "ans"); await tp.selectOption("#bt-4", "photo");
   await clickGen(tp);
   await expect(tp.locator("#b-result")).toBeVisible();
   await ckFallback(tp);   // Notlösung (Mock) statt Claude
@@ -4186,6 +4191,7 @@ test("4b Lehrkraft: Feibeitsblatt als PDF-Datei sichern → wieder hochladen →
   const rows = page.locator("#b-rows > tr");
   await expect(rows).toHaveCount(3);
   for (let i = 0; i < 3; i++) {
+    await bEdit(page, i + 1, "q");   // Zeilenumbrüche zeigt innerText nur im offenen Editor
     await expect(rows.nth(i).locator(".bq-edit")).toHaveText(TASKS[i].text, { useInnerText: true });
     await expect(rows.nth(i).locator("textarea.s:not(.measure)")).toHaveValue(TASKS[i].solution);
   }
@@ -4211,6 +4217,7 @@ test("4b Lehrkraft: Feibeitsblatt als PDF-Datei sichern → wieder hochladen →
   // neuer Titel für die Parallelgruppe → neues Blatt mit neuem Code; Bilder und PDF-Datei werden hochgeladen
   // (nicht „…klasse“: Test 5 sucht dieses Wort als Klartext-Feldnamen im Datenbankordner)
   const TITLE2 = TITLE + " – Kurs B";
+  await bEdit(page, 0, "title");   // nach dem Laden steht der Titel als Ansicht da
   await page.fill("#b-title", TITLE2);
   await clickGen(page);
   await expect(page.locator("#b-result")).toBeVisible();
@@ -5066,9 +5073,9 @@ test("7c Antwortarten: Lehrkraft legt Weltkarten-Zuordnung (mit Kartenbild) und 
   await tp.fill("#b-title", "Welthandel");
   await tp.fill("#bq-1", "Ordne die Produkte ihren Herkunftsländern zu.");
   await tp.fill("#bs-1", "wird nicht gespeichert");
-  await tp.selectOption("#bt-1", "map");
+  await bEdit(tp, 1, "ans"); await tp.selectOption("#bt-1", "map");
   await expect(tp.locator("#bs-1")).toBeHidden();   // keine Vorschläge für die Checkliste bei der Weltkarte
-  await expect(tp.locator("#b-rows > tr").nth(0).locator(".nosol")).toHaveText("Für die Weltkarten-Zuordnung gibt es keine Checkliste: Die richtigen Länder stehen bei den Karten links – die Schüler:innen prüfen ihre Zuordnungen direkt auf der Karte.");
+  await expect(tp.locator("#b-rows > tr").nth(0).locator(".nosol")).toHaveText("Für die Weltkarten-Zuordnung gibt es keine Checkliste: Die richtigen Länder stehen bei den Karten im Antwortfeld (Stift) – die Schüler:innen prüfen ihre Zuordnungen direkt auf der Karte.");
   const r1 = tp.locator("#b-rows > tr").nth(0);
   const card = async (k, label, hint, countries) => {
     if (k > 0) await r1.locator(".bitem-add").click();
@@ -5089,7 +5096,7 @@ test("7c Antwortarten: Lehrkraft legt Weltkarten-Zuordnung (mit Kartenbild) und 
   await expect(r1.locator(".bitem-stat")).toHaveText("„Atlantis“ gibt es auf der Weltkarte nicht – bitte einen Namen aus der Vorschlagsliste wählen.");
   await tp.fill("#bq-2", "Trage zwei Produkte und ihr Herkunftsland ein.");
   await tp.fill("#bs-2", "- Weizen\n- Reis");
-  await tp.selectOption("#bt-2", "table");
+  await bEdit(tp, 2, "ans"); await tp.selectOption("#bt-2", "table");
   await tp.fill("#bc-2", "Produkt; Land");
   await expect(tp.locator("#b-rows > tr").nth(1).locator(".bans-prev th")).toHaveText(["Produkt", "Land"]);
   await tp.fill("#br-2", "2");
@@ -5298,7 +5305,7 @@ test("7s Antwortart Foto: Lehrkraft legt eine Foto-Aufgabe an (mit Vorschlägen 
   await tp.fill("#bq-1", "Fotografiere dein Kunstwerk so, dass alles zu sehen ist.");
   await tp.fill("#bs-1", "Das ganze Kunstwerk ist zu sehen");
   expect(await tp.$$eval("#bt-1 option", (l) => l.map((o) => [o.value, o.textContent]))).toEqual([["text", "Textfeld (Vorgabe)"], ["table", "Tabelle"], ["map", "Weltkarten-Zuordnung"], ["photo", "Foto oder Zeichnung"], ["gap", "Lückentext"]]);
-  await tp.selectOption("#bt-1", "photo");
+  await bEdit(tp, 1, "ans"); await tp.selectOption("#bt-1", "photo");
   await expect(tp.locator("#bs-1")).toBeVisible();   // Vorschläge für die Checkliste auch bei einer Foto-Aufgabe (seit 03.12.2026; für die Lösungs-PDF)
   await expect(tp.locator("#b-rows > tr").nth(0).locator(".nosol")).toHaveText("Foto oder Zeichnung: Beschreiben Sie, was auf dem Bild zu sehen sein soll. Die Punkte stehen in der Lösungs-PDF; das Bild selbst geht nie an eine KI, ein KI-Feedback gibt es dazu nicht.");
   await expect(tp.locator("#b-rows > tr").nth(0).locator(".bans-photo")).toContainText("Höchstens 3 Foto-Aufgaben je Feibeitsblatt.");
@@ -5448,7 +5455,8 @@ test("7s Antwortart Foto: Lehrkraft legt eine Foto-Aufgabe an (mit Vorschlägen 
   await tp.setInputFiles("#t-import-file", { name: "p.pdf", mimeType: "application/pdf", buffer: xpdf });
   await expect(tp.locator("#tv-builder")).toBeVisible({ timeout: 30_000 });
   expect(await tp.$$eval(".bans-type", (l) => l.map((x) => x.value))).toEqual(["photo", "text"]);
-  await expect(tp.locator("#bs-1")).toBeVisible();   // seit dem 03.12.2026 auch bei Fotos: Vorschläge für die Checkliste
+  // seit dem 03.12.2026 auch bei Fotos: Vorschläge für die Checkliste (nach dem Laden als Ansicht, nur für die Lehrkraft)
+  await expect(tp.locator("#b-rows > tr").nth(0).locator(".bsec-sol .bteach-list li")).toHaveText(["Das ganze Kunstwerk ist zu sehen"]);
   await expect(tp.locator("#bs-1")).toHaveValue("Das ganze Kunstwerk ist zu sehen");
   await expect(tp.locator("#b-err")).toHaveText("");
   await tp.click("#b-back");   // frisch geladen, nichts geändert → ohne Rückfrage
@@ -5485,7 +5493,7 @@ test("7d Testdatei „Ein Auto – eine Welt“: Import übernimmt alles (Weltka
   await expect(tp.locator("#bs-1")).toBeHidden();
   await expect(tp.locator("#bc-2")).toHaveValue(rec.tasks[1].answer.columns.join("\n"));
   await expect(tp.locator("#br-2")).toHaveValue(String(rec.tasks[1].answer.rows));
-  for (const [i, x] of rec.tasks.entries()) await expect(tp.locator("#bq-" + (i + 1))).toHaveText(x.text, { useInnerText: true });
+  for (const [i, x] of rec.tasks.entries()) { await bEdit(tp, i + 1, "q"); await expect(tp.locator("#bq-" + (i + 1))).toHaveText(x.text, { useInnerText: true }); }
   await clickGen(tp);
   await expect(tp.locator("#b-result")).toBeVisible();
   await expect(tp.locator("#b-res-img")).toHaveText(`Alle ${cardImgs.length} Bilder sind gespeichert.`, { timeout: 60_000 });
@@ -5659,6 +5667,7 @@ test("7e Formatierte Aufgabenstellung: Lehrkraft setzt ein Wort fett und fügt e
   await expect(tp.locator("#b-err")).toHaveText("");
   await expect(tp.locator("#bq-1 b")).toHaveText("Wasserkreislauf");
   await expect(tp.locator("#bq-1 a")).toHaveAttribute("href", LINK);
+  await bEdit(tp, 1, "q");
   await expect(tp.locator("#bq-1")).toHaveText(PLAIN1, { useInnerText: true });
   await expect(tp.locator("#bq-2 i")).toHaveText("einen");
   await clickGen(tp);
@@ -6018,7 +6027,7 @@ test("7k Analoges Arbeitsblatt: KI schlägt die Checkliste beim Anlegen einmal v
   await expect(tp.locator("#bq-1 b")).toHaveText("Wasserkreislauf");
   await tp.fill("#bs-1", SOL1);
   const mat1 = rows.nth(0).locator(".bmat-edit");
-  await mat1.click();
+  await bEdit(tp, 1, "mat");
   await paste(mat1, `<p>Lies den Text <a href="${QUELLE}">hier klicken</a> und notiere Stichworte.</p><p>Mehr: <a href="${WIKI}">Gewässer</a><a href="${ZWEI}">Teil zwei</a>.</p>` +
     `<p>Den <a href="${QUELLE}">Quellen</a>-Text kennst du schon.</p>`,
     "Lies den Text hier klicken und notiere Stichworte.\nMehr: GewässerTeil zwei.\nDen Quellen-Text kennst du schon.");
@@ -6027,12 +6036,12 @@ test("7k Analoges Arbeitsblatt: KI schlägt die Checkliste beim Anlegen einmal v
   // Aufgabe 2: Tabelle mit 3 Spalten und 4 Zeilen
   await tp.fill("#bq-2", "Trage Lebensmittel, ihr Herkunftsland und die Menge ein.");
   await tp.fill("#bs-2", SOL2);
-  await tp.selectOption("#bt-2", "table");
+  await bEdit(tp, 2, "ans"); await tp.selectOption("#bt-2", "table");
   await tp.fill("#bc-2", "Produkt; Land; Menge");
   await tp.fill("#br-2", "4");
   // Aufgabe 3: Weltkarte mit zwei Karten (eine mit Hinweis und Bild)
   await tp.fill("#bq-3", "Ordne die Produkte ihren Herkunftsländern zu.");
-  await tp.selectOption("#bt-3", "map");
+  await bEdit(tp, 3, "ans"); await tp.selectOption("#bt-3", "map");
   const r3 = rows.nth(2);
   await r3.locator(".bitem").nth(0).locator(".bitem-label").fill("Kaffee");
   await r3.locator(".bitem").nth(0).locator(".bitem-hint").fill("Bohnen aus dem Hochland");
@@ -6505,14 +6514,15 @@ test("7q YouTube-Videos: Lehrkraft bettet unter dem Material Videos ein (Link, S
   const rows = tp.locator("#b-rows > tr"), r0 = rows.nth(0), r1 = rows.nth(1);
   await tp.fill("#bq-1", Q1);
   await tp.fill("#bs-1", SOL1);
-  await r0.locator(".bmat-edit").click();
+  await bEdit(tp, 1, "mat");
   await tp.keyboard.type(MAT1);
   await r0.locator("input.bfile-input").setInputFiles({ name: "Anleitung.pdf", mimeType: "application/pdf", buffer: SMALL_PDF });
   await expect(r0.locator(".bfile")).toHaveCount(1);
 
-  // Knopf unter dem Material (nicht in der Werkzeugleiste) → eigener Dialog: Fokus im Feld, Tab bleibt im Dialog, Esc schließt
+  // Knopf unter „Ergänzen“ (nicht in der Werkzeugleiste des Materials) → eigener Dialog: Fokus im Feld, Tab bleibt im Dialog, Esc schließt
   await expect(r0.locator(".bmat .fmtbtn")).toHaveText(["F", "K", "U", "Link"]);
-  const add0 = r0.locator(".bmat .bvid-add"), dlg = tp.locator("#ytdlg");
+  await expect(r0.locator(".bmat .bvid-add")).toHaveCount(0);
+  const add0 = r0.locator(".badd .bvid-add"), dlg = tp.locator("#ytdlg");
   await expect(add0).toHaveText("YouTube-Video im Feibeitsblatt einbetten");
   await expect(add0).toHaveAccessibleName("YouTube-Video im Feibeitsblatt einbetten – zu Aufgabe 1");
   await add0.click();
@@ -7012,7 +7022,7 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam, auch Leerzeic
   await tp.fill("#bs-1", "- Ein Satz");
   await tp.fill("#bq-2", "Erkläre einen Begriff.");
   await tp.fill("#bs-2", "- Haus");
-  await tp.selectOption("#bt-2", "table");
+  await bEdit(tp, 2, "ans"); await tp.selectOption("#bt-2", "table");
   await tp.fill("#bc-2", "Begriff; Erklärung");
   await tp.fill("#br-2", "2");
   await clickGen(tp);
@@ -7502,7 +7512,7 @@ test("7m Widerspruch gegen die Tippzeit-Messung: Schalter im Datenschutzhinweis 
   await tp.fill("#bs-1", "- Ein Satz");
   await tp.fill("#bq-2", "Erkläre einen Begriff.");
   await tp.fill("#bs-2", "- Haus");
-  await tp.selectOption("#bt-2", "table");
+  await bEdit(tp, 2, "ans"); await tp.selectOption("#bt-2", "table");
   await tp.fill("#bc-2", "Begriff; Erklärung");
   await tp.fill("#br-2", "2");
   await clickGen(tp);
@@ -8655,6 +8665,7 @@ test("7o Escape-Room-Finale (2): Abgabe mit den Ergebnissen aus dem Raum (versch
   await expect(tp.locator("#b-import")).toBeVisible();
   await tp.check("#b-esc");
   await expect(tp.locator("#b-import-esc")).toBeVisible();
+  await bEdit(tp, 0, "title");
   await tp.fill("#b-title", "Finale FastFashion – Kurs B");
   await clickGen(tp);
   await expect(tp.locator("#b-res-esc")).toBeVisible();
@@ -8700,7 +8711,7 @@ test("7r Lösungen und Checklisten-Abgleich: Lehrkraft legt ein Blatt an (Jahrga
   await tp.fill("#bq-1", "Erkläre den Treibhauseffekt.");
   await tp.fill("#bs-1", SOLR1);
   const r1 = tp.locator("#b-rows > tr").nth(0), mat = r1.locator(".bmat-edit");
-  await mat.click();
+  await bEdit(tp, 1, "mat");
   await mat.evaluate((el, url) => {
     const dt = new DataTransfer();
     dt.setData("text/html", `<p>Lies den <a href="${url}">Artikel zum Klima</a> und schau dir die Grafik an.</p>`);
@@ -8715,9 +8726,9 @@ test("7r Lösungen und Checklisten-Abgleich: Lehrkraft legt ein Blatt an (Jahrga
   // Aufgabe 2: Tabelle mit Auftrag; Aufgabe 3: Lückentext ohne Vorgaben (die KI bekommt die Lösungen automatisch)
   await tp.fill("#bq-2", "Nenne zwei Folgen des Klimawandels.");
   await tp.fill("#bs-2", SOLR2);
-  await tp.selectOption("#bt-2", "table"); await tp.fill("#bc-2", "Folge; Region"); await tp.fill("#br-2", "2");
+  await bEdit(tp, 2, "ans"); await tp.selectOption("#bt-2", "table"); await tp.fill("#bc-2", "Folge; Region"); await tp.fill("#br-2", "2");
   await tp.fill("#bq-3", "Ergänze den Text.");
-  await tp.selectOption("#bt-3", "gap");
+  await bEdit(tp, 3, "ans"); await tp.selectOption("#bt-3", "gap");
   await tp.locator("#b-rows > tr").nth(2).locator("input.bgap-mode[value=free]").check();
   await tp.fill("#bg-3", "Das wichtigste Treibhausgas ist [Kohlendioxid|CO2]. Es entsteht beim Verbrennen von [Kohle].");
   // Jahrgangsstufe: Pflicht – danach richtet die KI die Sprache von Checkliste, Lösungsteil und Hinweisen aus
@@ -9012,10 +9023,10 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
     await tp.fill("#bq-" + (i + 1), T7[i].text);
     if (T7[i].solution) await tp.fill("#bs-" + (i + 1), T7[i].solution);
   }
-  await tp.selectOption("#bt-2", "table");
+  await bEdit(tp, 2, "ans"); await tp.selectOption("#bt-2", "table");
   await tp.fill("#bc-2", "Begriff; Erklärung");
   await tp.fill("#br-2", "2");
-  await tp.selectOption("#bt-6", "photo");
+  await bEdit(tp, 6, "ans"); await tp.selectOption("#bt-6", "photo");
   await clickGen(tp);
   await expect(tp.locator("#b-result")).toBeVisible();
   await ckFallback(tp);   // der Vorschlag der Checkliste ist da (Notlösung auf Klick – eigene KI-Anfrage)
@@ -9534,7 +9545,7 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await tp.fill("#bq-1", TASKS[0].text);
   await tp.fill("#bs-1", TASKS[0].solution);
   await tp.fill("#bq-2", "Trage zwei Begriffe ein.");
-  await tp.selectOption("#bt-2", "table");
+  await bEdit(tp, 2, "ans"); await tp.selectOption("#bt-2", "table");
   await tp.fill("#bc-2", "Begriff; Erklärung");
   await tp.fill("#br-2", "1");
   await clickGen(tp);
@@ -9567,7 +9578,7 @@ test("7u Tabellen-Vorgaben: Lehrkraft trägt Zellen vor → öffentlich als cell
   await tp.fill("#b-title", "Hauptstädte");
   await tp.fill("#bq-1", "Trage die Hauptstädte ein.");
   await tp.fill("#bs-1", "- Rom\n- Madrid");
-  await tp.selectOption("#bt-1", "table");
+  await bEdit(tp, 1, "ans"); await tp.selectOption("#bt-1", "table");
   await tp.fill("#bc-1", "Land; Hauptstadt");
   await tp.fill("#br-1", "3");
   const pre = tp.locator("#b-rows > tr").nth(0).locator("input.bans-pre");
@@ -9686,7 +9697,7 @@ test("7v Lückentext: Lehrkraft wählt die Variante (mit Bausteinen bzw. ohne Vo
   await tp.fill("#b-title", "Frankreich");
   const row = (k) => tp.locator("#b-rows > tr").nth(k);
   await tp.fill("#bq-1", "Setze die passenden Wörter ein.");
-  await tp.selectOption("#bt-1", "gap");
+  await bEdit(tp, 1, "ans"); await tp.selectOption("#bt-1", "gap");
   await expect(row(0).locator(".nosol")).toContainText("Beim Lückentext gibt es keine Checkliste – geprüft wird jede Lücke mit Ihren Lösungen.");
   await expect(tp.locator("#bs-1")).toBeVisible();
   await tp.fill("#bg-1", "Die Hauptstadt ist [Paris|Lutetia]. Der Fluss heißt [Seine].");
@@ -9698,7 +9709,7 @@ test("7v Lückentext: Lehrkraft wählt die Variante (mit Bausteinen bzw. ohne Vo
   await expect(row(0).locator(".bgap-stat")).toHaveText("2 Lücken erkannt.");
   await tp.fill("#bx-1", "Loire");
   await tp.fill("#bq-2", "Ergänze den Text.");
-  await tp.selectOption("#bt-2", "gap");
+  await bEdit(tp, 2, "ans"); await tp.selectOption("#bt-2", "gap");
   await row(1).locator("input.bgap-mode[value=free]").check();
   await expect(row(1).locator(".bgap-extrarow")).toBeHidden();
   await tp.fill("#bg-2", "Paris liegt in [Frankreich|Gallien]. Es ist eine [Großstadt].");
@@ -9880,7 +9891,7 @@ test("7w Zeichenfläche: bei einer Foto-Aufgabe zeichnen Schüler:innen direkt a
   await tp.click("#t-new");
   await tp.fill("#b-title", "Schaubild Wasserkreislauf");
   await tp.fill("#bq-1", "Zeichne ein Schaubild zum Wasserkreislauf.");
-  await tp.selectOption("#bt-1", "photo");
+  await bEdit(tp, 1, "ans"); await tp.selectOption("#bt-1", "photo");
   await expect(tp.locator("#b-rows > tr").nth(0).locator(".bans-photo")).toContainText("Sie können auch direkt im Feibeitsblatt auf einer weißen Fläche zeichnen (Finger, Stift oder Maus; fünf Farben, Radierer) – z. B. ein Schaubild. Abgegeben wird genau ein Bild.");
   await tp.fill("#bq-2", "Nenne zwei Stationen des Kreislaufs.");
   await clickGen(tp);
@@ -10293,6 +10304,200 @@ test("7x Infokästen: Lehrkraft fügt vor und hinter Aufgaben Infokästen ein (T
   expect(await order()).toEqual(["Infokasten 1 · vor Aufgabe 1", "Aufgabe 1", "Aufgabe 2", "Infokasten 2 · vor Aufgabe 3", "Aufgabe 3", "Infokasten 3 · nach der letzten Aufgabe"]);
   await expect(boxRow(2).getByLabel("Grün")).toBeChecked();
   await tp.click("#b-back");
+  await expect(tp.locator("#tv-overview")).toBeVisible();
+  await expect(tp.locator("#t-sel-code")).toHaveText(shown);
+  await tp.click("#t-del-sheet");
+  await confirmDialog(tp, "Feibeitsblatt löschen?");
+  await expect(tp.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");
+  await closePage(t);
+});
+
+test("7y Blatt-Editor als Schüleransicht: jedes Element steht so da, wie es die Schüler:innen sehen, mit einem Stift zum Bearbeiten (Titel, Aufgabenstellung, Material, Video, Antwortfeld als Textfeld, Tabelle samt Vorgabe, Lückentext, Weltkarte, Foto; Vorschläge für die Checkliste nur für die Lehrkraft; Infokasten); „Fertig“ zeigt die Änderung und gibt den Fokus an den Stift zurück; „Code generieren“ öffnet ein geschlossenes Feld mit Fehler; „Als Vorlage verwenden“ zeigt alles geschlossen", async ({ browser }) => {
+  const SHOTS = process.env.BUILDER_SHOTS_OUT;   // BUILDER_SHOTS_OUT=<Ordner>: Bildschirmfotos des Blatt-Editors
+  const t = await openPage(browser);
+  const tp = t.page;
+  await teacherLogin(tp, PW);
+  await tp.click("#t-new");
+  const rows = tp.locator("#b-rows > tr.btask"), r1 = rows.nth(0);
+  const pen = (name) => tp.getByRole("button", { name: name + " bearbeiten", exact: true });
+  const done = (name) => tp.getByRole("button", { name: "Fertig – " + name, exact: true });
+  // Neues Blatt: Titel, Aufgabenstellung und Vorschläge gleich zum Eintragen offen; das Antwortfeld steht wie bei den Schüler:innen da
+  await expect(tp.locator("#b-title")).toBeFocused();
+  await expect(tp.locator("#b-title-sec")).toHaveClass(/editing/);
+  await expect(r1.locator(".bsec-q")).toHaveClass(/editing/);
+  await expect(r1.locator(".bsec-sol")).toHaveClass(/editing/);
+  await expect(r1.locator(".bsec-ans")).not.toHaveClass(/editing/);
+  await expect(r1.locator(".bsec-ans .bp-answer")).toHaveText("Deine Antwort …");
+  await expect(r1.locator(".bsec-ans .bp-btn")).toHaveText(["Rechtschreibung und Grammatik prüfen"]);
+  await expect(pen("Antwortfeld zu Aufgabe 1")).toHaveAttribute("title", "Antwortfeld zu Aufgabe 1 bearbeiten");
+  await expect(r1.locator(".bmat-add")).toHaveText("+ Material hinzufügen");
+  await expect(r1.locator(".bsec-mat .bmat-edit")).toBeHidden();
+  // Titel: „Fertig“ → Ansicht, Fokus auf den Stift; mit der Tastatur wieder auf
+  await tp.fill("#b-title", "Wasser im Alltag");
+  await done("Titel").click();
+  await expect(tp.locator("#b-title-sec .bp-title")).toHaveText("Wasser im Alltag");
+  await expect(tp.locator("#b-title")).toBeHidden();
+  await expect(pen("Titel")).toBeFocused();
+  await tp.keyboard.press("Enter");
+  await expect(tp.locator("#b-title")).toBeFocused();
+  await done("Titel").click();
+  // Aufgabenstellung mit einem fetten Wort
+  await tp.click("#bq-1");
+  await tp.keyboard.type("Beschreibe, wie viel ");
+  await tp.keyboard.press("Control+b"); await tp.keyboard.type("Wasser"); await tp.keyboard.press("Control+b");
+  await tp.keyboard.type(" du an einem Tag nutzt.");
+  await done("Aufgabenstellung 1").click();
+  await expect(r1.locator(".bsec-q .bp-text")).toHaveText("Beschreibe, wie viel Wasser du an einem Tag nutzt.");
+  await expect(r1.locator(".bsec-q .bp-text b")).toHaveText("Wasser");
+  await expect(pen("Aufgabenstellung 1")).toBeFocused();
+  // Vorschläge für die Checkliste: nur für die Lehrkraft (gestrichelt), als Liste
+  await tp.fill("#bs-1", "nennt Duschen und Trinken\nschätzt die Menge in Litern");
+  await done("Vorschläge für die Checkliste 1").click();
+  await expect(r1.locator(".bsec-sol .bteach-h")).toHaveText("Vorschläge für die Checkliste – nur für Sie sichtbar");
+  await expect(r1.locator(".bsec-sol .bteach-list li")).toHaveText(["nennt Duschen und Trinken", "schätzt die Menge in Litern"]);
+  // Material: „+ Material hinzufügen“ öffnet den Editor (der Knopf verschwindet), „Fertig“ zeigt es wie bei den Schüler:innen
+  await r1.locator(".bmat-add").click();
+  await expect(r1.locator(".bmat-edit")).toBeFocused();
+  await expect(r1.locator(".bmat-add")).toBeHidden();
+  await tp.keyboard.type("Eine Dusche braucht etwa 60 Liter.");
+  await done("Material zu Aufgabe 1").click();
+  await expect(r1.locator(".bp-material .sublabel")).toHaveText("Material");
+  await expect(r1.locator(".bp-material")).toContainText("Eine Dusche braucht etwa 60 Liter.");
+  await expect(r1.locator(".bmat-add")).toBeHidden();
+  await expect(pen("Material zu Aufgabe 1")).toBeFocused();
+  // Video: nach dem Einbetten die Liste zum Entfernen, nach „Fertig“ der Platzhalter wie bei den Schüler:innen – nie ein Player
+  await r1.locator(".badd .bvid-add").click();
+  await tp.fill("#yd-url", "https://youtu.be/" + YT_ID1 + "?t=90");
+  await tp.fill("#yd-title", "Wasser sparen");
+  await tp.click("#yd-ok");
+  await expect(r1.locator(".bsec-vid")).toHaveClass(/editing/);
+  await expect(r1.locator("li.bvid")).toHaveCount(1);
+  await done("Videos zu Aufgabe 1").click();
+  await expect(r1.locator(".bp-yt-title")).toHaveText("Wasser sparen (ab 1:30)");
+  await expect(r1.locator(".bp-yt-note")).toHaveText(YT_CONSENT);
+  await expect(r1.locator(".bp-yt .bp-btn")).toHaveText(YT_LOAD);
+  await expect(r1.locator(".bp-yt a")).toHaveAttribute("href", "https://www.youtube.com/watch?v=" + YT_ID1 + "&t=90s");
+  // Antwortfeld: Tabelle mit einer Vorgabe
+  await pen("Antwortfeld zu Aufgabe 1").click();
+  await expect(tp.locator("#bt-1")).toBeFocused();
+  await tp.selectOption("#bt-1", "table");
+  await tp.fill("#bc-1", "Tätigkeit; Liter");
+  await tp.fill("#br-1", "2");
+  await r1.locator("input.bans-pre").first().fill("Duschen");
+  await done("Antwortfeld zu Aufgabe 1").click();
+  await expect(r1.locator(".bp-table th")).toHaveText(["Tätigkeit", "Liter"]);
+  await expect(r1.locator(".bp-table tbody tr")).toHaveCount(2);
+  await expect(r1.locator(".bp-table td.tpre")).toHaveText(["Duschen"]);
+  await expect(r1.locator(".bsec-ans .bp-btn")).toHaveText(["+ Zeile"]);
+  await expect(pen("Antwortfeld zu Aufgabe 1")).toBeFocused();
+  // Aufgabe 2 (ein neues Blatt beginnt mit drei leeren Aufgaben): Lückentext mit Bausteinen (alphabetisch samt Ablenker, Lücken nummeriert)
+  await expect(rows).toHaveCount(3);
+  const r2 = rows.nth(1);
+  await tp.click("#bq-2");
+  await tp.keyboard.type("Setze die richtigen Wörter ein.");
+  await done("Aufgabenstellung 2").click();
+  await pen("Antwortfeld zu Aufgabe 2").click();
+  await tp.selectOption("#bt-2", "gap");
+  await r2.locator("input.bgap-mode[value=bank]").check();
+  await tp.fill("#bg-2", "Wasser [verdunstet] und bildet [Wolken].");
+  await tp.fill("#bx-2", "Steine");
+  await done("Antwortfeld zu Aufgabe 2").click();
+  await expect(r2.locator(".bp-gaptext")).toHaveText("Wasser 1 und bildet 2.");
+  await expect(r2.locator(".bp-gslot")).toHaveText(["1", "2"]);
+  await expect(r2.locator(".bp-gchip")).toHaveText(["Steine", "verdunstet", "Wolken"]);
+  // Aufgabe 3: Weltkarte mit der ersten, noch leeren Karte (Hinweis statt Vorschlägen für die Checkliste), dann Foto oder Zeichnung
+  const r3 = rows.nth(2);
+  await tp.click("#bq-3");
+  await tp.keyboard.type("Fotografiere deinen Wasserfilter.");
+  await done("Aufgabenstellung 3").click();
+  await pen("Antwortfeld zu Aufgabe 3").click();
+  await tp.selectOption("#bt-3", "map");
+  await done("Antwortfeld zu Aufgabe 3").click();
+  await expect(r3.locator(".bp-mcard-label")).toHaveText(["(ohne Bezeichnung)"]);
+  await expect(r3.locator(".bp-mhelp")).toHaveText(/^Wähle zuerst eine Karte und klicke dann auf das passende Land in der Weltkarte\./);
+  await expect(r3.locator("svg.bp-world")).toHaveCount(1);
+  await expect(r3.locator(".bsec-sol")).toBeHidden();
+  await expect(r3.locator(".nosol")).toHaveText(/^Für die Weltkarten-Zuordnung gibt es keine Checkliste: .* im Antwortfeld \(Stift\)/);
+  await pen("Antwortfeld zu Aufgabe 3").click();
+  await tp.selectOption("#bt-3", "photo");
+  await done("Antwortfeld zu Aufgabe 3").click();
+  await expect(r3.locator(".bp-photo-none")).toHaveText("Noch kein Foto.");
+  await expect(r3.locator(".bsec-ans .bp-btn")).toHaveText(["Foto aufnehmen", "Bild auswählen"]);
+  await expect(r3.locator(".bsec-sol")).toBeVisible();
+  // Infokasten: vor Aufgabe 2, grün – Ansicht mit Titel und Text auf der Fläche
+  await tp.click("#b-add-box");
+  const bx = tp.locator("#b-rows > tr.bbox-row").nth(0);
+  await expect(tp.locator("#bbt-1")).toBeFocused();
+  await tp.fill("#bbt-1", "Tipp");
+  await tp.click("#bbx-1");
+  await tp.keyboard.type("Trinke genug Wasser.");
+  await bx.getByLabel("Grün").check();
+  await tp.selectOption("#bbp-1", "2");
+  await done("Infokasten 1").click();
+  await expect(bx.locator(".bp-tbox")).toHaveClass(/tbox-green/);
+  await expect(bx.locator(".bp-tbox-title")).toHaveText("Tipp");
+  await expect(bx.locator(".bp-tbox-text")).toHaveText("Trinke genug Wasser.");
+  await expect(pen("Infokasten 1")).toBeFocused();
+  // Jeder sichtbare Stift hat einen eigenen Namen; im Blatt-Editor nie die Bausteine des Schreibbereichs (Tests zählen sie seitenweit)
+  expect(await tp.locator("#tv-builder .bpen:visible").evaluateAll((l) => l.map((b) => b.getAttribute("aria-label")))).toEqual([
+    "Titel bearbeiten", "Aufgabenstellung 1 bearbeiten", "Material zu Aufgabe 1 bearbeiten", "Videos zu Aufgabe 1 bearbeiten", "Antwortfeld zu Aufgabe 1 bearbeiten",
+    "Vorschläge für die Checkliste 1 bearbeiten", "Infokasten 1 bearbeiten", "Aufgabenstellung 2 bearbeiten", "Antwortfeld zu Aufgabe 2 bearbeiten",
+    "Aufgabenstellung 3 bearbeiten", "Antwortfeld zu Aufgabe 3 bearbeiten"]);
+  expect(await tp.locator("#tv-builder").evaluate((el) => el.querySelectorAll(".task, .task-text, .task-material, .yt-load, .filebtn, .tbox, iframe, textarea.answer, .tablew, .mapw, .photow, .gapw").length)).toBe(0);
+  // „+ Aufgabe hinzufügen“: die neue Aufgabe steht zum Eintragen offen; ✕ entfernt die leere ohne Rückfrage, der Fokus geht an den Stift der vorigen
+  await tp.click("#b-add");
+  await expect(tp.locator("#bq-4")).toBeFocused();
+  await expect(rows.nth(3).locator(".bsec-q")).toHaveClass(/editing/);
+  await rows.nth(3).locator(".acts .x").click();
+  await expect(rows).toHaveCount(3);
+  await expect(pen("Aufgabenstellung 3")).toBeFocused();
+  // Handy: kein waagerechtes Scrollen
+  await tp.setViewportSize({ width: 375, height: 800 });
+  // (die unsichtbaren Messfelder der wachsenden Textfelder behalten bis zum nächsten Bildaufbau ihre alte Breite)
+  await expect.poll(() => tp.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await tp.setViewportSize({ width: 1280, height: 800 });
+  await shots(tp, "7y-blatt-editor", [375, 1280], SHOTS);
+  // „Code generieren“ öffnet ein geschlossenes Feld mit Fehler und setzt den Fokus hinein
+  await pen("Aufgabenstellung 2").click();
+  await tp.locator("#bq-2").evaluate((el) => { el.textContent = ""; el.dispatchEvent(new Event("input", { bubbles: true })); });
+  await done("Aufgabenstellung 2").click();
+  await expect(r2.locator(".bsec-q .bp-empty")).toHaveText("Noch keine Aufgabenstellung – mit dem Stift eintragen.");
+  await clickGen(tp);
+  await expect(tp.locator("#b-err")).toHaveText("Zeile 2: Bitte eine Aufgabenstellung eintragen.");
+  await expect(r2.locator(".bsec-q")).toHaveClass(/editing/);
+  await expect(tp.locator("#bq-2")).toBeFocused();
+  await tp.keyboard.type("Setze die richtigen Wörter ein.");
+  await shots(tp, "7y-blatt-editor-offen", [375, 1280], SHOTS);
+  // Gesendet wird, was in den (auch geschlossenen) Feldern steht
+  await clickGen(tp);
+  await expect(tp.locator("#b-result")).toBeVisible();
+  const shown = (await tp.locator("#b-res-code").textContent()).trim();
+  const body = JSON.parse((await t.calls((r) => r.method === "POST" && r.path === "/api/teacher/sheets")).at(-1).reqBody);
+  expect(body.title).toBe("Wasser im Alltag");
+  expect(body.tasks.map((x) => x.text)).toEqual(["Beschreibe, wie viel Wasser du an einem Tag nutzt.", "Setze die richtigen Wörter ein.", "Fotografiere deinen Wasserfilter."]);
+  expect(body.tasks[0].textFmt).toEqual([[{ t: "Beschreibe, wie viel " }, { t: "Wasser", f: "b" }, { t: " du an einem Tag nutzt." }]]);
+  expect(body.tasks[0].solution).toBe("nennt Duschen und Trinken\nschätzt die Menge in Litern");
+  expect(body.tasks[0].material).toEqual([[{ t: "Eine Dusche braucht etwa 60 Liter." }]]);
+  expect(body.tasks[0].videos).toEqual([{ id: YT_ID1, start: 90, title: "Wasser sparen" }]);
+  expect(body.tasks[0].answer).toMatchObject({ type: "table", columns: ["Tätigkeit", "Liter"], rows: 2 });
+  expect(body.tasks[1].answer).toMatchObject({ type: "gap", mode: "bank" });
+  expect(body.tasks[1].before).toEqual([{ title: "Tipp", body: [[{ t: "Trinke genug Wasser." }]], color: "green" }]);
+  expect(body.tasks[2].answer).toEqual({ type: "photo" });
+  await tp.click("#b-res-back");
+  await expect(tp.locator("#t-sel-code")).toHaveText(shown);
+  // „Als Vorlage verwenden“: alles Ausgefüllte geschlossen als Ansicht, der Fokus auf dem Stift des Titels
+  await tp.click("#t-template");
+  await expect(tp.locator("#tv-builder")).toBeVisible();
+  await expect(pen("Titel")).toBeFocused();
+  await expect(tp.locator("#b-title-sec .bp-title")).toHaveText("Wasser im Alltag");
+  for (const part of ["q", "mat", "vid", "ans", "sol"]) await expect(r1.locator(".bsec-" + part), part).not.toHaveClass(/editing/);
+  await expect(r1.locator(".bsec-q .bp-text b")).toHaveText("Wasser");
+  await expect(r1.locator(".bp-table td.tpre")).toHaveText(["Duschen"]);
+  await expect(r1.locator(".bp-yt-title")).toHaveText("Wasser sparen (ab 1:30)");
+  await expect(r2.locator(".bp-gchip")).toHaveText(["Steine", "verdunstet", "Wolken"]);
+  await expect(tp.locator("#b-rows > tr.bbox-row .bp-tbox-title")).toHaveText("Tipp");
+  await expect(r3.locator(".bp-photo-none")).toHaveText("Noch kein Foto.");
+  await tp.click("#b-back");   // unverändert: ohne Rückfrage
   await expect(tp.locator("#tv-overview")).toBeVisible();
   await expect(tp.locator("#t-sel-code")).toHaveText(shown);
   await tp.click("#t-del-sheet");

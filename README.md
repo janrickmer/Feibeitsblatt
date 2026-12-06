@@ -470,8 +470,18 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
 3. **Neues Feibeitsblatt erstellen.** Oben in der Lehrkräfte-Übersicht. Sie tragen einen Titel ein (leer bleibt
    „Feibeitsblatt vom TT.MM.JJJJ“), wählen die **Jahrgangsstufe der Lerngruppe** (Pflichtfeld, 1 bis 13; nach Hessen G9:
    11 = Einführungsphase, 12 = Q1/Q2, 13 = Q3/Q4 – die KI schreibt Checkliste, Musterlösungen, Informationen zur Sachlage,
-   Fachbegriffe und ihre Hinweise an die Schüler:innen in einer Sprache, die zu diesem Alter passt) und füllen eine Tabelle:
-   Spalte 1 „Aufgabenstellung“, Spalte 2 „Vorschläge für die Checkliste“ (bis zum 02.12.2026 hieß sie „Auftrag an die KI“).
+   Fachbegriffe und ihre Hinweise an die Schüler:innen in einer Sprache, die zu diesem Alter passt) und bauen darunter das
+   Feibeitsblatt auf. **Der Editor zeigt das Blatt so, wie es Ihre Schüler:innen sehen** (Wunsch der Lehrkraft vom 06.12.2026):
+   Titel, je Aufgabe die Aufgabenstellung, Material, Videos (als Platzhalter – geladen wird im Editor nichts von YouTube),
+   PDF-Dateien, Bilder und das Antwortfeld (Textfeld, Tabelle samt Vorgaben, Weltkarte mit den Karten, Foto oder Zeichnung,
+   Lückentext mit den Bausteinen) sowie die Infokästen. Neben jedem Element steht ein **Stift**: Ein Klick öffnet die
+   Eingabefelder an Ort und Stelle, „Fertig“ zeigt das Element wieder so, wie es die Schüler:innen sehen. Unter „Ergänzen“
+   fügen Sie einer Aufgabe Material, Bilder, PDF-Dateien und YouTube-Videos hinzu. Was nur Sie sehen, ist gestrichelt
+   umrandet: die **Vorschläge für die Checkliste** unter jeder Aufgabe (bis zum 02.12.2026 hieß das Feld „Auftrag an die KI“).
+   Bei einem neuen Blatt sind Titel, Aufgabenstellung und Vorschläge gleich zum Eintragen offen; bei „Als Vorlage verwenden“
+   und beim Laden aus einer PDF-Datei steht alles als Ansicht da. Fehlt beim Klick auf „Code generieren“ etwas, öffnet sich das
+   betroffene Element mit der Meldung. Jahrgangsstufe und Escape-Room stehen oben unter „Einstellungen“ – sie erscheinen nicht
+   auf dem Blatt.
    **In die Vorschläge** schreiben Sie, was eine gute Antwort enthalten soll – am besten eine Zeile je Punkt: welche Inhalte,
    Begriffe, Beispiele oder Argumente vorkommen sollen. Daraus schreibt **Claude** nach „Code generieren“ eine **konkrete
    Checkliste** (Schritt 4): Es übernimmt alle Ihre Vorschläge, macht jeden prüfbar und konkret – mit den erwarteten Inhalten,
@@ -496,7 +506,7 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    Bei Blättern, die vor dem 03.12.2026 angelegt wurden, steht in diesem Feld noch Ihr früherer Auftrag an die KI; er gilt
    genauso als Vorschlag für die Checkliste.
 
-   Hier dürfen Sie Text einfügen. Zeilen lassen sich hinzufügen, entfernen und verschieben (1 bis 30 Aufgaben). **KI-Feedback
+   Hier dürfen Sie Text einfügen. Aufgaben lassen sich hinzufügen („+ Aufgabe hinzufügen“), mit ↑/↓ verschieben und mit ✕ entfernen (1 bis 30 Aufgaben). **KI-Feedback
    gibt es zu Text- und Tabellenaufgaben nur mit bestätigter Checkliste** (Entscheidung der Lehrkraft vom 02.12.2026: „Kein KI-Feedback
    bis zur Bestätigung“), zu Lückentexten immer, zu Weltkarten-Zuordnungen und Fotos nie; ob Vorschläge eingetragen sind,
    entscheidet darüber nicht. Haben mindestens zwei Aufgaben KI-Feedback, steht bei ihnen für die Schüler:innen zusätzlich
@@ -561,7 +571,7 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    Infokästen stehen auch in den Blattdetails, bei „Als Vorlage verwenden“, in der Sicherung als PDF-Datei, auf dem
    analogen Arbeitsblatt und in den PDF-Dateien der Schüler:innen (Lösungs-PDF, Zwischenstand-PDF) – jeweils als farbige
    Fläche an ihrer Stelle.
-   **Antwortart:** Unter „Antwortart“ wählen Sie je Aufgabe, wie die Schüler:innen antworten: **Textfeld** (Vorgabe),
+   **Antwortart:** Mit dem Stift am Antwortfeld wählen Sie unter „Antwortart“ je Aufgabe, wie die Schüler:innen antworten: **Textfeld** (Vorgabe),
    **Tabelle**, **Weltkarten-Zuordnung**, **Foto oder Zeichnung** oder **Lückentext**. Bei der Tabelle tragen Sie die Spaltenüberschriften ein (eine je Zeile
    oder durch „;“ getrennt, höchstens 8 mit je 60 Zeichen) und die Zahl der vorgegebenen Zeilen (1 bis 30); eine
    Vorschau zeigt den Tabellenkopf. Darunter können Sie in einem Raster **Vorgaben** eintragen (optional, je Zelle

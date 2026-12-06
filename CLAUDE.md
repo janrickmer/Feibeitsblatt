@@ -308,7 +308,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   (`#ck-regen-hint`; Rückfrage „Notlösung: ohne Claude vorschlagen lassen?“, wenn etwas ersetzt würde; verborgen ohne nutzbaren KI-Dienst). Der
   Checklisten-Prompt (`CHECKLIST_SYSTEM`, Notlösung) verlangt konkrete Punkte („Du nennst den Anstieg der Mieten als Folge.“ statt „Du nennst zwei
   Folgen.“), übernimmt alle Vorschläge der Lehrkraft, ergänzt Fehlendes; die frühere Ausnahme „Lösung nicht verraten → allgemein“ ist entfallen.
-  Blatt-Editor: Spalte „Vorschläge für die Checkliste (was eine gute Antwort enthalten soll; daraus schreibt Claude die Checkliste und die Musterlösung)“,
+  Blatt-Editor: Abschnitt „Vorschläge für die Checkliste“ je Aufgabe (nur für die Lehrkraft, gestrichelt – siehe Blatt-Editor als Schüleransicht),
   `#b-soltip` mit Beispiel (eine Zeile je Punkt), `#bs-n` auch bei Foto-Aufgaben (`NOTE_SOL_TEXT.photo`), Weltkarte `NO_SOL_TEXT.map`, Lückentext
   `NOTE_SOL_TEXT.gap` (optional). Blattdetails „Aufgaben und Vorschläge für die Checkliste“. Tests: lib/ai/worker (by, Prompt), Smoke, E2E (Hrefs der
   Claude-Links, keine automatische KI-Anfrage, Notlösung per Klick).
@@ -1142,6 +1142,35 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `startGo` und `resetStudent` setzen zurück, `syncTtBoxes` gleicht alle Schalter an. Reine Helfer zwischen `/* TYPING:BEGIN` und
   `/* TYPING:END */` (dort auch `cellText`/`tableText`/`tableRows` und ihre Spiegel `ttCellText`/`ttTableText`/`ttTableCells`/
   `ttTableLines`; nur `btoa`/`atob`/`Intl`, kein `$`/`S`/`h`/`document`), `test/unit/typing.test.mjs`, E2E 7l und 7m.
+- **Blatt-Editor als Schüleransicht (Wunsch der Lehrkraft vom 06.12.2026: „Man soll das Feibeitsblatt in diesem Editor quasi genauso sehen,
+  wie die Schüler es sehen würden …, nur mit dem Unterschied, dass jedes Element mit einem kleinen „Stift-Symbol“ versehen ist, durch das man
+  dieses Element dann bearbeiten kann.“; Entscheidungen bei der Umsetzung, der Lehrkraft genannt: nur der Blatt-Editor des Feibeitsblatts –
+  der Entwurfs-Editor in Unterricks bleibt –, Bearbeiten an Ort und Stelle, Teile nur für die Lehrkraft gestrichelt, „Ergänzen“ je Aufgabe,
+  ↑/↓/✕ neben der Aufgabe):** `#tv-builder`: oben `section.bset` „Einstellungen (nicht auf dem Feibeitsblatt)“ (`#b-grade`, `#b-esc`), `#b-soltip`,
+  dann `h2#b-sheet-h` „Feibeitsblatt – so sehen es Ihre Schüler:innen“ und `div.bsheet#b-sheet` (Papierfläche) mit dem Titel `#b-title-sec`
+  (`#b-title-pen`, `#b-title-done`; leer: „Feibeitsblatt vom …“), `table.builder[role=presentation]` > `#b-rows` (Tests nutzen weiter
+  `#b-rows > tr`; Aufgaben `tr.btask`, Infokästen `tr.bbox-row`) und `.badd-row` (`#b-add`, `#b-add-box`). **Abschnitt** (`bSec`/`bSecWire`):
+  `div.bsec` > `.bview-wrap` (`.bview` = Ansicht + `button.bpen` mit SVG-Stift, 36 px, Trefferfläche 44 px per `::after`, aria-label/title „<Name> bearbeiten“) und `.bedit` (die
+  bisherigen Eingabefelder + `.bdone-row` > `button.bdone` „Fertig“, aria-label „Fertig – <Name>“); `el._sec` mit `setName`, `show`,
+  `setOpen(on, focus)`, `open`, `empty`, `first()`, `fallback()`, `pens`, `onToggle`. Offen: Klasse `.editing`, Ansicht verborgen; „Fertig“ baut
+  die Ansicht neu und gibt den Fokus an den Stift (leer: an `fallback()`, z. B. „+ Material hinzufügen“). Namen (`renumber`): „Aufgabenstellung n“,
+  „Material zu Aufgabe n“, „Videos zu Aufgabe n“, „PDF-Dateien zu Aufgabe n“, „Bilder zu Aufgabe n“, „Antwortfeld zu Aufgabe n“, „Vorschläge für
+  die Checkliste n“, „Infokasten k“, „Titel“. **Die Eingabefelder bleiben immer im DOM** (ids `#bq-n`, `#bs-n`, `#bt-n` …, `tr._…`) – „Code
+  generieren“, Vorlage, Import und Prüfungen lesen sie wie bisher; `b-gen` zeigt auf ein Feld mit Fehler per `bReveal` (öffnet den Abschnitt,
+  setzt den Fokus). Je Aufgabe (`addRow`, `tr._secs = {q, mat, vid, file, img, ans, sol}`, `tr._render`): `.bp-qa` (Beschriftung „Aufgabe n“ +
+  Aufgabenstellung `taskTextDom(…, {class:"bp-text"})`), Bilder „Miniatur rechts“ in `.bp-thumbs` (eigener Stift), dann Material (`.bp-material`),
+  Videos (`bVidView`: Platzhalter mit `YT_CONSENT`, „Video von YouTube laden“ als Spanne, Link „Video in neuem Tab öffnen“ – nie ein Player),
+  PDF-Dateien (`bFileView`), große Bilder, `div.badd` „Ergänzen:“ (`.bmat-add` – verborgen, sobald Material da ist oder der Editor offen –,
+  `.bimg-add`, `.bfile-add`, `.bvid-add`; nach dem Hinzufügen öffnet sich der Abschnitt), Antwortfeld `bAnsView` (Textfeld „Deine Antwort …“ +
+  „Rechtschreibung und Grammatik prüfen“, Tabelle `table.bp-table` mit Vorgaben `td.tpre` + „+ Zeile“, Weltkarte mit Karten `.bp-mcard` und
+  Umriss `bpWorld`, Foto/Zeichnung, Lückentext mit `.bp-gslot`/`.bp-ginput` und alphabetischen Bausteinen `.bp-gchip`, fehlende Variante
+  `.bp-err`), in `td.c2.bp-solc` `.bteach` (gestrichelt) mit „Vorschläge für die Checkliste – nur für Sie sichtbar“ als Liste bzw. `.nosol`,
+  ↑/↓/✕ in `td.act`. Anfangs offen: ein leerer Titel, eine leere Aufgabenstellung und leere Vorschläge (nicht bei der Weltkarte); alles andere –
+  auch bei „Als Vorlage verwenden“ und Import – steht als Ansicht da (`openBuilder` fokussiert dann `#b-title-pen`). Die Ansichten nutzen **eigene
+  Klassen `bp-…`**, nie die des Schreibbereichs (`.task`, `.task-text`, `.task-material`, `.yt-load`, `.filebtn`, `.tbox`, `textarea.answer`,
+  `.tablew`, `.mapw`, `.photow`, `.gapw`, iframes – Tests zählen sie seitenweit) und sind nicht bedienbar (Spannen statt Knöpfen; nur Links öffnen
+  sich in einem neuen Tab). Handy (≤ 640 px): schmalere Innenabstände, ↑/↓/✕ in einer 36 px schmalen Spalte daneben, Miniaturen als Reihe über dem Material, kein waagerechtes Scrollen. Tests: E2E-Helfer `bEdit(page,
+  n, part)`/`bDone` (`part` q, mat, vid, file, img, ans, sol, box, title), E2E 7y (`BUILDER_SHOTS_OUT=<Ordner>` speichert Bildschirmfotos).
 - **Material zu Aufgaben:** formatierter Lehrkraft-Text je Aufgabe, gespeichert im `tasks`-JSON als `material` =
   Absätze aus Läufen `{t, f?, h?}` (`f` ⊆ `"biu"` in dieser Reihenfolge, `h` = http(s)-Link). **Nie HTML**
   speichern oder rendern: `validateMaterial` (lib.js) normalisiert und prüft (`LIMITS.material` 8000 Zeichen,
@@ -1204,8 +1233,8 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `boxPlain`, `boxColorName`. **Schüler:innen:** `fetchSheet` → `S.sheet.boxes`; `buildTasks` setzt `boxDom(b, k)` = `div.tbox[.tbox-<farbe>]#tb-k`
   mit `h2.tbox-title` (1,32em, fett) und `materialDom(…, {links:true})` + `.tbox-text` (16 px, normal) vor jede Aufgabe und hinter die letzte;
   Farbe per `--tbox-bg`, Abstände wie zwischen Aufgaben. **Blatt-Editor:** `#b-add-box` „+ Infokasten hinzufügen“ (mit `#b-add-box-hint`;
-  gesperrt bei 20) → `addBoxRow(box)` = `tr.bbox-row` (`tr._box`) in `#b-rows` zwischen den Aufgaben-Zeilen: `td.c12[colspan=2]` > `div.bbox`
-  (zeigt die Fläche) mit `.bbox-lbl` „Infokasten k · vor Aufgabe j“, Titel `#bbt-k` (maxlength 120), Text `#bbx-k` (`fmtEditor`, `.bbox-edit`),
+  gesperrt bei 20) → `addBoxRow(box)` = `tr.bbox-row` (`tr._box`) in `#b-rows` zwischen den Aufgaben-Zeilen: `td.c12[colspan=2]` > `.bsec-box` (Ansicht
+  `.bp-tbox` mit Stift, siehe Blatt-Editor als Schüleransicht; ein neuer Infokasten öffnet sich gleich) > `div.bbox` (zeigt die Fläche) mit `.bbox-lbl` „Infokasten k · vor Aufgabe j“, Titel `#bbt-k` (maxlength 120), Text `#bbx-k` (`fmtEditor`, `.bbox-edit`),
   `fieldset.bbox-colors` (Radios „Wie die Aufgaben (Vorgabe)“, Rot, Orange, Gelb, Grün, Blau mit Farbfeld, ≥ 44 px) und „Stelle“ `#bbp-k`
   (`vor Aufgabe 1` … `nach der letzten Aufgabe` = `end`; verschiebt die Zeile, Fokus bleibt), ↑/↓/✕ in `td.act`. Neue Infokästen kommen ans
   Ende (Dokumentreihenfolge). Aufgaben-Nummern zählen nur Aufgaben-Zeilen (`taskRowsOf`, `renumberOf`, `#b-add` ≤ 30, letzte Aufgaben-Zeile
@@ -1247,9 +1276,10 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Zeichen → abgelehnt), `cleanVideos` (fremde Daten wie `videosOut`), `videoTitle`, `youtubeUrl(v)` =
   `https://www.youtube.com/watch?v=<id>[&t=<s>s]` (**eine** Funktion für Builder-Liste, Lehrkraft-Ansichten, „Video in neuem Tab
   öffnen“, Sicherung, QR-Inhalt, gedruckten Link und URI), `youtubeEmbedUrl(v)` = `https://www.youtube-nocookie.com/embed/<id>?autoplay=1
-  [&start=<s>]`, `fmtVideoStart` (90 → „1:30“). **Builder:** unter dem Material-Editor `button.btn.ghost.small.bvid-add` „YouTube-Video im
-  Feibeitsblatt einbetten“ (aria-label „… – zu Aufgabe n“ in `renumber`; **nicht** in `.bmat-bar`, **keine** Klasse `fmtbtn` – E2E sucht
-  `.bmat .fmtbtn` mit hasText „U“/„F“) → `askVideo(others)` = Dialog `#ytdlg` nach dem Muster von `#linkdlg` (`#yd-url`, `#yd-title`
+  [&start=<s>]`, `fmtVideoStart` (90 → „1:30“). **Builder:** unter „Ergänzen:“ (`.badd`, siehe Blatt-Editor als Schüleransicht)
+  `button.btn.ghost.small.bvid-add` „YouTube-Video im Feibeitsblatt einbetten“ (aria-label „… – zu Aufgabe n“ in `renumber`; **nicht** in
+  `.bmat-bar`/`.bmat`, **keine** Klasse `fmtbtn` – E2E sucht `.bmat .fmtbtn` mit hasText „U“/„F“; nach dem Einbetten öffnet sich der Abschnitt
+  `.bsec-vid` mit der Liste) → `askVideo(others)` = Dialog `#ytdlg` nach dem Muster von `#linkdlg` (`#yd-url`, `#yd-title`
   maxlength 120, `#yd-found` „Erkannt: …“, `#yd-err` role=alert, `#yd-ok` „Einbetten“, `#yd-cancel`; nur ein Modal gleichzeitig –
   `dlgResolve || ldState || ydResolve` → `null`; Tab-Falle, Esc, Enter, Fokus zurück, Hintergrundklick nur, wenn er dort auch begann (`pointerdown` –
   sonst schlösse das Ende einer Markierung im Feld den Dialog), und erst nach 400 ms; dasselbe Video
