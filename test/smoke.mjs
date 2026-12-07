@@ -745,7 +745,7 @@ async function main() {
       assert.equal(r.status, 200, r.text); assert.equal(r.json.hint, expectedHint([true, false]));
       assert.ok(mock.state.requests[0].messages[1].content.includes("Bereits vorgesagt:\n<<<\nLücke 2: Seine\n>>>"));
       r = await api("GET", "/api/teacher/sheets/" + gc + "/checklist", undefined, { auth });
-      assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: true, aiReady: true, ckTasks: [] });   // Lückentexte brauchen keine Punkte
+      assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: true, aiReady: true, ckTasks: [], version: 1 });   // Lückentexte brauchen keine Punkte
       assert.equal((await api("DELETE", "/api/teacher/sheets/" + gc, undefined, { auth })).status, 200);
     }
     ok("Lückentext: Eindeutiges (Wort der Lehrkraft, leer, anderer Baustein) entscheidet der Server ohne KI, andere Wörter ohne Vorgaben die KI; die 3. Prüfung sagt die richtigen Wörter vor; Altformat; Hinweise; nie die Lösungen öffentlich");
@@ -782,7 +782,7 @@ async function main() {
       expectErr(await api("PUT", ckPath, { tasks: [] }), 401, "unauthorized");
       r = await api("GET", ckPath, undefined, { auth });
       // aiFeedback: mit der bestätigten Checkliste (noch keine); ckTasks: Aufgaben, die Punkte haben können (Text, Tabelle, Foto)
-      assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: false, aiReady: true, ckTasks: [1, 2, 3] });
+      assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: false, aiReady: true, ckTasks: [1, 2, 3], version: 1 });
       expectErr(await api("GET", "/api/sheet/" + ck + "/checklist"), 404, "no_checklist", "Zu diesem Feibeitsblatt gibt es noch keine Checkliste.");   // zählt nicht als Fehlgriff
       mock.reset();
       r = await api("POST", ckPath, { grade: 8 }, { auth });   // mit Jahrgangsstufe der Lerngruppe
@@ -1202,7 +1202,7 @@ async function main() {
         checklist: { ai: true, tasks: [{ n: 1, points: ["Du nennst das Licht.", "Du nennst die Chloroplasten."] }, { n: 2, points: [] }, { n: 3, points: [] }] },
         solution: { ai: true, tasks: [{ n: 1, text: "Pflanzen brauchen Licht.\nSie haben Chloroplasten." }, { n: 2, text: "" }, { n: 3, text: "" }],
           sachlage: "Lösungsteil-Marker zur Sachlage.", terms: [{ t: "Photosynthese", d: "Aufbau von Zucker mit Licht." }] },
-        gaps: [null, ["Paris"], null], maps: [null, null, [{ label: "Kaffee", countries: ["Brasilien"] }]] });
+        gaps: [null, ["Paris"], null], maps: [null, null, [{ label: "Kaffee", countries: ["Brasilien"] }]], tids: ["n1", "n2", "n3"] });   // tids: Kennungen der Aufgaben (Live-Bearbeiten)
       assert.equal(mock.state.requests.length, 0, "ohne KI");
       // abgeschlossen: eine neue Abgabe derselben Bearbeitung ersetzt sie nicht mehr (nicht gezählt); ein „Nachreichen“ einer älteren Seite findet nichts
       expectErr(await api("POST", "/api/submit", { code: solCode, envelope: sEnv, stage: "final", attempt: sAttempt }), 409, "final_locked",
