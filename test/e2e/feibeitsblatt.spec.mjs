@@ -2460,6 +2460,7 @@ const LIVE_SHORT = "Bei Partner- und Gruppenarbeit arbeitet ihr live zusammen: W
 const LIVE_INFO_TEXT = "Zeige das deinen Gruppenmitgliedern. Sie öffnen Feibeitsblatt, geben den Code des Feibeitsblattes ein, wählen „Partner- / Gruppenarbeit“ und dann „Ich schalte mich dazu“. " +
   "Zugangswort und Zahlencode stehen auch während der Arbeit oben in der Kopfzeile. Gebt beides nur an eure Gruppe weiter: Wer beides und den Code des Feibeitsblattes kennt, kann euren Stand lesen und ändern.";
 const LIVE_GONE_SERVER = "Zu diesem Zugangswort und Zahlencode gibt es bei diesem Feibeitsblatt keine Gruppenarbeit (mehr). Prüft beides und den Code des Feibeitsblattes.";
+const LD_SAVE = "Lade dir die Lösungen eurer Gruppe herunter und speichere sie in deinen Unterlagen zu unserem Unterricht.";
 // LIVE_SHOTS_OUT=<Ordner> npm run test:e2e speichert Bildschirmfotos (Zugang, Dazuschalten, Schreibbereich mit Sperr-Hinweis, Abgabe-Ansicht; 375 und 1280 px)
 const LIVE_SHOTS = process.env.LIVE_SHOTS_OUT || "";
 // im ausführlichen Hinweis einer Gruppe steht nichts zur Tippzeit-Messung (das Wort „Widerspruch“ kommt dort bei anderen Rechten vor)
@@ -2822,6 +2823,11 @@ test("2c Live-Gruppenarbeit: Gruppensprecher:in bekommt Zugangswort und Zahlenco
   await expect(A.locator("#ld-sub")).toHaveText(/^Ein Mitglied eurer Gruppe hat das Feibeitsblatt am \d\d\.\d\d\.\d{4} um \d\d:\d\d Uhr abgegeben\. Ändern lässt sich nichts mehr\.$/);
   await expect(A.locator("#ld-pdf")).toBeVisible();
   await expect(A.locator("#ld-pdf")).toHaveText("Abgegebene Lösungen als PDF-Datei herunterladen");
+  // fett direkt über dem Knopf: herunterladen und speichern (Wunsch der Lehrkraft vom 07.12.2026)
+  await expect(A.locator("#ld-save")).toHaveText(LD_SAVE);
+  await expect(A.locator("#ld-save")).toBeVisible();
+  expect(await A.evaluate(() => document.getElementById("ld-save").nextElementSibling.id)).toBe("ld-pdf");
+  await expect(A.locator("#ld-pdf")).toHaveAttribute("aria-describedby", "ld-save ld-pdf-note");
   await expect(A.locator("#ld-pdf-note")).toHaveText("Es ist möglich, dass du mit diesen Aufgaben für die Klausur / Klassenarbeit relevante Inhalte erlernt hast.");
   await expect(A.locator("#ld-none")).toBeHidden();
   await expect(A.locator("#ld-wait-text")).toHaveText("Die Lösungen werden gerade vorbereitet – sie stehen in der PDF-Datei, sobald dieser Hinweis verschwindet.");
@@ -2873,8 +2879,14 @@ test("2c Live-Gruppenarbeit: Gruppensprecher:in bekommt Zugangswort und Zahlenco
   await enterCode(C, shown);
   await joinGroup(C, word, num);
   await expect(C.locator("#screen-livedone")).toHaveClass(/active/, { timeout: 30_000 });
+  await expect(C.locator("#ld-h")).toHaveText("Diese Gruppenarbeit wurde abgegeben");
+  await expect(C.locator("#ld-sub")).toHaveText(/^Ein Mitglied eurer Gruppe hat das Feibeitsblatt am \d\d\.\d\d\.\d{4} um \d\d:\d\d Uhr abgegeben\. Ändern lässt sich nichts mehr\.$/);
+  await expect(C.locator("#ld-save")).toHaveText(LD_SAVE);
   await expect(C.locator("#ld-pdf")).toBeVisible();
   await expect(C.locator("#ld-wait")).toBeHidden();
+  // nichts zu bearbeiten: kein Schreibbereich, kein Antwortfeld
+  await expect(C.locator("#screen-editor")).not.toHaveClass(/active/);
+  await expect(C.locator("#tasks textarea.answer:visible")).toHaveCount(0);
   const [cdl] = await Promise.all([C.waitForEvent("download"), C.click("#ld-pdf")]);
   expect(pdfShownText(await readFile(await cdl.path()))).toBe(atext);
   // nach dem Neuladen: „Weiterarbeiten an eurer Gruppenarbeit …?“ führt ohne erneute Eingabe wieder dorthin
@@ -2907,6 +2919,7 @@ test("2c Live-Gruppenarbeit: Gruppensprecher:in bekommt Zugangswort und Zahlenco
   await C.click("#resume-btn");
   await expect(C.locator("#screen-livedone")).toHaveClass(/active/, { timeout: 30_000 });
   await expect(C.locator("#ld-pdf")).toBeHidden();
+  await expect(C.locator("#ld-save")).toBeHidden();
   await expect(C.locator("#ld-none")).toHaveText("Die Abgabe wurde inzwischen gelöscht – die Lösungen lassen sich hier nicht mehr herunterladen.");
   await expect(C.locator("#ld-none")).toHaveAttribute("role", "status");
   await shot(C, "6-abgegeben-geloescht");

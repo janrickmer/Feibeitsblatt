@@ -1892,7 +1892,10 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `makeSolutionsPdf`, `gapParts`, `sol` = Lösungen oder – solange das abgebende Gerät sie holt – fehlend, **nie Tippzeiten**; über 1536 KB ohne Fotos),
   nachgereicht per `set sol` (`liveSolPush`, sobald `loadSolution` fertig ist). Alle anderen Geräte und wer
   später öffnet: `#screen-livedone` (`liveShowDone`/`liveDoneRender`: h1#ld-h „Diese Gruppenarbeit wurde abgegeben“, `#ld-sub`
-  `liveDoneText`, mit `sol` und ohne `gone` `#ld-pdf` „Abgegebene Lösungen als PDF-Datei herunterladen“ + `#ld-pdf-note` (fehlen die Lösungen, holt `#ld-pdf` sie selbst mit
+  `liveDoneText`, mit `sol` und ohne `gone` fett `p#ld-save.donesave` `LIVE_DONE_SAVE` „Lade dir die Lösungen eurer Gruppe herunter und speichere sie
+  in deinen Unterlagen zu unserem Unterricht.“ (Wunsch der Lehrkraft vom 07.12.2026: wer sich nach der Abgabe mit Zugangswort und Zahlencode
+  dazuschaltet, sieht nur, dass abgegeben wurde, und soll die Lösungsdatei herunterladen und speichern) und direkt darunter `#ld-pdf` „Abgegebene
+  Lösungen als PDF-Datei herunterladen“ (`aria-describedby="ld-save ld-pdf-note"`) + `#ld-pdf-note` (fehlen die Lösungen, holt `#ld-pdf` sie selbst mit
   `L.meta.attempt`; Material aus dem geladenen Blatt), solange sie noch vorbereitet werden (höchstens `LIVE_SOL_PENDING_MS` 60 s nach der Abgabe)
   `#ld-wait` `LIVE_DONE_WAIT`, sonst `#ld-none` `LIVE_DONE_GONE` bzw.
   `LIVE_DONE_NONE`; `#ld-home`). ids der Abgabe-Ansicht beginnen mit `ld-` wie die des Link-Dialogs (`#ld-text`, `#ld-url` …) – keine

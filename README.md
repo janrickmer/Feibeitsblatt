@@ -437,8 +437,10 @@ Auf Wunsch des Betreibers (24.11.2026) arbeiten Gruppen **live zusammen** – an
    Raum ab, und nichts geht an die KI.
 6. **Nach der Abgabe** sieht das abgebende Gerät die gewohnte Bestätigung; es holt die Lösungen und legt sie verschlüsselt
    im gemeinsamen Stand ab. Alle anderen Geräte – und wer die Gruppenarbeit später mit Code, Zugangswort und Zahlencode wieder
-   öffnet – sehen **„Diese Gruppenarbeit wurde abgegeben“** mit dem Knopf „Abgegebene Lösungen als PDF-Datei herunterladen“
-   (dieselbe Lösungs-PDF; solange die Lösungen noch geholt werden, steht dort „Die Lösungen werden gerade vorbereitet …“).
+   öffnet – sehen **„Diese Gruppenarbeit wurde abgegeben“**; bearbeiten lässt sich nichts mehr. Darunter steht fett **„Lade dir
+   die Lösungen eurer Gruppe herunter und speichere sie in deinen Unterlagen zu unserem Unterricht.“** und direkt darunter der
+   Knopf „Abgegebene Lösungen als PDF-Datei herunterladen“ (dieselbe Lösungs-PDF; solange die Lösungen noch geholt werden,
+   steht dort „Die Lösungen werden gerade vorbereitet …“).
    Haben Sie die Abgabe gelöscht oder ist die Löschfrist abgelaufen, bleibt nur der Hinweis – der Knopf
    verschwindet.
 7. **Wieder öffnen:** Auf dem Gerät bietet die Startseite „Weiterarbeiten an eurer Gruppenarbeit …?“ an (gemerkt werden

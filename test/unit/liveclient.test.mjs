@@ -20,7 +20,7 @@ const NAMES = "LIVE_WORDS, LIVE_NUM_LEN, LIVE_NUM_MIN, LIVE_NUM_SPAN, LIVE_WORD_
   "LIVE_MODE_D, LIVE_SETUP, LIVE_SETUP_FAIL, LIVE_LOCAL_HINT, LIVE_INFO_TEXT, LIVE_JOINING, LIVE_JOIN_WORD, LIVE_JOIN_NUM, LIVE_JOIN_WRONG, LIVE_JOIN_FAIL, LIVE_OTHER_SHEET, " +
   "LIVE_GONE, LIVE_FULL, liveResumeParts, LIVE_RESUME_BTN, LIVE_RESUME_DEL, liveStateText, LIVE_SAVED, LIVE_SAVING, LIVE_OFFLINE, LIVE_HINT_WRITE, LIVE_HINT_AI, LIVE_HINT_SUBMIT, " +
   "LIVE_HINT_STALE, LIVE_HINT_UNSAVED, LIVE_LEAVE_BTN, LIVE_LEAVE, LIVE_PDF_BTN, LIVE_PDF_BUSY, LIVE_PDF_DONE, LIVE_ASK_FB, LIVE_ASK_SUBMIT, liveDenyText, liveDoneText, " +
-  "LIVE_DONE_PDF, LIVE_DONE_WAIT, LIVE_DONE_GONE, LIVE_DONE_NONE, liveDoneGroup, livePdfHead, LIVE_PDF_LINE, " +
+  "LIVE_DONE_PDF, LIVE_DONE_SAVE, LIVE_DONE_WAIT, LIVE_DONE_GONE, LIVE_DONE_NONE, liveDoneGroup, livePdfHead, LIVE_PDF_LINE, " +
   "LIVE_LOCK_MS, liveKeyIdx, liveSig, liveSolOut, liveCleanSol, LIVE_GROUP_SUB, LIVE_NEXT_BTN, LIVE_DONE_DL, LIVE_FINAL_LOCKED";
 // der Block braucht nur asciiDigits (Block BDAY)
 const L = new Function(blk("BDAY") + block + "\nreturn { " + NAMES + " };")();
@@ -264,6 +264,7 @@ test("live: Texte – Wortlaut der Vorgaben, du-/ihr-Form, nie ein Wort zur Tipp
   // Abgabe-Ansicht
   assert.equal(L.liveDoneText("24.11.2026", "09:05"), "Ein Mitglied eurer Gruppe hat das Feibeitsblatt am 24.11.2026 um 09:05 Uhr abgegeben. Ändern lässt sich nichts mehr.");
   assert.equal(L.LIVE_DONE_PDF, "Abgegebene Lösungen als PDF-Datei herunterladen");
+  assert.equal(L.LIVE_DONE_SAVE, "Lade dir die Lösungen eurer Gruppe herunter und speichere sie in deinen Unterlagen zu unserem Unterricht.");
   assert.equal(L.LIVE_DONE_WAIT, "Die Lösungen werden gerade vorbereitet – sie stehen in der PDF-Datei, sobald dieser Hinweis verschwindet.");
   assert.equal(L.LIVE_DONE_GONE, "Die Abgabe wurde inzwischen gelöscht – die Lösungen lassen sich hier nicht mehr herunterladen.");
   assert.equal(L.LIVE_DONE_NONE, "Die Lösungen liegen hier noch nicht vor.");

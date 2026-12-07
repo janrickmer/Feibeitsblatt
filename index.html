@@ -212,6 +212,8 @@
   .done-check path{fill:none; stroke:#fff; stroke-width:7; stroke-linecap:round; stroke-linejoin:round}
   /* Partner- und Gruppenarbeit: über dem Download-Button rot und fett daran erinnern, die Lösungen an die anderen weiterzuschicken */
   .donegroup{font-family:var(--sans); font-size:15px; font-weight:700; line-height:1.45; color:var(--red); margin:0 0 12px; text-align:left}
+  /* Abgabe-Ansicht der Live-Gruppenarbeit: fett über dem Download-Button, dass man die Lösungen herunterladen und speichern soll */
+  .donesave{font-family:var(--sans); font-size:15px; font-weight:700; line-height:1.45; color:var(--ink); margin:0 0 4px; text-align:left}
   .donenote{font-family:var(--sans); font-size:12.5px; line-height:1.45; color:var(--muted); margin:8px 0 18px; text-align:left}
   /* Download der Lösungen: deutlich als Knopf erkennbar (Symbol, Schatten wie eine Taste, beim Drücken „eingedrückt“) */
   .btn.dl{display:flex; align-items:center; justify-content:center; gap:12px; text-align:left; font-size:16px; padding:14px 18px; border-radius:12px;
@@ -1451,7 +1453,8 @@
       <p class="sheetline" id="ld-sheet"></p>
       <h1 id="ld-h" tabindex="-1">Diese Gruppenarbeit wurde abgegeben</h1>
       <p class="sub" id="ld-sub"></p>
-      <button type="button" class="btn block dl hidden" id="ld-pdf" aria-describedby="ld-pdf-note"><svg class="dl-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5v11.5"/><path d="M7 10.5l5 5 5-5"/><path d="M4.5 16.5v3h15v-3"/></svg><span id="ld-pdf-label">Abgegebene Lösungen als PDF-Datei herunterladen</span></button>
+      <p class="donesave hidden" id="ld-save"></p>
+      <button type="button" class="btn block dl hidden" id="ld-pdf" aria-describedby="ld-save ld-pdf-note"><svg class="dl-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5v11.5"/><path d="M7 10.5l5 5 5-5"/><path d="M4.5 16.5v3h15v-3"/></svg><span id="ld-pdf-label">Abgegebene Lösungen als PDF-Datei herunterladen</span></button>
       <p class="donewait hidden" id="ld-wait"><span class="spinner" aria-hidden="true"></span><span id="ld-wait-text" role="status"></span></p>
       <p class="donenote hidden" id="ld-pdf-note">Es ist möglich, dass du mit diesen Aufgaben für die Klausur / Klassenarbeit relevante Inhalte erlernt hast.</p>
       <p class="notebox hidden" id="ld-none" role="status"></p>
@@ -2793,6 +2796,8 @@ function liveDenyText(why, n, sub) {
 // Abgabe-Ansicht der übrigen Geräte (und später beim Wiederöffnen)
 const liveDoneText = (day, clock) => (day ? `Ein Mitglied eurer Gruppe hat das Feibeitsblatt am ${day} um ${clock} Uhr abgegeben.` : "Ein Mitglied eurer Gruppe hat das Feibeitsblatt abgegeben.") + " Ändern lässt sich nichts mehr.";
 const LIVE_DONE_PDF = "Abgegebene Lösungen als PDF-Datei herunterladen";
+// fett direkt über dem Knopf (Wunsch der Lehrkraft vom 07.12.2026)
+const LIVE_DONE_SAVE = "Lade dir die Lösungen eurer Gruppe herunter und speichere sie in deinen Unterlagen zu unserem Unterricht.";
 const LIVE_DONE_WAIT = "Die Lösungen werden gerade vorbereitet – sie stehen in der PDF-Datei, sobald dieser Hinweis verschwindet.";
 const LIVE_DONE_GONE = "Die Abgabe wurde inzwischen gelöscht – die Lösungen lassen sich hier nicht mehr herunterladen.";
 const LIVE_DONE_NONE = "Die Lösungen liegen hier noch nicht vor.";
@@ -11458,6 +11463,7 @@ function liveDoneRender(L) {
   $("ld-sub").textContent = liveDoneText(d ? fmtD(d) : "", d ? pad2(d.getHours()) + ":" + pad2(d.getMinutes()) : "");
   const sol = sub.gone ? null : L.sol;
   $("ld-pdf").classList.toggle("hidden", !sol); $("ld-pdf-note").classList.toggle("hidden", !sol);
+  $("ld-save").textContent = sol ? LIVE_DONE_SAVE : ""; $("ld-save").classList.toggle("hidden", !sol);
   const until = sol && sol.sol === undefined ? (sol.receivedAt || at) + LIVE_SOL_PENDING_MS : 0, pending = until > Date.now();
   const wait = $("ld-wait"), wt = $("ld-wait-text"), none = $("ld-none");
   clearTimeout(L.doneT); L.doneT = 0;
