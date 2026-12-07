@@ -16,6 +16,7 @@ import {
   PROVIDERS, DEFAULT_PROVIDER, AIError, PUBLIC_MSG, callAI, testKey, pickFallbacks, providerLabel,
   buildCheckMessages, normalizeCheck, checkAcceptor, CHECK_SCHEMA_GEMINI, buildHintMessages, normalizeHint, hintAcceptor, HINT_SCHEMA_GEMINI,
   buildSolutionMessages, normalizeSolution, solutionAcceptor, SOLUTION_SCHEMA_GEMINI, checkKind, ckTask, gapPrecheck, gapSolutionWords, NO_SOLUTION_NOTE,
+  WIPPE_FIXED, wippePrecheck,
   TEST_MESSAGES, reserveSlot, skipQuery, skipStatements, gateKey, recipientLabel,
   CF_NO_BINDING, CF_DAILY_NEURONS, utcDay, nextUtcMidnight, recipientTransfer,
   buildChecklistMessages, normalizeChecklist, checklistAcceptor, CHECKLIST_SCHEMA_GEMINI,
@@ -1247,13 +1248,17 @@ function checkPlan(tasks, ck, answers, sel) {
     const t = tasks[nr - 1], points = ckPoints(ck, nr - 1), kind = checkKind(t, points);
     if (kind === "list") return { nr, kind, points };
     if (kind === "gap") { const pre = gapPrecheck(t, answers[nr - 1]); return { nr, kind, pre, ask: pre.flatMap((v, k) => (v === null ? [k + 1] : [])) }; }
+    // Argumentationswippe: feste Punkte + Punkte der Checkliste; die beiden Zählpunkte entscheidet der Server, alle übrigen die KI
+    if (kind === "wippe") { const all = WIPPE_FIXED.concat(points.slice(0, LIMITS.wippeCheckPoints)), pre = wippePrecheck(answers[nr - 1]);
+      return { nr, kind, points: all, pre, ask: all.flatMap((_, k) => (k < pre.length ? [] : [k + 1])) }; }
     return { nr, kind: null };
   });
 }
-// Ergebnis je Aufgabe (Format v2): {kind:"list", points, ok, ai} | {kind:"gap", ok, reveal?, ai} | {note}
+// Ergebnis je Aufgabe (Format v2): {kind:"list", points, ok, ai} | {kind:"gap", ok, reveal?, ai} | {note} – die Wippe kommt als Liste an
 function checkResult(p, aiMap, reveal, tasks) {
   const m = aiMap.get(p.nr) || new Map();
   if (p.kind === "list") return { kind: "list", points: p.points, ok: p.points.map((_, k) => m.get(k + 1) === true), ai: true };
+  if (p.kind === "wippe") return { kind: "list", points: p.points, ok: p.points.map((_, k) => (k < p.pre.length ? p.pre[k] : m.get(k + 1) === true)), ai: true };
   if (p.kind === "gap") {
     const ok = p.pre.map((v, k) => (v === null ? m.get(k + 1) === true : v)), r = { kind: "gap", ok, ai: p.ask.length > 0 };
     if (reveal) { const words = gapSolutionWords(tasks[p.nr - 1]); r.reveal = ok.map((x, k) => (x ? null : words[k] || null)); }
@@ -1317,7 +1322,7 @@ async function routeFeedback(c) {
   const meta = validateFeedbackMeta(body, tasks.length);
   if (meta.mode === "hint") return routeHint(c, code, body, tasks, ck, answers, only, meta, firstRow(st));
   const plan = checkPlan(tasks, ck, answers, only || tasks.map((_, i) => i + 1));
-  const items = plan.filter((p) => p.kind === "list" || (p.kind === "gap" && p.ask.length));
+  const items = plan.filter((p) => p.kind === "list" || p.kind === "wippe" || (p.kind === "gap" && p.ask.length));
   let aiMap = new Map();
   if (items.length) {
     const { entries, skipOf } = await studentEntries(c, body, firstRow(st));
@@ -1342,14 +1347,17 @@ async function routeFeedback(c) {
 async function routeHint(c, code, body, tasks, ck, answers, only, meta, aiRow) {
   if (!only || only.length !== 1) throw new InputError("Die ausführlicheren Hinweise gibt es nur zu einer Aufgabe.", "bad_request");
   const nr = only[0], t = tasks[nr - 1], points = ckPoints(ck, nr - 1), kind = checkKind(t, points);
-  const n = kind === "list" ? points.length : kind === "gap" ? gapSolutionWords(t).length : 0;
+  const own = kind === "wippe" ? points.slice(0, LIMITS.wippeCheckPoints) : points;
+  const n = kind === "list" ? points.length : kind === "gap" ? gapSolutionWords(t).length : kind === "wippe" ? WIPPE_FIXED.length + own.length : 0;
   // zwischen Prüfung und Hinweisen geändert (Checkliste neu bestätigt): erst noch einmal prüfen lassen
   if (!kind || meta.hint.ok.length !== n) throw new HttpError(409, "checklist_changed", MSG.checklistChanged);
   if (!answers[nr - 1].trim()) throw new InputError("Ohne Antwort gibt es keine Hinweise.", "bad_answers");
   const reveal = kind === "gap" && !!meta.tries && meta.tries[nr - 1] >= LIMITS.gapCheckMax ? gapSolutionWords(t).map((w, k) => (meta.hint.ok[k] ? null : w)) : null;
   const { entries, skipOf } = await studentEntries(c, body, aiRow);
   const refund = await countAll(c, [{ kind: "feedback" }, { kind: "feedback_chars", weight: Math.max(1, answers[nr - 1].length) }, { kind: "sheet_feedback", key: code }]);
-  const messages = buildHintMessages(tasks, nr, answers[nr - 1], kind === "list" ? { kind, points, ok: meta.hint.ok } : { kind, ok: meta.hint.ok, reveal }, ck && ck.grade);
+  const info = kind === "list" ? { kind, points, ok: meta.hint.ok } : kind === "wippe" ? { kind: "list", points: WIPPE_FIXED.concat(own), ok: meta.hint.ok }
+    : { kind, ok: meta.hint.ok, reveal };
+  const messages = buildHintMessages(tasks, nr, answers[nr - 1], info, ck && ck.grade);
   const { out, err } = await askAI(c, entries, skipOf, messages, { temperature: 0.3, geminiSchema: HINT_SCHEMA_GEMINI, accept: hintAcceptor(), outTokens: 700 });
   if (!out) throw aiFail(err, refund);
   return json({ ok: true, v: 2, hint: normalizeHint(out.json), aiGenerated: true, digitalSourceType: AI_SOURCE_TYPE });
@@ -1408,12 +1416,13 @@ async function routeSubmit(c) {
   const body = await readJson(c.request);
   const code = normalizeCode(body.code);
   if (!isValidCode(code)) throw sheetNotFound();
-  // Umschläge über LIMITS.envelopeBytes (bis LIMITS.photoEnvelopeBytes) nur für Blätter mit Foto-Aufgabe – die Fotos stecken in der
-  // verschlüsselten Abgabe. Ob das Blatt eine hat, sieht D1 nur bei einem so großen Umschlag nach (CASE: sonst kein JSON-Parsen).
+  // Umschläge über LIMITS.envelopeBytes (bis LIMITS.photoEnvelopeBytes) nur für Blätter mit Foto-Aufgabe oder Argumentationswippe – Fotos und
+  // Bilder der Wippen stecken in der verschlüsselten Abgabe. Ob das Blatt eine hat, sieht D1 nur bei einem so großen Umschlag nach (CASE:
+  // sonst kein JSON-Parsen).
   const envelope = validateEnvelope(body.envelope, LIMITS.photoEnvelopeBytes), big = envelope.length > LIMITS.envelopeBytes;
   const { stage, attempt, replace, receivedAt } = validateSubmitMeta(body);
   const [sh, cnt, ex, pv] = await c.db.batch([
-    c.db.prepare("SELECT CASE WHEN ?2 AND json_valid(tasks) THEN EXISTS(SELECT 1 FROM json_each(sheets.tasks) WHERE json_extract(value,'$.answer.type')='photo') ELSE 0 END AS photo, version, edit_until FROM sheets WHERE code=?1")
+    c.db.prepare("SELECT CASE WHEN ?2 AND json_valid(tasks) THEN EXISTS(SELECT 1 FROM json_each(sheets.tasks) WHERE json_extract(value,'$.answer.type') IN ('photo','wippe')) ELSE 0 END AS photo, version, edit_until FROM sheets WHERE code=?1")
       .bind(code, big ? 1 : 0),
     // Umfang je Blatt samt der gespeicherten finalen Rückmeldungen
     c.db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(length(envelope)+COALESCE(length(final_env),0)),0) AS bytes FROM submissions WHERE sheet_code=?1").bind(code),
@@ -1648,7 +1657,7 @@ const gradeOfBody = (body) => {
 
 // GET …/sheets/:code/checklist → {checklist: {draft, final, updatedAt} | null, aiFeedback, aiReady, ckTasks}: aiFeedback = mit der bestätigten
 // Checkliste gibt es KI-Feedback (dann sagt das gedruckte Blatt, dass es digital KI-Feedback gibt), aiReady = ein KI-Dienst ist nutzbar,
-// ckTasks = Nummern der Aufgaben, die Punkte haben können (Text, Tabelle, Foto)
+// ckTasks = Nummern der Aufgaben, die Punkte haben können (Text, Tabelle, Foto, Argumentationswippe – dort nur eigene Punkte zu den festen)
 async function routeChecklistGet(c, codeRaw) {
   await requireTeacher(c);
   const code = codeParam(codeRaw);
@@ -1659,7 +1668,7 @@ async function routeChecklistGet(c, codeRaw) {
   const tasks = parseTasks(s.tasks), row = firstRow(ck);
   const checklist = row ? { draft: checklistOut(row.draft, tasks.length), final: checklistOut(row.final, tasks.length), updatedAt: Number(row.updated_at) || null } : null;
   return json({ ok: true, checklist, aiFeedback: aiFeedbackOf(tasks, checklist && checklist.final), aiReady: activeEntries(await aiConfig(c.env, firstRow(st))).length > 0,
-    ckTasks: tasks.flatMap((t, i) => (ckTask(t) ? [i + 1] : [])), version: Number(s.version) || 1 });
+    ckTasks: tasks.flatMap((t, i) => (ckTask(t) || checkKind(t, []) === "wippe" ? [i + 1] : [])), version: Number(s.version) || 1 });
 }
 
 // POST …/sheets/:code/checklist {force?, grade?} – die KI schlägt einmal vor: Gibt es schon einen Entwurf oder eine bestätigte Checkliste,
@@ -1704,10 +1713,14 @@ async function routeChecklistPut(c, codeRaw) {
   const code = codeParam(codeRaw);
   if (!isValidCode(code)) throw sheetGone();
   const body = await readJson(c.request);
-  const sh = await c.db.prepare("SELECT json_array_length(tasks) AS n, version FROM sheets WHERE code=?1").bind(code).first();
+  // Aufgaben mit Argumentationswippe (dort weniger eigene Punkte – drei feste kommen dazu); in SQL, ohne die Aufgaben im Worker zu parsen
+  const sh = await c.db.prepare("SELECT json_array_length(tasks) AS n, version, CASE WHEN json_valid(tasks) THEN (SELECT json_group_array(key + 1) " +
+    "FROM json_each(sheets.tasks) WHERE json_extract(value,'$.answer.type')='wippe') ELSE '[]' END AS wippe FROM sheets WHERE code=?1").bind(code).first();
   if (!sh) throw sheetGone();
   sheetVersionGate(sh, body);
-  const v = validateChecklist(body, Number(sh.n) || 0), final = { v: 1, ...v };
+  let small = [];
+  try { small = JSON.parse(sh.wippe || "[]"); } catch {}
+  const v = validateChecklist(body, Number(sh.n) || 0, new Set(Array.isArray(small) ? small : [])), final = { v: 1, ...v };
   const r = await saveFinalStmt(c.db, code, final, c.now).run();
   if (!r.meta || !r.meta.changes) throw sheetGone();
   return json({ ok: true, final, updatedAt: c.now });

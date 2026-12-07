@@ -672,6 +672,7 @@ export const ckTask = (t) => ["text", "table", "photo"].includes(answerType(t));
 export function checkKind(t, points) {
   const type = answerType(t);
   if (type === "gap") return gapGaps(t).length ? "gap" : null;
+  if (type === "wippe") return "wippe";   // feste Punkte (WIPPE_FIXED) – KI-Feedback auch ohne bestätigte Checkliste
   if (NO_AI_ANSWER_TYPES.has(type)) return null;
   return Array.isArray(points) && points.length ? "list" : null;
 }
@@ -707,6 +708,46 @@ export function gapPrecheck(t, answer) {
     return bank ? false : null;
   });
 }
+/* ---------- Argumentationswippe (Wunsch der Lehrkraft vom 07.12.2026) ----------
+ * Textform der Antwort: je Argument eine Zeile „Pro (+2): Argument“ bzw. „Contra (−1): Argument“ (Gewicht +1…+3 bzw. −1…−3; auch „-“).
+ * Geprüft wird standardmäßig nur, ob auf jeder Seite mindestens WIPPE_MIN Argumente liegen (zählt der Server selbst) und ob jedes Argument
+ * auf der passenden Seite liegt (beurteilt die KI) – nie die persönliche Gewichtung: Die KI bekommt die Argumente nur mit ihrer Seite.
+ * Weitere Punkte der bestätigten Checkliste (z. B. Argumente, die vorkommen sollen) kommen dahinter. Wortlaut = WIPPE_FIXED im Browser. */
+export const WIPPE_MIN = 2;
+export const WIPPE_FIXED = [
+  "Auf der Pro-Seite deiner Wippe liegen mindestens zwei Argumente.",
+  "Auf der Contra-Seite deiner Wippe liegen mindestens zwei Argumente.",
+  "Jedes Argument liegt auf der passenden Seite: Pro-Argumente sprechen dafür, Contra-Argumente dagegen.",
+];
+const WIPPE_LINE_RE = /^(Pro|Contra) \(([+\u2212-])([123])\): (.+)$/;
+// Textform → [{side: "pro"|"contra", w, t}] (nur gültige Zeilen; das Vorzeichen muss zur Seite passen)
+export function wippeArgs(text) {
+  const out = [];
+  for (const l of str(text).split("\n")) {
+    const m = WIPPE_LINE_RE.exec(l.trim());
+    if (!m) continue;
+    const pro = m[1] === "Pro", plus = m[2] === "+", t = m[4].replace(/\s+/g, " ").trim();
+    if (pro !== plus || !t) continue;
+    out.push({ side: pro ? "pro" : "contra", w: (pro ? 1 : -1) * Number(m[3]), t });
+    if (out.length >= LIMITS.wippeArgs) break;
+  }
+  return out;
+}
+// die beiden Zählpunkte (mindestens WIPPE_MIN Argumente auf der Pro- bzw. Contra-Seite) → [Boolean, Boolean]
+export function wippePrecheck(text) {
+  const a = wippeArgs(text);
+  return [a.filter((x) => x.side === "pro").length >= WIPPE_MIN, a.filter((x) => x.side === "contra").length >= WIPPE_MIN];
+}
+// für die KI: nur Seite und Argument, nie das Gewicht
+export const wippeAiText = (text) => wippeArgs(text).map((a) => (a.side === "pro" ? "Pro: " : "Contra: ") + a.t).join("\n");
+const wippeQ = (t) => str(t && t.answer && t.answer.q).trim();
+const wippeBlock = (t) => "Argumentationswippe zur Urteilsfrage:\n<<<\n" + safeData(wippeQ(t)) + "\n>>>\n" +
+  "Die Schülerin bzw. der Schüler sammelt Argumente und legt jedes auf eine Seite: Pro = spricht dafür (für ein Ja auf die Urteilsfrage " +
+  "bzw. für die darin genannte Position), Contra = spricht dagegen. Wie stark sie oder er die Argumente gewichtet, bekommst du nicht – eine " +
+  "persönliche Gewichtung beurteilst du nie. Liegt ein Argument auf der falschen Seite oder ist ein Eintrag gar kein Argument zur Urteilsfrage, " +
+  "ist der Punkt zur passenden Seite nicht erfüllt.\n";
+const WIPPE_ANSWER_HEAD = "Antwort als Argumentationswippe: je Zeile die Seite (Pro oder Contra) und ein Argument\n";
+
 // Vorgaben der Lehrkraft in einer Tabelle (answer.cells, offene Zellen "") als Textform wie die Antwort – offene Zellen „(offen)“; ohne Vorgaben ""
 export function tablePrefillText(t) {
   const a = t && t.answer;
@@ -757,9 +798,11 @@ function taskHead(t, nr) {
 }
 const expectText = (t) => (str(t.solution).trim() ? "Erwartungen der Lehrkraft (nur zur Beurteilung):\n<<<\n" + safeData(str(t.solution).trim()) + "\n>>>\n" : "");
 const numbered = (points) => points.map((p, k) => (k + 1) + ". " + str(p)).join("\n");
+const answerFor = (t, a) => (answerType(t) === "wippe" ? wippeAiText(a) : str(a).trim());   // die Wippe ohne Gewichte
 const gapBlock = (t) => "Lückentext (" + (t.answer.mode === "bank" ? "mit vorgegebenen Bausteinen" : "ohne Vorgaben") + "):\n<<<\n" + safeData(gapPromptText(t)) + "\n>>>\n" +
   "Lösungen der Lehrkraft:\n<<<\n" + safeData(gapSolutionText(t)) + "\n>>>\n";
 const answerHead = (t) => {
+  if (answerType(t) === "wippe") return WIPPE_ANSWER_HEAD;
   const cols = answerType(t) === "table" && Array.isArray(t.answer.columns) ? t.answer.columns.map((c) => str(c).trim()).filter(Boolean) : [];
   return cols.length ? "Antwort als Tabelle mit den Spalten: " + safeData(cols.join(", ")) + "\n" : "";
 };
@@ -807,7 +850,8 @@ export const CHECK_SCHEMA_GEMINI = {
 };
 /**
  * tasks: [{text, solution, material?, answer?, …}], answers: [string] (gleich lang), items: die Aufgaben, die die KI prüfen soll –
- * [{nr, kind:"list", points:[Text]} | {nr, kind:"gap", ask:[Nummern der Lücken, die nur die KI beurteilen kann]}]
+ * [{nr, kind:"list", points:[Text]} | {nr, kind:"gap", ask:[Nummern der Lücken, die nur die KI beurteilen kann]} |
+ *  {nr, kind:"wippe", points:[alle Punkte samt WIPPE_FIXED], ask:[Nummern der Punkte für die KI]}]
  * → {messages, ids} – ids: Map(nr → [Nummern, die die KI einordnen muss]: Punkte 1…k bzw. die Lücken aus ask)
  * Erst der für alle Schüler:innen gleiche Teil (Infokästen, Aufgaben, Material, Erwartungen, Checklisten bzw. Lösungen), dann die
  * Antworten – so greift das Präfix-Caching der Anbieter ab der zweiten Anfrage mit derselben Auswahl.
@@ -824,6 +868,12 @@ export function buildCheckMessages(tasks, answers, items) {
       const vals = gapEntries(answers[it.nr - 1], gapGaps(t).length);
       replies.push("### Antwort zu Aufgabe " + it.nr + "\nZu beurteilende Lücken (je Zeile „Lücke n: eingesetztes Wort“):\n<<<\n" +
         safeData(it.ask.map((n) => "Lücke " + n + ": " + vals[n - 1]).join("\n")) + "\n>>>");
+    } else if (it.kind === "wippe") {
+      // nur die Punkte, die die KI beurteilen soll (ask, mit ihren Nummern) – die Zählpunkte prüft der Server selbst
+      ids.set(it.nr, it.ask.slice());
+      blocks.push(taskHead(t, it.nr) + wippeBlock(t) + expectText(t) + "Checkliste (Punkte " + it.ask.join(", ") + " – die Zahl der Argumente je Seite prüft Feibeitsblatt selbst):\n<<<\n" +
+        safeData(it.ask.map((k) => k + ". " + str(it.points[k - 1])).join("\n")) + "\n>>>");
+      replies.push("### Antwort zu Aufgabe " + it.nr + "\n" + answerHead(t) + "<<<\n" + safeData(answerFor(t, answers[it.nr - 1])) + "\n>>>");
     } else {
       ids.set(it.nr, it.points.map((_, k) => k + 1));
       blocks.push(taskHead(t, it.nr) + expectText(t) + "Checkliste (Punkte 1 bis " + it.points.length + "):\n<<<\n" + safeData(numbered(it.points)) + "\n>>>");
@@ -920,7 +970,7 @@ export const HINT_SCHEMA_GEMINI = { type: "OBJECT", properties: { hinweis: { typ
  */
 export function buildHintMessages(tasks, nr, answer, info, grade) {
   const t = tasks[nr - 1], lg = gradeText(grade);
-  const head = taskHead(t, nr) + (info.kind === "gap" ? gapBlock(t) : "") + expectText(t) +
+  const head = taskHead(t, nr) + (info.kind === "gap" ? gapBlock(t) : answerType(t) === "wippe" ? wippeBlock(t) : "") + expectText(t) +
     (info.kind === "list" ? "Checkliste der Lehrkraft:\n<<<\n" + safeData(numbered(info.points)) + "\n>>>\n" : "") + (lg ? "Lerngruppe: " + lg + "\n" : "");
   const state = info.kind === "list"
     ? info.points.map((p, k) => (k + 1) + ". " + (info.ok[k] ? "erfüllt (grün)" : "noch nicht erfüllt (rot)")).join("\n")
@@ -929,7 +979,7 @@ export function buildHintMessages(tasks, nr, answer, info, grade) {
   const user = boxesSection(tasks) + "Aufgabe, Material und Checkliste der Lehrkraft:\n\n" + head.replace(/\n$/, "") +
     "\n\nEinfärbung der Checkliste nach der Prüfung:\n<<<\n" + state + "\n>>>\n" +
     (told.length ? "Bereits vorgesagt:\n<<<\n" + safeData(told.join("\n")) + "\n>>>\n" : "") +
-    "\nAntwort der Schülerin bzw. des Schülers (so wurde sie geprüft):\n" + answerHead(t) + "<<<\n" + safeData(str(answer).trim()) + "\n>>>" +
+    "\nAntwort der Schülerin bzw. des Schülers (so wurde sie geprüft):\n" + answerHead(t) + "<<<\n" + safeData(answerFor(t, answer)) + "\n>>>" +
     "\n\nSchreibe deine Erklärung (höchstens fünf Sätze) als JSON.";
   return [{ role: "system", content: HINT_SYSTEM }, { role: "user", content: user }];
 }
@@ -1015,6 +1065,7 @@ export function buildSolutionMessages(tasks, checklist, grade) {
     const cols = type === "table" && Array.isArray(t.answer.columns) ? t.answer.columns.map((c) => str(c).trim()).filter(Boolean) : [];
     if (type === "gap") { blocks.push(taskHead(t, nr) + "Lückentext (nur als Zusammenhang – dazu keine Musterlösung):\n<<<\n" + safeData(gapPromptText(t)) + "\n>>>"); return; }
     if (type === "map") { blocks.push(taskHead(t, nr) + "Weltkarten-Zuordnung (nur als Zusammenhang – dazu keine Musterlösung)."); return; }
+    if (type === "wippe") { blocks.push(taskHead(t, nr) + "Argumentationswippe zur Urteilsfrage (nur als Zusammenhang – dazu keine Musterlösung):\n<<<\n" + safeData(wippeQ(t)) + "\n>>>"); return; }
     nrs.push(nr);
     const p = pts(nr);
     blocks.push(taskHead(t, nr) + (cols.length ? "Die Antwort ist eine Tabelle mit den Spalten:\n<<<\n" + safeData(cols.join(" | ")) + "\n>>>\n" : "") +

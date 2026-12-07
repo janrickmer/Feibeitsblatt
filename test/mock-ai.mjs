@@ -51,9 +51,13 @@ export function parsePrompt(text) {
   const parts = ap[0].split(/^### Aufgabe (\d+)[ \t]*$/m), out = [];
   for (let i = 1; i < parts.length; i += 2) {
     const seg = parts[i + 1], nr = Number(parts[i]);
-    const points = grab(seg, "Checkliste \\(Punkte").split("\n").map((l) => l.replace(/^\d+\.\s*/, "").trim()).filter(Boolean);
+    const lines = grab(seg, "Checkliste \\(Punkte").split("\n").map((l) => l.trim()).filter(Boolean);
+    const points = lines.map((l) => l.replace(/^\d+\.\s*/, "").trim());
+    // Nummern der Punkte, wie sie im Prompt stehen (Argumentationswippe: nur die Punkte ab 3 – die Zählpunkte prüft der Server)
+    const pointNrs = lines.map((l, k) => { const m = /^(\d+)\./.exec(l); return m ? Number(m[1]) : k + 1; });
     out.push({ nr, task: grab(seg, "Aufgabenstellung:"), material: grab(seg, "Material zur Aufgabe"), solution: grab(seg, "Erwartungen der Lehrkraft") || grab(seg, "Vorschläge der Lehrkraft für die Checkliste"),
-      points, answer: answers.has(nr) ? answers.get(nr) : "", gaps: gapSolutions(grab(seg, "Lösungen der Lehrkraft:")), asked: asked.get(nr) || null });
+      points, pointNrs, answer: answers.has(nr) ? answers.get(nr) : "", gaps: gapSolutions(grab(seg, "Lösungen der Lehrkraft:")), asked: asked.get(nr) || null,
+      wippe: /^Argumentationswippe zur Urteilsfrage:/m.test(seg) });
   }
   return out;
 }
@@ -73,8 +77,14 @@ export function keyWord(point) {
   const w = words(point).filter((x) => x.length >= 4 && !STOP.has(x.toLowerCase()));
   return w.length ? w[w.length - 1] : words(point).pop() || "";
 }
-// erwartetes Ergebnis einer Prüfung: je Punkt erfüllt, wenn die Antwort das Schlüsselwort enthält (ohne Groß-/Kleinschreibung)
-export const expectedCheck = (points, answer) => points.map((p) => { const k = keyWord(p).toLowerCase(); return !!k && String(answer || "").toLowerCase().includes(k); });
+// erwartetes Ergebnis einer Prüfung: je Punkt erfüllt, wenn die Antwort das Schlüsselwort enthält (ohne Groß-/Kleinschreibung). Argumentationswippe:
+// der Punkt zur passenden Seite (WIPPE_SIDE_START) ist erfüllt, solange kein Argument „falsche Seite“ enthält (so markieren Tests ein falsch gelegtes)
+export const WIPPE_SIDE_START = "Jedes Argument liegt auf der passenden Seite";
+export const mockWippeSideOk = (answer) => !/falschen? seite/i.test(String(answer || ""));
+export const expectedCheck = (points, answer) => points.map((p) => {
+  if (String(p).startsWith(WIPPE_SIDE_START)) return mockWippeSideOk(answer);
+  const k = keyWord(p).toLowerCase(); return !!k && String(answer || "").toLowerCase().includes(k);
+});
 // Lückentext: „Lücke n: Lösung (ebenfalls richtig: a, b)“ je Zeile → [{n, ok: [richtige Wörter, klein]}]; ohne Block null
 function gapSolutions(text) {
   if (!text) return null;
@@ -91,7 +101,7 @@ export function mockCheck(blocks) {
       const erfuellt = [], fehlt = [];
       if (b.asked && b.gaps) {
         for (const [n, w] of b.asked) { const g = b.gaps.find((x) => x.n === n); (g && mockGapOk(w, g.ok) ? erfuellt : fehlt).push(n); }
-      } else expectedCheck(b.points, b.answer).forEach((ok, k) => (ok ? erfuellt : fehlt).push(k + 1));
+      } else expectedCheck(b.points, b.answer).forEach((ok, k) => (ok ? erfuellt : fehlt).push(b.pointNrs[k] || k + 1));
       return { nr: b.nr, erfuellt, fehlt };
     }),
   };
