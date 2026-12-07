@@ -10,6 +10,7 @@ import {
   validatePrivacyInput, privacyOut, PURGE_SQL, DROP_SCHOOL_SQL, OLDER_THAN_SQL, RETENTION_OPTIONS, COUNT_OLDER_SQL, SAVE_PRIVACY_SQL, DELETE_OLDER_SQL,
   validateChecklist, checklistOut, escapeOut, REPLACE_WINDOW_MS, validateFeedbackMeta, validateSolutionMeta, validateSolutionPart, solutionOut,
   solutionFilled, isGrade, validateDraftId, validateDraftEnvelope,
+  tidsOf, EDIT_TOKEN_RE, validateSheetEdit, remapTaskRecord, taskFingerprint,
 } from "./lib.js";
 import {
   PROVIDERS, DEFAULT_PROVIDER, AIError, PUBLIC_MSG, callAI, testKey, pickFallbacks, providerLabel,
@@ -74,6 +75,13 @@ const MSG = {
   // Lösungen schon geholt wurden, ist abgeschlossen
   finalGone: "Eine finale KI-Rückmeldung nach der Abgabe gibt es nicht mehr.",
   finalLocked: "Diese Abgabe ist schon abgeschlossen und lässt sich nicht mehr ändern.",
+  // Live-Bearbeiten (Wunsch der Lehrkraft vom 07.12.2026)
+  sheetEditing: "Deine Lehrkraft ändert gerade dieses Feibeitsblatt. KI-Feedback und Abgeben gehen erst wieder, wenn sie damit fertig ist – du kannst so lange weiterschreiben.",
+  sheetChanged: "Deine Lehrkraft hat dieses Feibeitsblatt geändert. Lade die Seite neu, damit du die neue Fassung siehst – dein Zwischenstand bleibt erhalten.",
+  editBusy: "Dieses Feibeitsblatt wird gerade in einem anderen Fenster oder auf einem anderen Gerät bearbeitet.",
+  editLost: "Die Bearbeitung ist abgelaufen oder wurde in einem anderen Fenster übernommen – Ihre Änderungen sind nicht veröffentlicht.",
+  editChanged: "Das Feibeitsblatt wurde inzwischen in einem anderen Fenster geändert. Bitte laden Sie es neu.",
+  mediaMissing: "Ein Bild oder eine PDF-Datei fehlt auf dem Server (vielleicht war die Bearbeitung zu lange unterbrochen). Bitte fügen Sie sie erneut hinzu.",
 };
 
 /* ---------- Antworten ---------- */
@@ -142,6 +150,10 @@ const SCHEMA = [
   // einmalig sind, die Zahl der Räume begrenzt bleibt und sie mit dem Blatt gelöscht werden können.
   "CREATE TABLE IF NOT EXISTS live_rooms (rid TEXT PRIMARY KEY, sheet_code TEXT NOT NULL, created_at INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS idx_live_rooms_sheet ON live_rooms(sheet_code)",
+  // Live-Bearbeiten: Bilder und PDF-Dateien, die die Lehrkraft während einer Bearbeitung hochlädt, liegen bis zum Veröffentlichen unter
+  // task=0 (für Schüler:innen unsichtbar) – Teil-Indizes zum Aufräumen nie veröffentlichter
+  "CREATE INDEX IF NOT EXISTS idx_sheet_images_staged ON sheet_images(created_at) WHERE task=0",
+  "CREATE INDEX IF NOT EXISTS idx_sheet_files_staged ON sheet_files(created_at) WHERE task=0",
 ];
 // Belegter Speicher für Bilder und PDF-Dateien aller Blätter (roh, Bytes) – als SQL-Ausdruck für Bedingungen und Listen
 const STORAGE_SQL = "((SELECT COALESCE(SUM(bytes),0) FROM sheet_files WHERE n=0)+(SELECT COALESCE(SUM(bytes),0) FROM sheet_images))";
@@ -168,6 +180,11 @@ const LATER_COLUMNS = [
   ["sheets", "escape_name", "ALTER TABLE sheets ADD COLUMN escape_name TEXT"],
   ["ai_usage", "tokens", "ALTER TABLE ai_usage ADD COLUMN tokens INTEGER NOT NULL DEFAULT 0"],
   ["ai_usage", "req_limits", "ALTER TABLE ai_usage ADD COLUMN req_limits TEXT"],
+  // Live-Bearbeiten veröffentlichter Blätter: Stand (jede veröffentlichte Änderung zählt hoch) und die Sperre „wird gerade bearbeitet“
+  // (bis wann, von welcher Bearbeitung – eine zufällige Kennung des Blatt-Editors)
+  ["sheets", "version", "ALTER TABLE sheets ADD COLUMN version INTEGER NOT NULL DEFAULT 1"],
+  ["sheets", "edit_until", "ALTER TABLE sheets ADD COLUMN edit_until INTEGER"],
+  ["sheets", "edit_token", "ALTER TABLE sheets ADD COLUMN edit_token TEXT"],
 ];
 export async function ensureColumns(db) {
   const have = async () => {
@@ -199,6 +216,10 @@ const cleanupStatements = (db, now) => [
   db.prepare("DELETE FROM ai_usage WHERE day<?1").bind(utcDay(now - 2 * 86400e3)),
   db.prepare("DELETE FROM drafts WHERE saved_at<?1").bind(now - DRAFT_KEEP_MS),   // online gesicherte Zwischenstände nach 30 Tagen
 ];
+// Bilder und PDF-Dateien einer Bearbeitung, die nie veröffentlicht wurde (task=0, älter als ein Tag, das Blatt wird gerade nicht bearbeitet) –
+// im täglichen Zeitplan und beim Öffnen der Übersicht (nicht im gelegentlichen Aufräumen anderer Aufrufe)
+const stagedCleanup = (db, now) => ["sheet_images", "sheet_files"].map((tb) =>
+  db.prepare("DELETE FROM " + tb + " WHERE task=0 AND created_at<?1 AND sheet_code NOT IN (SELECT code FROM sheets WHERE edit_until>?2)").bind(now - 86400e3, now));
 
 /* ---------- Body lesen (≤ 1 MB) ---------- */
 // optional: ein leerer Body ist erlaubt → null (DELETE …/submissions ohne Body = alle Einträge)
@@ -418,20 +439,22 @@ function parseTasks(text) {
   try { const t = JSON.parse(text); return Array.isArray(t) ? t : []; } catch { return []; }
 }
 
-// Text- und Tabellenaufgaben eines Blattes (s.tasks) ohne Punkt in der bestätigten Checkliste (c.final) – als SQL-Ausdruck
+// Text- und Tabellenaufgaben eines Blattes (s.tasks) ohne Punkt in der bestätigten Checkliste (c.final) bzw. seit dem Bestätigen geändert
+// (stale, Live-Bearbeiten) – als SQL-Ausdruck
 const CK_OPEN_SQL = "(SELECT COUNT(*) FROM json_each(s.tasks) t WHERE COALESCE(json_extract(t.value,'$.answer.type'),'text') IN ('text','table') " +
-  "AND COALESCE(CASE WHEN json_valid(c.final) THEN json_array_length(c.final,'$.tasks[' || t.key || '].points') END,0)=0)";
+  "AND (COALESCE(CASE WHEN json_valid(c.final) THEN json_array_length(c.final,'$.tasks[' || t.key || '].points') END,0)=0 " +
+  "OR CASE WHEN json_valid(c.final) THEN EXISTS(SELECT 1 FROM json_each(c.final,'$.stale') x WHERE x.value=t.key+1) ELSE 0 END))";
 async function routeSheetsList(c) {
   await requireTeacher(c);
   // Beim Öffnen der Übersicht ganz aufräumen wie der tägliche Zeitplan (falls er fehlt oder scheiterte): Löschfrist, damit die Zahlen
   // stimmen, und abgelaufene Zähler/Sperren (gehashte IP-Adressen nur etwa einen Tag) – getrennt vom Lese-Batch und fehlertolerant:
   // scheitert das Löschen (z. B. Tageslimit geschriebener Zeilen), lädt die Übersicht trotzdem
-  await c.db.batch(cleanupStatements(c.db, c.now)).catch(() => {});
+  await c.db.batch([...cleanupStatements(c.db, c.now), ...stagedCleanup(c.db, c.now)]).catch(() => {});
   // ckOpen: Text- und Tabellenaufgaben ohne bestätigten Punkt der Checkliste – zu ihnen gibt es kein KI-Feedback, bis die Lehrkraft die
   // Checkliste bestätigt (die Übersicht weist darauf hin); solution: ein bestätigter Lösungsteil liegt vor. Beides rechnet D1 (json_each).
   const [list, st] = await c.db.batch([
     c.db.prepare(
-      "SELECT s.code, s.title, s.created_at, s.escape_id, s.escape_name, json_array_length(s.tasks) AS task_count, " +
+      "SELECT s.code, s.title, s.created_at, s.escape_id, s.escape_name, s.edit_until, json_array_length(s.tasks) AS task_count, " +
       "(SELECT COUNT(*) FROM submissions WHERE sheet_code=s.code AND stage='final') AS submission_count, " +
       "(SELECT COUNT(*) FROM submissions WHERE sheet_code=s.code AND stage='first') AS first_count, " + CK_OPEN_SQL + " AS ck_open, " +
       "(so.final IS NOT NULL) AS has_solution " +
@@ -441,7 +464,7 @@ async function routeSheetsList(c) {
   ]);
   return json({ ok: true, sheets: (list.results || []).map((r) => ({ code: r.code, title: r.title, createdAt: r.created_at,
     taskCount: r.task_count || 0, submissionCount: r.submission_count || 0, firstCount: r.first_count || 0, escape: escapeOut(r.escape_id, r.escape_name),
-    ckOpen: Number(r.ck_open) || 0, solution: !!Number(r.has_solution) })),
+    ckOpen: Number(r.ck_open) || 0, solution: !!Number(r.has_solution), editing: Number(r.edit_until) > c.now })),
     storage: { used: Number((firstRow(st) || {}).used) || 0, limit: LIMITS.storageBytes } });
 }
 
@@ -467,7 +490,7 @@ async function routeSheetGet(c, codeRaw) {
   const code = codeParam(codeRaw);
   if (!isValidCode(code)) throw sheetGone();
   const [sh, cnt, im, fi] = await c.db.batch([
-    c.db.prepare("SELECT s.code, s.title, s.tasks, s.created_at, s.escape_id, s.escape_name, " + CK_OPEN_SQL + " AS ck_open, (so.final IS NOT NULL) AS has_solution " +
+    c.db.prepare("SELECT s.code, s.title, s.tasks, s.created_at, s.escape_id, s.escape_name, s.version, s.edit_until, " + CK_OPEN_SQL + " AS ck_open, (so.final IS NOT NULL) AS has_solution " +
       "FROM sheets s LEFT JOIN sheet_checklists c ON c.sheet_code=s.code LEFT JOIN sheet_solutions so ON so.sheet_code=s.code WHERE s.code=?1").bind(code),
     c.db.prepare("SELECT COUNT(*) AS n FROM submissions WHERE sheet_code=?1").bind(code),
     imagesStmt(c.db, code),
@@ -475,11 +498,14 @@ async function routeSheetGet(c, codeRaw) {
   ]);
   const s = firstRow(sh);
   if (!s) throw sheetGone();
-  const list = parseTasks(s.tasks);
+  const list = parseTasks(s.tasks), tids = tidsOf(list);
   // Infokästen vor bzw. – bei der letzten Aufgabe – hinter der Aufgabe nur, wenn vorhanden (taskBoxes)
   const tasks = list.map((t, i) => ({ text: String(t.text || ""), textFmt: Array.isArray(t.textFmt) ? t.textFmt : [], solution: String(t.solution || ""), material: Array.isArray(t.material) ? t.material : [], videos: videosOut(t.videos), images: imagesForTask(im.results, i + 1), files: filesForTask(fi.results, i + 1), answer: teacherAnswer(t.answer), ...taskBoxes(t, i === list.length - 1) }));
   return json({ ok: true, sheet: { code: s.code, title: s.title, createdAt: s.created_at, tasks, submissionCount: (firstRow(cnt) || {}).n || 0, escape: escapeOut(s.escape_id, s.escape_name),
-    ckOpen: Number(s.ck_open) || 0, solution: !!Number(s.has_solution) } });
+    ckOpen: Number(s.ck_open) || 0, solution: !!Number(s.has_solution),
+    // Live-Bearbeiten: Stand des Blattes und – während es bearbeitet wird – bis wann die Sperre ohne Lebenszeichen gilt
+    // tids = feste Kennungen der Aufgaben (Antworten, Bilder, Checkliste … bleiben bei ihrer Aufgabe), wie öffentlich auf Blattebene
+    version: Number(s.version) || 1, tids, editUntil: Number(s.edit_until) > c.now ? Number(s.edit_until) : null } });
 }
 
 async function routeSheetDelete(c, codeRaw) {
@@ -504,6 +530,148 @@ async function routeSheetDelete(c, codeRaw) {
   return json({ ok: true, deletedSubmissions: (subs.meta && subs.meta.changes) || 0 });
 }
 
+/* ---------- Live-Bearbeiten veröffentlichter Blätter (Wunsch der Lehrkraft vom 07.12.2026) ----------
+ * „Live bearbeiten“ belegt das Blatt (POST …/edit mit einer zufälligen Kennung des Blatt-Editors; er meldet sich alle 30 s, sonst endet die
+ * Sperre nach LIMITS.editLockMs). Solange es belegt ist, gibt es zu ihm kein KI-Feedback und keine Abgabe (409 sheet_editing) – die Seiten
+ * der Schüler:innen fragen alle 30 Sekunden nach (GET /api/sheet/:code/v) und sperren die Knöpfe. „Änderungen veröffentlichen“ (PUT
+ * …/sheets/:code) schreibt die neue Fassung samt neuem Stand, ordnet Bilder, PDF-Dateien, Checkliste und Lösungsteil den Aufgaben über
+ * ihre festen Kennungen (tid) neu zu, markiert Checkliste und Musterlösung neuer und inhaltlich geänderter Aufgaben als „neu zu bestätigen“ (stale)
+ * und gibt das Blatt frei; „Abbrechen“ (DELETE …/edit) gibt es frei, ohne etwas zu ändern. Bilder und PDF-Dateien, die während der
+ * Bearbeitung dazukommen, liegen bis zum Veröffentlichen unter task=0. Live-Gruppenarbeiten passen ihren Stand selbst an (live.js). */
+const editToken = (body) => {
+  const t = body && typeof body.token === "string" ? body.token.toLowerCase() : "";
+  if (!EDIT_TOKEN_RE.test(t)) throw new InputError("Ungültige Kennung der Bearbeitung.", "bad_request");
+  return t;
+};
+// POST …/sheets/:code/edit {token, force?} – Bearbeitung beginnen bzw. Lebenszeichen (dieselbe Kennung verlängert); force = eine andere,
+// noch laufende Bearbeitung übernehmen (Rückfrage im Browser). Beginnt eine neue Bearbeitung, verschwinden nie veröffentlichte Uploads.
+async function routeEditStart(c, codeRaw) {
+  await requireTeacher(c);
+  const code = codeParam(codeRaw);
+  if (!isValidCode(code)) throw sheetGone();
+  const body = await readJson(c.request), token = editToken(body), force = body.force === true ? 1 : 0, until = c.now + LIMITS.editLockMs;
+  const free = "(edit_token IS NULL OR edit_token=?2 OR edit_until IS NULL OR edit_until<?3 OR ?4)";
+  const fresh = "EXISTS(SELECT 1 FROM sheets WHERE code=?1 AND " + free + " AND edit_token IS NOT ?2)";
+  const [, , u, row] = await c.db.batch([
+    c.db.prepare("DELETE FROM sheet_images WHERE sheet_code=?1 AND task=0 AND " + fresh).bind(code, token, c.now, force),
+    c.db.prepare("DELETE FROM sheet_files WHERE sheet_code=?1 AND task=0 AND " + fresh).bind(code, token, c.now, force),
+    c.db.prepare("UPDATE sheets SET edit_until=?5, edit_token=?2 WHERE code=?1 AND " + free).bind(code, token, c.now, force, until),
+    c.db.prepare("SELECT version, edit_until FROM sheets WHERE code=?1").bind(code),
+  ]);
+  const s = firstRow(row);
+  if (!s) throw sheetGone();
+  if (!u.meta || !u.meta.changes) throw new HttpError(409, "edit_busy", MSG.editBusy, { until: Number(s.edit_until) || null });
+  return json({ ok: true, version: Number(s.version) || 1, until });
+}
+// DELETE …/sheets/:code/edit {token} – Bearbeitung abbrechen: Sperre weg, ungenutzte Uploads dieser Bearbeitung weg (nur mit der eigenen Kennung)
+async function routeEditCancel(c, codeRaw) {
+  await requireTeacher(c);
+  const code = codeParam(codeRaw);
+  if (!isValidCode(code)) throw sheetGone();
+  const token = editToken(await readJson(c.request));
+  const mine = "EXISTS(SELECT 1 FROM sheets WHERE code=?1 AND edit_token=?2)";
+  const [, , u] = await c.db.batch([
+    c.db.prepare("DELETE FROM sheet_images WHERE sheet_code=?1 AND task=0 AND " + mine).bind(code, token),
+    c.db.prepare("DELETE FROM sheet_files WHERE sheet_code=?1 AND task=0 AND " + mine).bind(code, token),
+    c.db.prepare("UPDATE sheets SET edit_until=NULL, edit_token=NULL WHERE code=?1 AND edit_token=?2").bind(code, token),
+  ]);
+  return json({ ok: true, released: !!(u.meta && u.meta.changes) });
+}
+// GET /api/sheet/:code/v – öffentlich, winzig: Stand des Blattes und ob es gerade bearbeitet wird (die Seiten der Schüler:innen fragen alle
+// 30 Sekunden, solange der Tab sichtbar und noch nicht abgegeben ist). Keine Inhalte. Unbekannte Codes zählen wie beim Blatt.
+async function routeSheetVersion(c, codeRaw) {
+  const code = codeParam(codeRaw);
+  if (!isValidCode(code)) { await countFailure(c, "lookup_miss"); throw sheetNotFound(); }
+  const s = await c.db.prepare("SELECT version, edit_until FROM sheets WHERE code=?1").bind(code).first();
+  if (!s) { await countFailure(c, "lookup_miss"); throw sheetNotFound(); }
+  return json({ ok: true, v: Number(s.version) || 1, editing: Number(s.edit_until) > c.now });
+}
+// Sperre und Stand für Schüler:innen: während der Bearbeitung kein KI-Feedback und keine Abgabe; eine Seite mit einem älteren Stand
+// (sv) lädt erst die neue Fassung (ältere, noch geöffnete Seiten ohne sv nur, solange das Blatt nie geändert wurde)
+function sheetGate(s, body, now) {
+  if (Number(s.edit_until) > now) throw new HttpError(409, "sheet_editing", MSG.sheetEditing);
+  const ver = Number(s.version) || 1;
+  if (body.sv != null ? body.sv !== ver : ver > 1) throw new HttpError(409, "sheet_changed", MSG.sheetChanged, { v: ver });
+}
+// PUT …/sheets/:code {token, version, title, tasks} – Änderungen veröffentlichen (siehe oben). Antwort: neuer Stand, welche Aufgaben neu,
+// geändert bzw. entfernt sind und wo Checkliste bzw. Musterlösung neu zu bestätigen sind.
+async function routeSheetPublish(c, codeRaw) {
+  await requireTeacher(c);
+  const code = codeParam(codeRaw);
+  if (!isValidCode(code)) throw sheetGone();
+  const body = await readJson(c.request);
+  const [sh, im, fi, ck, so, rooms] = await c.db.batch([
+    c.db.prepare("SELECT tasks, version, edit_until, edit_token FROM sheets WHERE code=?1").bind(code),
+    c.db.prepare("SELECT id, mode FROM sheet_images WHERE sheet_code=?1").bind(code),
+    c.db.prepare("SELECT f.id, f.chunks, (SELECT COUNT(*) FROM sheet_files c WHERE c.id=f.id) AS have FROM sheet_files f WHERE f.sheet_code=?1 AND f.n=0").bind(code),
+    checklistStmt(c.db, code),
+    solutionStmt(c.db, code),
+    c.db.prepare("SELECT rid FROM live_rooms WHERE sheet_code=?1 LIMIT 30").bind(code),
+  ]);
+  const s = firstRow(sh);
+  if (!s) throw sheetGone();
+  const oldTasks = parseTasks(s.tasks), oldTids = tidsOf(oldTasks);
+  const e = validateSheetEdit(body, oldTids, c.now);
+  if (s.edit_token !== e.token) throw new HttpError(409, "edit_lost", MSG.editLost);
+  if ((Number(s.version) || 1) !== e.version) throw new HttpError(409, "edit_changed", MSG.editChanged);
+  // Bilder und PDF-Dateien: nur solche dieses Blattes (schon veröffentlicht oder in dieser Bearbeitung hochgeladen), vollständig, in den Grenzen je Aufgabe
+  const imgs = new Map((im.results || []).map((r) => [String(r.id), String(r.mode)]));
+  const fls = new Map((fi.results || []).map((r) => [String(r.id), Number(r.have) >= Number(r.chunks)]));
+  const place = {}, fplace = {};
+  e.media.forEach((m, i) => {
+    const n = i + 1, isMap = !!e.tasks[i].answer && e.tasks[i].answer.type === "map";
+    let plain = 0, card = 0;
+    m.images.forEach((id, k) => {
+      const mode = imgs.get(id);
+      if (!mode) throw new InputError("Aufgabe " + n + ": " + MSG.mediaMissing, "media_missing");
+      if (mode === "card") { if (!isMap) throw new InputError("Aufgabe " + n + ": Kartenbilder gibt es nur bei Aufgaben mit Weltkarten-Zuordnung."); card++; } else plain++;
+      place[id] = [n, k];
+    });
+    if (plain > LIMITS.imagesPerTask) throw new InputError("Aufgabe " + n + ": Höchstens " + LIMITS.imagesPerTask + " Bilder je Aufgabe.", "too_many_images");
+    if (card > LIMITS.cardsPerTask) throw new InputError("Aufgabe " + n + ": Höchstens " + LIMITS.cardsPerTask + " Kartenbilder je Aufgabe.", "too_many_images");
+    m.files.forEach((id, k) => {
+      if (!fls.get(id)) throw new InputError("Aufgabe " + n + ": " + MSG.mediaMissing, "media_missing");
+      fplace[id] = [n, k];
+    });
+  });
+  // bisherige Stelle je Aufgabe (über tid), neu/geändert/entfernt; inhaltlich geänderte Aufgaben brauchen eine neu bestätigte Checkliste
+  const oldIdx = new Map(oldTids.map((t, i) => [t, i]));
+  const from = e.tasks.map((t) => (oldIdx.has(t.tid) ? oldIdx.get(t.tid) : -1));
+  const added = [], changed = [];
+  e.tasks.forEach((t, j) => { if (from[j] < 0) added.push(j + 1); else if (taskFingerprint(oldTasks[from[j]]) !== taskFingerprint(t)) changed.push(j + 1); });
+  const kept = new Set(e.tasks.map((t) => t.tid)), removed = oldTids.flatMap((t, i) => (kept.has(t) ? [] : [i + 1]));
+  const cr = firstRow(ck), sr = firstRow(so);
+  const redo = [...changed, ...added];   // neu bzw. inhaltlich geändert: Checkliste und Musterlösung neu bestätigen
+  const ckFinal = remapTaskRecord(cr && cr.final, from, redo, { points: [] }), ckDraft = remapTaskRecord(cr && cr.draft, from, [], { points: [] });
+  const soFinal = remapTaskRecord(sr && sr.final, from, redo, { text: "" }), soDraft = remapTaskRecord(sr && sr.draft, from, [], { text: "" });
+  const staleIn = (t) => { try { const o = JSON.parse(t); return Array.isArray(o.stale) ? o.stale : []; } catch { return []; } };
+  const hasMap = e.tasks.some((t) => t.answer && t.answer.type === "map");
+  const tasksJson = JSON.stringify(hasMap ? await withMapChecks(e.tasks, code) : e.tasks);
+  const newV = e.version + 1;
+  // alles in einer Transaktion; was nach dem Blatt kommt, nur, wenn das Blatt wirklich diesen neuen Stand bekommen hat
+  const done = "EXISTS(SELECT 1 FROM sheets WHERE code=?1 AND version=?3 AND edit_token IS NULL)";
+  const [u] = await c.db.batch([
+    c.db.prepare("UPDATE sheets SET title=?2, tasks=?3, version=?4, edit_until=NULL, edit_token=NULL WHERE code=?1 AND version=?5 AND edit_token=?6")
+      .bind(code, e.title, tasksJson, newV, e.version, e.token),
+    c.db.prepare("UPDATE sheet_images SET task=json_extract(?2,'$.\"'||id||'\"[0]'), pos=json_extract(?2,'$.\"'||id||'\"[1]') WHERE sheet_code=?1 AND id IN (SELECT key FROM json_each(?2)) AND " + done)
+      .bind(code, JSON.stringify(place), newV),
+    c.db.prepare("DELETE FROM sheet_images WHERE sheet_code=?1 AND id NOT IN (SELECT key FROM json_each(?2)) AND " + done).bind(code, JSON.stringify(place), newV),
+    c.db.prepare("UPDATE sheet_files SET task=json_extract(?2,'$.\"'||id||'\"[0]'), pos=json_extract(?2,'$.\"'||id||'\"[1]') WHERE sheet_code=?1 AND id IN (SELECT key FROM json_each(?2)) AND " + done)
+      .bind(code, JSON.stringify(fplace), newV),
+    c.db.prepare("DELETE FROM sheet_files WHERE sheet_code=?1 AND id NOT IN (SELECT key FROM json_each(?2)) AND " + done).bind(code, JSON.stringify(fplace), newV),
+    c.db.prepare("UPDATE sheet_checklists SET draft=?2, final=?4, updated_at=?5 WHERE sheet_code=?1 AND " + done).bind(code, ckDraft, newV, ckFinal, c.now),
+    c.db.prepare("UPDATE sheet_solutions SET draft=?2, final=?4, updated_at=?5 WHERE sheet_code=?1 AND " + done).bind(code, soDraft, newV, soFinal, c.now),
+  ]);
+  if (!u.meta || !u.meta.changes) throw new HttpError(409, "edit_lost", MSG.editLost);   // dazwischen übernommen oder anders veröffentlicht
+  // Live-Gruppenarbeiten dieses Blattes gleich anpassen (höchstens 30 je Aufruf – Subrequests; weitere beim nächsten Verbinden)
+  const rs = (rooms && rooms.results) || [];
+  if (rs.length && c.env.LIVE) c.waitUntil(Promise.all(rs.map((x) => liveFetch(c.env, x.rid, "/sync", { method: "POST" }).catch(() => {}))));
+  return json({ ok: true, version: newV, title: e.title, taskCount: e.tasks.length, tids: e.tasks.map((t) => t.tid), added, changed, removed,
+    ckStale: staleIn(ckFinal), solStale: staleIn(soFinal),
+    videoCount: e.tasks.reduce((k, t) => k + (t.videos ? t.videos.length : 0), 0),
+    boxCount: e.tasks.reduce((k, t) => k + (t.before ? t.before.length : 0) + (t.after ? t.after.length : 0), 0) });
+}
+
 /* ---------- Bilder zu Aufgaben ---------- */
 // Nur Spalten vor `data` und eine Sortierung, die der Index abdeckt (pos ist je Blatt und Aufgabe eindeutig)
 const imagesStmt = (db, code) => db.prepare("SELECT id, task, pos, mode, w, h, alt FROM sheet_images WHERE sheet_code=?1 ORDER BY task, pos").bind(code);
@@ -517,31 +685,35 @@ async function routeImageUpload(c, codeRaw) {
   const code = codeParam(codeRaw);
   if (!isValidCode(code)) throw sheetGone();
   const v = validateImageUpload(await readJson(c.request));
-  const { task, mode, data, bytes, info, alt } = v, id = v.id || generateImageId();
+  const { task, mode, data, bytes, info, alt, edit } = v, id = v.id || generateImageId();
   const card = mode === "card", perTask = card ? LIMITS.cardsPerTask : LIMITS.imagesPerTask;   // Kartenbilder zählen getrennt
   const row = await c.db.prepare(
     "INSERT INTO sheet_images(id,sheet_code,task,pos,mode,mime,w,h,bytes,created_at,alt,data) " +
     "SELECT ?1,?2,?3,(SELECT COUNT(*) FROM sheet_images WHERE sheet_code=?2 AND task=?3),?4,?5,?6,?7,?8,?10,?13,?9 " +
     "WHERE NOT EXISTS(SELECT 1 FROM sheet_images WHERE id=?1) " +
-    "AND EXISTS(SELECT 1 FROM sheets WHERE code=?2 AND json_array_length(tasks)>=?3 AND (?4<>'card' OR json_extract(tasks,'$['||CAST(?3-1 AS INTEGER)||'].answer.type')='map')) " +
-    "AND (SELECT COUNT(*) FROM sheet_images WHERE sheet_code=?2 AND task=?3 AND (mode='card')=(?4='card'))<?11 " +
+    // task 0 (Live-Bearbeiten): nur während der eigenen Bearbeitung, Aufgabe und Anzahl prüft erst das Veröffentlichen
+    "AND EXISTS(SELECT 1 FROM sheets WHERE code=?2 AND (CASE WHEN ?3>=1 THEN json_array_length(tasks)>=?3 AND (?4<>'card' OR json_extract(tasks,'$['||CAST(?3-1 AS INTEGER)||'].answer.type')='map') " +
+    "ELSE edit_token=?15 AND edit_until>?10 END)) " +
+    "AND (?3=0 OR (SELECT COUNT(*) FROM sheet_images WHERE sheet_code=?2 AND task=?3 AND (mode='card')=(?4='card'))<?11) " +
     "AND (SELECT COALESCE(SUM(bytes),0) FROM sheet_images WHERE sheet_code=?2)+?8<=?12 " +
     "AND " + STORAGE_SQL + "+?8<=?14 RETURNING pos")
-    .bind(id, code, task, mode, info.mime, info.w, info.h, bytes, data, c.now, perTask, LIMITS.sheetImageBytes, alt, LIMITS.storageBytes).first();
+    .bind(id, code, task, mode, info.mime, info.w, info.h, bytes, data, c.now, perTask, LIMITS.sheetImageBytes, alt, LIMITS.storageBytes, edit).first();
   if (!row) {   // Grund ermitteln (nur im Fehlerfall ein zweiter Lesezugriff)
     const [ex, sh, cnt, sum] = await c.db.batch([
       c.db.prepare("SELECT task, pos, mode, mime, w, h, bytes, alt FROM sheet_images WHERE id=?1 AND sheet_code=?2").bind(id, code),
-      c.db.prepare("SELECT json_array_length(tasks) AS n, json_extract(tasks,'$['||CAST(?2-1 AS INTEGER)||'].answer.type') AS t FROM sheets WHERE code=?1").bind(code, task),
+      c.db.prepare("SELECT json_array_length(tasks) AS n, CASE WHEN ?2>=1 THEN json_extract(tasks,'$['||CAST(?2-1 AS INTEGER)||'].answer.type') END AS t, " +
+        "(edit_token=?3 AND edit_until>?4) AS mine FROM sheets WHERE code=?1").bind(code, task, edit, c.now),
       c.db.prepare("SELECT COUNT(*) AS n FROM sheet_images WHERE sheet_code=?1 AND task=?2 AND (mode='card')=?3").bind(code, task, card ? 1 : 0),
       c.db.prepare("SELECT (SELECT COALESCE(SUM(bytes),0) FROM sheet_images WHERE sheet_code=?1) AS sheet, " + STORAGE_SQL + " AS used").bind(code),
     ]);
     const e = firstRow(ex);
     if (e) return json({ ok: true, existing: true, image: { id, task: Number(e.task), pos: Number(e.pos), mode: e.mode, mime: e.mime, w: Number(e.w), h: Number(e.h), bytes: Number(e.bytes), alt: String(e.alt || "") } });
-    if (v.id) throw new InputError("Diese Bild-Kennung ist schon vergeben.");
     const s = firstRow(sh);
+    if (task === 0 && s && !Number(s.mine)) throw new HttpError(409, "edit_lost", MSG.editLost);
+    if (v.id) throw new InputError("Diese Bild-Kennung ist schon vergeben.");
     if (!s) throw sheetGone();
     if (task > Number(s.n)) throw new InputError("Aufgabe " + task + " gibt es in diesem Feibeitsblatt nicht.");
-    if (card && s.t !== "map") throw new InputError("Kartenbilder gibt es nur bei Aufgaben mit Weltkarten-Zuordnung.");
+    if (card && task > 0 && s.t !== "map") throw new InputError("Kartenbilder gibt es nur bei Aufgaben mit Weltkarten-Zuordnung.");
     if (Number((firstRow(cnt) || {}).n) >= perTask) throw new InputError(card ? "Höchstens " + perTask + " Kartenbilder je Aufgabe." : "Höchstens " + perTask + " Bilder je Aufgabe.", "too_many_images");
     const u = firstRow(sum) || {};
     if (Number(u.sheet) + bytes <= LIMITS.sheetImageBytes && Number(u.used) + bytes > LIMITS.storageBytes) throw new HttpError(413, "storage_full", MSG.storageFull);
@@ -583,21 +755,21 @@ async function routeFileUpload(c, codeRaw) {
   await requireTeacher(c);
   const code = codeParam(codeRaw);
   if (!isValidCode(code)) throw sheetGone();
-  const { task, id, name, bytes, chunks, n, data } = validateFileUpload(await readJson(c.request));
+  const { task, id, name, bytes, chunks, n, data, edit } = validateFileUpload(await readJson(c.request));
   if (n === 0) {
     const row = await c.db.prepare(
       "INSERT INTO sheet_files(id,n,sheet_code,task,pos,name,mime,bytes,chunks,created_at,data) " +
       "SELECT ?1,0,?2,?3,(SELECT COUNT(*) FROM sheet_files WHERE sheet_code=?2 AND task=?3 AND n=0),?4,?5,?6,?7,?8,?9 " +
       "WHERE NOT EXISTS(SELECT 1 FROM sheet_files WHERE id=?1) " +
-      "AND EXISTS(SELECT 1 FROM sheets WHERE code=?2 AND json_array_length(tasks)>=?3) " +
-      "AND (SELECT COUNT(*) FROM sheet_files WHERE sheet_code=?2 AND task=?3 AND n=0)<?10 " +
+      "AND EXISTS(SELECT 1 FROM sheets WHERE code=?2 AND (CASE WHEN ?3>=1 THEN json_array_length(tasks)>=?3 ELSE edit_token=?13 AND edit_until>?8 END)) " +   // task 0: Live-Bearbeiten
+      "AND (?3=0 OR (SELECT COUNT(*) FROM sheet_files WHERE sheet_code=?2 AND task=?3 AND n=0)<?10) " +
       "AND (SELECT COALESCE(SUM(bytes),0) FROM sheet_files WHERE sheet_code=?2 AND n=0)+?6<=?11 " +
       "AND " + STORAGE_SQL + "+?6<=?12 RETURNING pos")
-      .bind(id, code, task, name, FILE_MIME, bytes, chunks, c.now, data, LIMITS.filesPerTask, LIMITS.sheetFileBytes, LIMITS.storageBytes).first();
+      .bind(id, code, task, name, FILE_MIME, bytes, chunks, c.now, data, LIMITS.filesPerTask, LIMITS.sheetFileBytes, LIMITS.storageBytes, edit).first();
     if (!row) {   // Grund ermitteln (nur im Fehlerfall ein zweiter Lesezugriff)
       const [ex, sh, cnt, taken, sum] = await c.db.batch([
         c.db.prepare("SELECT task, pos, name, bytes, chunks, (SELECT COUNT(*) FROM sheet_files c WHERE c.id=?1) AS have FROM sheet_files WHERE id=?1 AND n=0 AND sheet_code=?2").bind(id, code),
-        c.db.prepare("SELECT json_array_length(tasks) AS n FROM sheets WHERE code=?1").bind(code),
+        c.db.prepare("SELECT json_array_length(tasks) AS n, (edit_token=?2 AND edit_until>?3) AS mine FROM sheets WHERE code=?1").bind(code, edit, c.now),
         c.db.prepare("SELECT COUNT(*) AS n FROM sheet_files WHERE sheet_code=?1 AND task=?2 AND n=0").bind(code, task),
         c.db.prepare("SELECT 1 AS x FROM sheet_files WHERE id=?1 LIMIT 1").bind(id),
         c.db.prepare("SELECT (SELECT COALESCE(SUM(bytes),0) FROM sheet_files WHERE sheet_code=?1 AND n=0) AS sheet, " + STORAGE_SQL + " AS used").bind(code),
@@ -609,8 +781,9 @@ async function routeFileUpload(c, codeRaw) {
       if (e || firstRow(taken)) throw new InputError("Diese Datei-Kennung ist schon vergeben.");   // andere Datei oder anderes Blatt
       const s = firstRow(sh);
       if (!s) throw sheetGone();
+      if (task === 0 && !Number(s.mine)) throw new HttpError(409, "edit_lost", MSG.editLost);
       if (task > Number(s.n)) throw new InputError("Aufgabe " + task + " gibt es in diesem Feibeitsblatt nicht.");
-      if (Number((firstRow(cnt) || {}).n) >= LIMITS.filesPerTask) throw new InputError("Höchstens " + LIMITS.filesPerTask + " PDF-Dateien je Aufgabe.", "too_many_files");
+      if (task > 0 && Number((firstRow(cnt) || {}).n) >= LIMITS.filesPerTask) throw new InputError("Höchstens " + LIMITS.filesPerTask + " PDF-Dateien je Aufgabe.", "too_many_files");
       const u = firstRow(sum) || {};
       if (Number(u.sheet) + bytes <= LIMITS.sheetFileBytes && Number(u.used) + bytes > LIMITS.storageBytes) throw new HttpError(413, "storage_full", MSG.storageFull);
       throw new HttpError(413, "too_large", MSG.filesFull);
@@ -953,7 +1126,7 @@ async function routePublicSheet(c, codeRaw) {
   if (!isValidCode(code)) { await countFailure(c, "lookup_miss"); throw sheetNotFound(); }
   const [sh, st, im, fi] = await c.db.batch([
     // mit der bestätigten Checkliste (nur, um zu wissen, zu welchen Aufgaben es KI-Feedback gibt – die Punkte selbst bleiben hier)
-    c.db.prepare("SELECT s.code, s.title, s.tasks, s.escape_id, s.escape_name, c.final AS ck FROM sheets s LEFT JOIN sheet_checklists c ON c.sheet_code=s.code WHERE s.code=?1").bind(code),
+    c.db.prepare("SELECT s.code, s.title, s.tasks, s.escape_id, s.escape_name, s.version, s.edit_until, c.final AS ck FROM sheets s LEFT JOIN sheet_checklists c ON c.sheet_code=s.code WHERE s.code=?1").bind(code),
     c.db.prepare("SELECT key, value FROM settings WHERE key IN ('teacher','ai','privacy')"),   // eine Abfrage für alle drei
     imagesStmt(c.db, code),
     filesStmt(c.db, code),
@@ -987,7 +1160,10 @@ async function routePublicSheet(c, codeRaw) {
   return json({ ok: true, sheet: { code: s.code, title: s.title, tasks, publicKey: teacher ? teacher.publicKey : null, aiFeedback, aiTasks, aiProvider, ...(aiRecipients.length ? { aiRecipients } : {}), ...(aiReserve ? { aiReserve } : {}),
     privacy: pv ? { retentionDays: pv.retentionDays } : null,
     // Finale eines Escape-Rooms: nur Kennung und Name des Raums (die Seite sperrt dann die Code-Eingabe), sonst null
-    escape: escapeOut(s.escape_id, s.escape_name) } });
+    escape: escapeOut(s.escape_id, s.escape_name),
+    // Live-Bearbeiten: Stand des Blattes, feste Kennungen der Aufgaben (Zwischenstände und Abgaben bleiben bei „ihrer“ Aufgabe) und ob die
+    // Lehrkraft es gerade bearbeitet (dann kein KI-Feedback und keine Abgabe)
+    version: Number(s.version) || 1, tids: tidsOf(parsed), editing: Number(s.edit_until) > c.now } });
 }
 
 const AI_SOURCE_TYPE = "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia";
@@ -1054,7 +1230,9 @@ async function askAI(c, entries, skipOf, messages, { temperature, geminiSchema, 
  * anderer Baustein) entscheidet der Server selbst; nur andere Wörter ohne Vorgaben beurteilt die KI. Die Prüfung, die die Seite als
  * LIMITS.gapCheckMax-te meldet (tries), bringt die richtigen Wörter der noch falschen Lücken mit. Die Seite zählt die Prüfungen und
  * Hinweise; der Server prüft das nicht (wie früher „einmal“). Nie Personendaten: nur Code, Antworten, Empfänger, Auswahl. */
-const ckPoints = (ck, i) => (ck && ck.tasks[i] ? ck.tasks[i].points : []);
+// Punkte der bestätigten Checkliste zu Aufgabe i (0-basiert) – eine seit dem Bestätigen geänderte Aufgabe (stale, Live-Bearbeiten) hat keine,
+// bis die Lehrkraft neu bestätigt
+const ckPoints = (ck, i) => (ck && ck.tasks[i] && !(ck.stale && ck.stale.includes(i + 1)) ? ck.tasks[i].points : []);
 const NO_CHECKLIST_NOTE = "Zu dieser Aufgabe hat deine Lehrkraft (noch) keine Checkliste bestätigt – deshalb gibt es hier kein KI-Feedback.";
 // Plan je gewählter Aufgabe: list (Punkte der Checkliste), gap (Vorprüfung je Lücke, ask = Lücken für die KI) oder kind null
 function checkPlan(tasks, ck, answers, sel) {
@@ -1118,11 +1296,12 @@ async function routeFeedback(c) {
   // nichts geht an eine KI, nichts wird gezählt
   if (body.final != null && body.final !== false) throw new HttpError(409, "final_gone", MSG.finalGone);
   const [sh, st] = await c.db.batch([
-    c.db.prepare("SELECT s.tasks, c.final AS ck FROM sheets s LEFT JOIN sheet_checklists c ON c.sheet_code=s.code WHERE s.code=?1").bind(code),
+    c.db.prepare("SELECT s.tasks, s.version, s.edit_until, c.final AS ck FROM sheets s LEFT JOIN sheet_checklists c ON c.sheet_code=s.code WHERE s.code=?1").bind(code),
     settingStmt(c.db, "ai"),
   ]);
   const s = firstRow(sh);
   if (!s) throw sheetNotFound();
+  sheetGate(s, body, c.now);   // Lehrkraft bearbeitet gerade bzw. die Seite kennt eine ältere Fassung: nichts geht an die KI, nichts gezählt
   const tasks = parseTasks(s.tasks), ck = checklistOut(s.ck, tasks.length);
   const answers = validateAnswers(body.answers, tasks.length);
   // only: diese Aufgaben (KI-Feedback zu einer Aufgabe bzw. zum ganzen Blatt – die Seite schickt die übrigen Antworten leer; ältere Seiten
@@ -1200,13 +1379,17 @@ async function routeSolution(c) {
   const row = firstRow(sub);
   if (!row || row.stage !== "final" || Number(row.received_at) !== receivedAt) throw new HttpError(409, "solution_gone", MSG.solutionGone);
   if (receivedAt <= c.now - REPLACE_WINDOW_MS) throw new HttpError(409, "solution_expired", MSG.solutionExpired);
-  const tasks = parseTasks(s.tasks), ck = checklistOut(s.ck, tasks.length), so = solutionOut(s.sol, tasks.length);
+  const tasks = parseTasks(s.tasks), ckAll = checklistOut(s.ck, tasks.length), soAll = solutionOut(s.sol, tasks.length);
+  // seit dem Bestätigen geänderte Aufgaben (stale, Live-Bearbeiten): ohne Punkte bzw. Musterlösung, bis die Lehrkraft neu bestätigt
+  const ck = ckAll && { ...ckAll, tasks: ckAll.tasks.map((t, i) => ({ ...t, points: ckPoints(ckAll, i) })) };
+  const so = soAll && { ...soAll, tasks: soAll.tasks.map((t) => (soAll.stale && soAll.stale.includes(t.n) ? { ...t, text: "" } : t)) };
   const solution = so && solutionFilled(so) ? { ai: so.ai, tasks: so.tasks, sachlage: so.sachlage, terms: so.terms } : null;
   const gaps = tasks.map((t) => (checkKind(t, []) === "gap" ? gapSolutionWords(t) : null)), maps = tasks.map(mapSolution);
   // abschließen, sobald Lösungen ausgeliefert werden, die vorher nicht zu sehen waren (die Checkliste ist ohnehin öffentlich)
   if (row.final_at == null && (solution || gaps.some(Boolean) || maps.some(Boolean)))
     await c.db.prepare("UPDATE submissions SET final_at=?1 WHERE id=?2 AND final_at IS NULL").bind(c.now, row.id).run();
-  return json({ ok: true, checklist: ck ? { ai: ck.ai, tasks: ck.tasks } : null, solution, gaps, maps }, 200, { "Cache-Control": "no-store" });
+  // tids: Kennungen der Aufgaben – hat die Lehrkraft das Blatt seit der Abgabe geändert, ordnet die Seite die Lösungen darüber zu
+  return json({ ok: true, checklist: ck ? { ai: ck.ai, tasks: ck.tasks } : null, solution, gaps, maps, tids: tidsOf(tasks) }, 200, { "Cache-Control": "no-store" });
 }
 
 // Abgabe (stage "final") oder Erstversuch (stage "first", sobald eine weitere Aufgabe zum ersten Mal von der KI geprüft ist; ein
@@ -1223,7 +1406,7 @@ async function routeSubmit(c) {
   const envelope = validateEnvelope(body.envelope, LIMITS.photoEnvelopeBytes), big = envelope.length > LIMITS.envelopeBytes;
   const { stage, attempt, replace, receivedAt } = validateSubmitMeta(body);
   const [sh, cnt, ex, pv] = await c.db.batch([
-    c.db.prepare("SELECT CASE WHEN ?2 AND json_valid(tasks) THEN EXISTS(SELECT 1 FROM json_each(sheets.tasks) WHERE json_extract(value,'$.answer.type')='photo') ELSE 0 END AS photo FROM sheets WHERE code=?1")
+    c.db.prepare("SELECT CASE WHEN ?2 AND json_valid(tasks) THEN EXISTS(SELECT 1 FROM json_each(sheets.tasks) WHERE json_extract(value,'$.answer.type')='photo') ELSE 0 END AS photo, version, edit_until FROM sheets WHERE code=?1")
       .bind(code, big ? 1 : 0),
     // Umfang je Blatt samt der gespeicherten finalen Rückmeldungen
     c.db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(length(envelope)+COALESCE(length(final_env),0)),0) AS bytes FROM submissions WHERE sheet_code=?1").bind(code),
@@ -1238,6 +1421,9 @@ async function routeSubmit(c) {
   // Eingang) liegt die finale Rückmeldung schon beim Server (die ältere Seite sagt dann nichts weiter), sonst gone
   const old = attempt ? firstRow(ex) : null;
   if (replace) return json(old && old.stage === "final" && Number(old.received_at) === receivedAt && Number(old.has_final) ? { ok: true, kept: true } : { ok: true, gone: true });
+  // Abgabe (nicht der Erstversuch – er trägt die Kennungen der Aufgaben und wird nach jeder Prüfung ersetzt): nicht, während die Lehrkraft
+  // das Blatt bearbeitet, und nur zur jetzigen Fassung (sonst lädt die Seite erst die neue) – nichts gezählt
+  if (stage === "final") sheetGate(sheetRow, body, c.now);
   // Zu dieser Abgabe wurden schon die Lösungen geholt (bzw. bei älteren Abgaben die finale KI-Rückmeldung geliefert): abgeschlossen – eine
   // neue Abgabe derselben Bearbeitung ersetzt sie nicht mehr (nichts gezählt). Ein verspäteter Erstversuch bleibt wirkungslos (kept).
   if (stage === "final" && old && old.stage === "final" && old.final_at != null) throw new HttpError(409, "final_locked", MSG.finalLocked);
@@ -1325,8 +1511,9 @@ async function routeDraftDelete(c) {
  * (409 room_taken → der Browser würfelt neu), begrenzt die Räume je Blatt und erlaubt das Löschen mit dem Blatt.
  *   POST /api/live/create {code, room, meta} – Raum anlegen (meta = verschlüsselte Angaben der Gruppe)
  *   POST /api/live/join {code, room}         – gibt es den Raum? (unbekannt zählt wie ein unbekannter Code) → {createdAt, submitted}
- *   GET  /api/live/ws?code=…&room=…          – WebSocket zum Raum (Protokoll siehe live.js); ohne D1-Abfrage, damit das Neuverbinden
- *                                              nichts kostet. Gibt es den Raum nicht (mehr), schließt er mit Code 4404.
+ *   GET  /api/live/ws?code=…&room=…[&sv=n]   – WebSocket zum Raum (Protokoll siehe live.js); ohne D1-Abfrage, damit das Neuverbinden
+ *                                              nichts kostet. Gibt es den Raum nicht (mehr), schließt er mit Code 4404. sv = Stand des
+ *                                              Blattes im Gerät – nur wenn er neuer ist als der des Raums, sieht der Raum in D1 nach.
  * Fällt der Baustein aus (Tagesgrenzen des kostenlosen Tarifs), antworten die Routen mit 503 live_unavailable – alles andere läuft weiter. */
 const liveRid = (code, room) => sha256Hex("live|" + code + "|" + room);
 function liveStub(env, rid) {
@@ -1358,8 +1545,10 @@ async function routeLiveCreate(c) {
   const rid = await liveRid(code, room);
   const [sh, cnt] = await c.db.batch([
     // Aufgabenzahl und Foto-Aufgaben (größere Werte) für den Raum – in SQL, ohne die Aufgaben im Worker zu parsen
-    c.db.prepare("SELECT escape_id, CASE WHEN json_valid(tasks) THEN json_array_length(tasks) ELSE 0 END AS n, " +
-      "CASE WHEN json_valid(tasks) THEN (SELECT json_group_array(key) FROM json_each(sheets.tasks) WHERE json_extract(value,'$.answer.type')='photo') ELSE '[]' END AS photo " +
+    c.db.prepare("SELECT escape_id, version, CASE WHEN json_valid(tasks) THEN json_array_length(tasks) ELSE 0 END AS n, " +
+      "CASE WHEN json_valid(tasks) THEN (SELECT json_group_array(key) FROM json_each(sheets.tasks) WHERE json_extract(value,'$.answer.type')='photo') ELSE '[]' END AS photo, " +
+      // Kennungen der Aufgaben (Live-Bearbeiten: der Raum ordnet seine Werte nach einer Änderung darüber neu zu)
+      "CASE WHEN json_valid(tasks) THEN (SELECT json_group_array(COALESCE(json_extract(value,'$.tid'),'n'||(key+1))) FROM json_each(sheets.tasks)) ELSE '[]' END AS tids " +
       "FROM sheets WHERE code=?1").bind(code),
     c.db.prepare("SELECT COUNT(*) AS n FROM live_rooms WHERE sheet_code=?1").bind(code),
   ]);
@@ -1372,9 +1561,9 @@ async function routeLiveCreate(c) {
   const ins = await c.db.prepare("INSERT INTO live_rooms(rid,sheet_code,created_at) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM sheets WHERE code=?2) ON CONFLICT(rid) DO NOTHING")
     .bind(rid, code, c.now).run();
   if (!ins.meta || !ins.meta.changes) throw new HttpError(409, "room_taken", MSG.liveTaken);
-  let photo = []; try { photo = JSON.parse(s.photo || "[]").map(Number); } catch {}
+  let photo = [], tids = null; try { photo = JSON.parse(s.photo || "[]").map(Number); tids = JSON.parse(s.tids || "[]").map(String); } catch {}
   let r;
-  try { r = await liveFetch(c.env, rid, "/init", { method: "POST", body: JSON.stringify({ code, rid, n: Number(s.n), photo, meta: body.meta }) }); }
+  try { r = await liveFetch(c.env, rid, "/init", { method: "POST", body: JSON.stringify({ code, rid, n: Number(s.n), photo, meta: body.meta, sv: Number(s.version) || 1, tids }) }); }
   catch { r = null; }
   if (!r || !r.ok) {
     if (r && r.status === 409) throw new HttpError(409, "room_taken", MSG.liveTaken);   // Raum gibt es schon (Verzeichnis-Zeile fehlte)
@@ -1407,7 +1596,9 @@ async function routeLiveWs(c) {
   const code = normalizeCode(url.searchParams.get("code") || "");
   if (!isValidCode(code)) throw sheetNotFound();
   const rid = await liveRid(code, liveRoomParam(url.searchParams.get("room")));
-  return liveCall(c.env, rid, "/ws", { headers: c.request.headers });
+  // sv = Stand des Blattes, den das Gerät geladen hat: nur wenn er neuer ist als der des Raums, sieht der Raum in D1 nach
+  const sv = Number(url.searchParams.get("sv"));
+  return liveCall(c.env, rid, "/ws" + (Number.isSafeInteger(sv) && sv >= 1 ? "?sv=" + sv : ""), { headers: c.request.headers });
 }
 
 /* ---------- Checkliste (zu jedem Feibeitsblatt, auch zum Finale eines Escape-Rooms) ----------
@@ -1455,13 +1646,13 @@ async function routeChecklistGet(c, codeRaw) {
   await requireTeacher(c);
   const code = codeParam(codeRaw);
   if (!isValidCode(code)) throw sheetGone();
-  const [sh, ck, st] = await c.db.batch([c.db.prepare("SELECT tasks FROM sheets WHERE code=?1").bind(code), checklistStmt(c.db, code), settingStmt(c.db, "ai")]);
+  const [sh, ck, st] = await c.db.batch([c.db.prepare("SELECT tasks, version FROM sheets WHERE code=?1").bind(code), checklistStmt(c.db, code), settingStmt(c.db, "ai")]);
   const s = firstRow(sh);
   if (!s) throw sheetGone();
   const tasks = parseTasks(s.tasks), row = firstRow(ck);
   const checklist = row ? { draft: checklistOut(row.draft, tasks.length), final: checklistOut(row.final, tasks.length), updatedAt: Number(row.updated_at) || null } : null;
   return json({ ok: true, checklist, aiFeedback: aiFeedbackOf(tasks, checklist && checklist.final), aiReady: activeEntries(await aiConfig(c.env, firstRow(st))).length > 0,
-    ckTasks: tasks.flatMap((t, i) => (ckTask(t) ? [i + 1] : [])) });
+    ckTasks: tasks.flatMap((t, i) => (ckTask(t) ? [i + 1] : [])), version: Number(s.version) || 1 });
 }
 
 // POST …/sheets/:code/checklist {force?, grade?} – die KI schlägt einmal vor: Gibt es schon einen Entwurf oder eine bestätigte Checkliste,
@@ -1494,15 +1685,21 @@ async function routeChecklistPost(c, codeRaw) {
   return json({ ok: true, draft: await save(d), final, generated: true });
 }
 
-// PUT …/sheets/:code/checklist {ai, grade?, tasks} – speichert die geprüfte Checkliste (final, ab jetzt Grundlage des KI-Feedbacks und
-// öffentlich) und verwirft den Entwurf
+// Bestätigen von Checkliste bzw. Lösungsteil: sheetVersion = Stand des Blattes, zu dem die Nummern gehören (die Seite schickt ihn mit;
+// Unterricks bisher nicht) – inzwischen anders veröffentlicht → 409, damit Punkte nicht bei der falschen Aufgabe landen
+function sheetVersionGate(sh, body) {
+  if (body && body.sheetVersion != null && body.sheetVersion !== (Number(sh.version) || 1)) throw new HttpError(409, "edit_changed", MSG.editChanged);
+}
+// PUT …/sheets/:code/checklist {ai, grade?, tasks, sheetVersion?} – speichert die geprüfte Checkliste (final, ab jetzt Grundlage des KI-Feedbacks und
+// öffentlich) und verwirft den Entwurf; geänderte Aufgaben (stale) gelten damit wieder
 async function routeChecklistPut(c, codeRaw) {
   await requireTeacher(c);
   const code = codeParam(codeRaw);
   if (!isValidCode(code)) throw sheetGone();
   const body = await readJson(c.request);
-  const sh = await c.db.prepare("SELECT json_array_length(tasks) AS n FROM sheets WHERE code=?1").bind(code).first();
+  const sh = await c.db.prepare("SELECT json_array_length(tasks) AS n, version FROM sheets WHERE code=?1").bind(code).first();
   if (!sh) throw sheetGone();
+  sheetVersionGate(sh, body);
   const v = validateChecklist(body, Number(sh.n) || 0), final = { v: 1, ...v };
   const r = await saveFinalStmt(c.db, code, final, c.now).run();
   if (!r.meta || !r.meta.changes) throw sheetGone();
@@ -1522,7 +1719,7 @@ async function routePublicChecklist(c, codeRaw) {
   if (!s) { await countFailure(c, "lookup_miss"); throw sheetNotFound(); }
   const tasks = parseTasks(s.tasks), fin = checklistOut((firstRow(ck) || {}).final, tasks.length);
   if (!fin) throw new HttpError(404, "no_checklist", MSG.noChecklist);
-  return json({ ok: true, code: s.code, title: s.title, ai: fin.ai, tasks: tasks.map((t, i) => ({ n: i + 1, text: String(t.text || ""), points: fin.tasks[i].points })) });
+  return json({ ok: true, code: s.code, title: s.title, ai: fin.ai, tasks: tasks.map((t, i) => ({ n: i + 1, text: String(t.text || ""), points: ckPoints(fin, i) })) });
 }
 
 /* ---------- Lösungsteil der Lösungs-PDF (Wunsch der Lehrkraft vom 02.12.2026) ----------
@@ -1578,8 +1775,9 @@ async function routeSolutionPut(c, codeRaw) {
   const code = codeParam(codeRaw);
   if (!isValidCode(code)) throw sheetGone();
   const body = await readJson(c.request);
-  const sh = await c.db.prepare("SELECT json_array_length(tasks) AS n FROM sheets WHERE code=?1").bind(code).first();
+  const sh = await c.db.prepare("SELECT json_array_length(tasks) AS n, version FROM sheets WHERE code=?1").bind(code).first();
   if (!sh) throw sheetGone();
+  sheetVersionGate(sh, body);
   const final = { v: 1, ...validateSolutionPart(body, Number(sh.n) || 0) };
   const r = await saveFinalStmt(c.db, code, final, c.now, "sheet_solutions").run();
   if (!r.meta || !r.meta.changes) throw sheetGone();
@@ -1594,6 +1792,7 @@ const ROUTES = [
   [/^\/api\/sheet\/([^/]+)\/images\/([^/]+)$/, { GET: routePublicImage }],
   [/^\/api\/sheet\/([^/]+)\/files\/([^/]+)$/, { GET: routePublicFile }],
   [/^\/api\/sheet\/([^/]+)\/checklist$/, { GET: routePublicChecklist }],
+  [/^\/api\/sheet\/([^/]+)\/v$/, { GET: routeSheetVersion }],
   ["/api/feedback", { POST: routeFeedback }],
   ["/api/solution", { POST: routeSolution }],
   ["/api/submit", { POST: routeSubmit }],
@@ -1607,7 +1806,8 @@ const ROUTES = [
   ["/api/teacher/login", { POST: routeLogin }],
   ["/api/teacher/password", { POST: routePassword }],
   ["/api/teacher/sheets", { GET: routeSheetsList, POST: routeSheetCreate }],
-  [/^\/api\/teacher\/sheets\/([^/]+)$/, { GET: routeSheetGet, DELETE: routeSheetDelete }],
+  [/^\/api\/teacher\/sheets\/([^/]+)$/, { GET: routeSheetGet, DELETE: routeSheetDelete, PUT: routeSheetPublish }],
+  [/^\/api\/teacher\/sheets\/([^/]+)\/edit$/, { POST: routeEditStart, DELETE: routeEditCancel }],
   [/^\/api\/teacher\/sheets\/([^/]+)\/submissions$/, { GET: routeSubmissionsList, DELETE: routeSubmissionsDelete }],
   [/^\/api\/teacher\/sheets\/([^/]+)\/images$/, { POST: routeImageUpload }],
   [/^\/api\/teacher\/sheets\/([^/]+)\/files$/, { POST: routeFileUpload }],
@@ -1653,7 +1853,7 @@ export default {
   async scheduled(controller, env) {
     const now = Number(controller && controller.scheduledTime) || Date.now();
     await ensureSchema(env.DB);
-    await env.DB.batch(cleanupStatements(env.DB, now));
+    await env.DB.batch([...cleanupStatements(env.DB, now), ...stagedCleanup(env.DB, now)]);
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);

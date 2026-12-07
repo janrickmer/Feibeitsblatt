@@ -24,14 +24,18 @@
 //     {t:"sub",attempt,sol?}  Abgabe ist angekommen – der Raum sieht in D1 nach (Kennung der Bearbeitung, stage final) und schließt ab.
 //                             Auch als Nachfrage geeignet („Hat schon jemand abgegeben?“, z. B. nach 409 final_locked): gibt es keine → deny „nosub“.
 //   Raum → Browser
-//     {t:"init",you,n,m:{createdAt,meta,tasks,idleDays,sub},st:{k:{v,ver}},lk:{k:[id,ms]},cl:{k:[id,ms]},sc:[id,ms]|null}
+//     {t:"init",you,n,m:{createdAt,meta,tasks,sv,idleDays,sub},st:{k:{v,ver}},lk:{k:[id,ms]},cl:{k:[id,ms]},sc:[id,ms]|null}
+//       (sv = Stand des Blattes, zu dem die Schlüssel gehören. Hat die Lehrkraft das Blatt geändert, passt der Raum sie an – angestoßen
+//       vom Veröffentlichen (/sync) oder von einem Gerät, das mit einem neueren Stand verbindet (/ws?sv=n) – und schließt alle
+//       Verbindungen mit 4412; die Geräte laden dann das neue Blatt und verbinden sich neu)
 //     {t:"peers",n}  {t:"pv",k,v,by,ms}  {t:"set",k,v,ver,by,ms?}  {t:"ack",k,ver}  {t:"lock",k,by|null,ms?}
 //     {t:"claim",ks,by|null,ms?}  {t:"subclaim",by|null,ms?}  {t:"sub",by,sub,sol}
 //     {t:"deny",k?,claim?,sub?,ks?,why,by?,cur?}   why: bad big submitted submitting locked stale claimed nosub noclaim unknown error
 //       (cur = gespeicherter Stand {v,ver}: bei locked/stale – auch für f<i>: ein anderes Gerät hat inzwischen eine Prüfung abgelegt, der
 //       Browser führt beides zusammen und setzt erneut)
 //   ms = so lange gilt die Sperre bzw. Zusage noch ohne weiteres Lebenszeichen (die Uhren der Geräte gehen verschieden – deshalb eine Dauer).
-//   Schließcodes: 4404 Raum gibt es nicht (mehr), 4409 zu viele Geräte, 4400 ungültige Nachricht, 4413 zu groß, 4429 zu viele Nachrichten.
+//   Schließcodes: 4404 Raum gibt es nicht (mehr), 4409 zu viele Geräte, 4400 ungültige Nachricht, 4413 zu groß, 4429 zu viele Nachrichten,
+//   4412 das Blatt wurde geändert (neu laden und neu verbinden).
 
 export const LIVE = {
   idleDays: 30,                 // Raum ohne Abgabe: so lange nach der letzten Änderung gelöscht
@@ -53,7 +57,15 @@ const ATTEMPT = /^[0-9a-f]{16}$/;
 const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 const IDLE_MS = LIVE.idleDays * 86400e3;
 const CHECK_MS = 86400e3;   // nach der Abgabe: täglich nachsehen, ob es sie noch gibt (Löschfrist der Lehrkraft)
-export const CLOSE = { gone: 4404, full: 4409, bad: 4400, big: 4413, flood: 4429 };
+export const CLOSE = { gone: 4404, full: 4409, bad: 4400, big: 4413, flood: 4429, sheet: 4412 };
+// Aufbau des Blattes für den Raum (Live-Bearbeiten durch die Lehrkraft, Wunsch vom 07.12.2026): Stand (version), Kennungen der Aufgaben
+// (tid; ohne gespeicherte Kennung die Stelle „n1“ …) und die Stellen der Foto-Aufgaben – in SQL, ohne die Aufgaben im Worker zu parsen
+export const SHEET_LAYOUT_SQL = "SELECT version, CASE WHEN json_valid(tasks) THEN json_array_length(tasks) ELSE 0 END AS n, " +
+  "CASE WHEN json_valid(tasks) THEN (SELECT json_group_array(COALESCE(json_extract(value,'$.tid'),'n'||(key+1))) FROM json_each(sheets.tasks)) ELSE '[]' END AS tids, " +
+  "CASE WHEN json_valid(tasks) THEN (SELECT json_group_array(key) FROM json_each(sheets.tasks) WHERE json_extract(value,'$.answer.type')='photo') ELSE '[]' END AS photo " +
+  "FROM sheets WHERE code=?1";
+const TID = /^[a-z0-9]{1,16}$/;
+const posTids = (n) => Array.from({ length: n }, (_, i) => "n" + (i + 1));
 
 // Verschlüsselter Wert: Base64-Text (IV + AES-GCM), für den Server undurchsichtig. Das Muster nur bei kleinen Werten prüfen –
 // große (Fotos) kosten sonst unnötig Rechenzeit; entschlüsseln kann sie ohnehin nur die Gruppe.
@@ -132,6 +144,8 @@ export class LiveRoom {
       return json({ ok: true, createdAt: m.createdAt, submitted: !!m.sub });
     }
     if (path === "/wipe" && request.method === "POST") { await this.wipe(false); return json({ ok: true }); }
+    // Die Lehrkraft hat eine Änderung des Blattes veröffentlicht: Stand des Raums gleich anpassen (sonst beim nächsten Verbinden)
+    if (path === "/sync" && request.method === "POST") { const m = await this.head(); if (m) await this.syncSheet(m); return json({ ok: true }); }
     return json({ ok: false }, 404);
   }
   async init(b) {
@@ -139,7 +153,10 @@ export class LiveRoom {
     const n = Number(b.n), photo = Array.isArray(b.photo) ? b.photo.map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < n) : [];
     if (!Number.isInteger(n) || n < 1 || n > 30 || typeof b.code !== "string" || typeof b.rid !== "string" || !isLiveValue(b.meta, LIVE.metaValue)) return json({ ok: false }, 400);
     const now = Date.now();
-    this.m = { v: 1, code: b.code, rid: b.rid, n, photo, meta: b.meta, createdAt: now, sub: null };
+    // sv/tids: Stand und Kennungen der Aufgaben, als der Raum angelegt wurde (fehlen sie: Stand 1, Kennungen nach der Stelle)
+    const sv = Number.isSafeInteger(b.sv) && b.sv >= 1 ? b.sv : 1;
+    const tids = Array.isArray(b.tids) && b.tids.length === n && b.tids.every((t) => typeof t === "string" && TID.test(t)) && new Set(b.tids).size === n ? b.tids.slice() : null;
+    this.m = { v: 1, code: b.code, rid: b.rid, n, photo, meta: b.meta, createdAt: now, sub: null, sv, ...(tids ? { tids } : {}) };
     this.touched = now;
     await this.store.put({ m: this.m, t: now });
     await this.store.setAlarm(now + IDLE_MS + 3600e3);
@@ -165,6 +182,34 @@ export class LiveRoom {
     }
     return m;
   }
+  /* Hat die Lehrkraft das Blatt inzwischen geändert (anderer Stand in D1)? Dann die Werte der Aufgaben an die neue Reihenfolge anpassen –
+     der Raum kennt nur Schlüssel, die Werte bleiben verschlüsselt: a<i>/f<i> der bisherigen Stelle → neue Stelle, Werte gelöschter
+     Aufgaben entfallen, neue Aufgaben beginnen leer – und alle Verbindungen schließen (4412): die Geräte laden das neue Blatt und
+     verbinden sich neu. Nach der Abgabe nicht mehr (die Abgabe-Ansicht trägt ihren eigenen Stand). Blatt weg → Raum weg. */
+  async syncSheet(m) {
+    if (!m || m.sub || !this.env || !this.env.DB) return m;
+    let row;
+    try { row = await this.env.DB.prepare(SHEET_LAYOUT_SQL).bind(m.code).first(); } catch { return m; }   // nicht erreichbar: später
+    if (!row) { await this.wipe(true); return null; }
+    const sv = Number(row.version) || 1;
+    if (sv === (m.sv || 1)) return m;
+    let tids, photo;
+    try { tids = JSON.parse(row.tids || "[]").map(String); photo = JSON.parse(row.photo || "[]").map(Number); } catch { return m; }
+    if (!tids.length || tids.length > 30 || tids.length !== Number(row.n)) return m;
+    const old = Array.isArray(m.tids) && m.tids.length === m.n ? m.tids : posTids(m.n);
+    const from = tids.map((t) => old.indexOf(t));
+    const cur = await this.store.list({ prefix: "k:" }), put = {};
+    from.forEach((o, j) => { if (o < 0) return; for (const p of ["a", "f"]) { const v = cur.get("k:" + p + o); if (v) put["k:" + p + j] = v; } });
+    const del = [...cur.keys()].filter((k) => /^k:[af]\d+$/.test(k) && !(k in put));
+    const next = { ...m, n: tids.length, photo: photo.filter((i) => Number.isInteger(i) && i >= 0 && i < tids.length), tids, sv };
+    put.m = next;
+    const ops = [this.store.put(put)];
+    for (let i = 0; i < del.length; i += 100) ops.push(this.store.delete(del.slice(i, i + 100)));
+    await Promise.all(ops);
+    this.m = next;
+    for (const w of this.ctx.getWebSockets()) this.bye(w, CLOSE.sheet, "sheet");
+    return next;
+  }
   async connect(request) {
     if ((request.headers.get("Upgrade") || "").toLowerCase() !== "websocket") return json({ ok: false }, 426);
     const pair = new WebSocketPair(), client = pair[0], server = pair[1];
@@ -172,6 +217,10 @@ export class LiveRoom {
     let m = await this.head();
     const now = Date.now();
     if (m) m = await this.checkSubmission(m, now);
+    // Blatt inzwischen geändert? Nur nachsehen, wenn das Gerät einen neueren Stand kennt als der Raum (sonst kostet das Neuverbinden
+    // keine D1-Abfrage), und höchstens alle 10 s (gegen erfundene Stände)
+    const sv = Number(new URL(request.url).searchParams.get("sv"));
+    if (m && !m.sub && Number.isSafeInteger(sv) && sv > (m.sv || 1) && !(now - (this.syncAt || 0) < 10e3)) { this.syncAt = now; m = await this.syncSheet(m); }
     if (!m) return refuse(CLOSE.gone, "gone");
     if (this.ctx.getWebSockets().length >= LIVE.maxConns) return refuse(CLOSE.full, "full");
     this.ctx.acceptWebSocket(server);
@@ -180,7 +229,7 @@ export class LiveRoom {
     const st = {};
     for (const [k, val] of await this.store.list({ prefix: "k:" })) st[k.slice(2)] = val;
     const h = this.holders(now);
-    this.send(server, { t: "init", you: id, n: this.ctx.getWebSockets().length, m: { createdAt: m.createdAt, meta: m.meta, tasks: m.n, idleDays: LIVE.idleDays,
+    this.send(server, { t: "init", you: id, n: this.ctx.getWebSockets().length, m: { createdAt: m.createdAt, meta: m.meta, tasks: m.n, sv: m.sv || 1, idleDays: LIVE.idleDays,
       sub: m.sub ? { receivedAt: m.sub.receivedAt, at: m.sub.at, gone: !!m.sub.gone } : null },
     st, lk: this.left(h.lock, h.until, now), cl: this.left(h.claim, h.until, now), sc: h.sub ? [h.sub, Math.max(0, h.subUntil - now)] : null });
     this.broadcast({ t: "peers", n: this.ctx.getWebSockets().length }, server);
