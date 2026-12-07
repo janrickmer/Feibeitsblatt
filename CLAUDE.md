@@ -52,7 +52,8 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `/sheets`, `/sheets/:code`, `/sheets/:code/submissions`, `/sheets/:code/checklist`, `/sheets/:code/solution`, `/ai`, `/ai/test`, `/privacy` (Pfade
   unter `/api/teacher`; `GET /sheets` und `/sheets/:code` liefern je Blatt `ckOpen` und `solution`, siehe Lösungen nach der Abgabe); öffentlich außerdem
   `GET /api/sheet/:code/checklist` (siehe Analoges Arbeitsblatt), `GET /api/privacy` (siehe Datenschutz-Angaben) und `POST /api/solution` (siehe Lösungen
-  nach der Abgabe).
+  nach der Abgabe). Live-Bearbeiten: `POST`/`DELETE /api/teacher/sheets/:code/edit`, `PUT /api/teacher/sheets/:code`, öffentlich `GET /api/sheet/:code/v`
+  (siehe Live-Bearbeiten veröffentlichter Blätter).
   `DELETE …/sheets/:code/submissions` ohne Body löscht alle Einträge des Blattes, mit JSON `{ids:[…]}` (1–`LIMITS.deleteIds`
   50 positive Ganzzahlen, `validateDeleteIds`; ein Body ohne gültige ids → 400, nie „alle“) nur diese Einträge dieses Blattes
   (eine gebundene Anweisung `… WHERE sheet_code=?1 AND id IN (…)`) → `{deleted}`.

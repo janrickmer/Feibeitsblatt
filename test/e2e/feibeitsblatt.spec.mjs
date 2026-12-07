@@ -1816,7 +1816,7 @@ test("2 Schüler:in A: Code → Einzelarbeit → Angaben → Schreiben, Einfüge
   expect(fbReq).toHaveLength(1);
   expect(fbReq[0].status).toBe(200);
   const sent = JSON.parse(fbReq[0].reqBody);
-  expect(sent).toEqual({ code: S.code, answers: A.first, recipients: ["custom:" + aiProvider], only: [1, 2, 3], v: 2, tries: [1, 1, 1] });   // recipients = Empfänger, über die informiert wurde
+  expect(sent).toEqual({ code: S.code, answers: A.first, recipients: ["custom:" + aiProvider], only: [1, 2, 3], v: 2, tries: [1, 1, 1], sv: 1 });   // recipients = Empfänger, über die informiert wurde
   const ms = await mockState();
   expect(ms.requests.map((r) => r.kind)).toEqual(["check"]);
   const prompt = JSON.stringify(ms.requests[0].messages);
@@ -1884,7 +1884,7 @@ test("2 Schüler:in A: Code → Einzelarbeit → Angaben → Schreiben, Einfüge
   await checkAgain(page);
   await expect(page.locator("#fb-btn")).toHaveText(CK_ALL_AGAIN);
   const fbReq2 = (await s.calls((r) => r.path === "/api/feedback"))[1];
-  expect(JSON.parse(fbReq2.reqBody)).toEqual({ code: S.code, answers: [A.final[0], A.final[1], ""], recipients: ["custom:" + aiProvider], only: [1, 2], v: 2, tries: [2, 2, 0] });
+  expect(JSON.parse(fbReq2.reqBody)).toEqual({ code: S.code, answers: [A.final[0], A.final[1], ""], recipients: ["custom:" + aiProvider], only: [1, 2], v: 2, tries: [2, 2, 0], sv: 1 });
   expect(expectedCheck(CK_MAIN[0], A.final[0])).toEqual([false, true, true]);   // die Überarbeitung erfüllt einen Punkt mehr
   expect(await checkOf(page, 1)).toMatchObject({ head: "Checkliste deiner Lehrkraft – Prüfung 2 von 5", items: ckItems(CK_MAIN[0], A.final[0]), note: ckNoteOf([false, true, true], 2) });
   expect(await checkOf(page, 3)).toMatchObject({ head: "Checkliste deiner Lehrkraft – Prüfung 1 von 5" });
@@ -1903,7 +1903,7 @@ test("2 Schüler:in A: Code → Einzelarbeit → Angaben → Schreiben, Einfüge
   await expect(page.locator("#ckb-1")).toHaveCount(0);
   expect(await aiMarks(page.locator("#ckh-1"))).toEqual(["true", "feedback-hint", AI_SOURCE]);
   const hintReq = (await s.calls((r) => r.path === "/api/feedback"))[2];
-  expect(JSON.parse(hintReq.reqBody)).toEqual({ code: S.code, answers: [A.final[0], "", ""], recipients: ["custom:" + aiProvider], only: [1], v: 2, mode: "hint", hint: { ok: [false, true, true] }, tries: [2, 0, 0] });
+  expect(JSON.parse(hintReq.reqBody)).toEqual({ code: S.code, answers: [A.final[0], "", ""], recipients: ["custom:" + aiProvider], only: [1], v: 2, mode: "hint", hint: { ok: [false, true, true] }, tries: [2, 0, 0], sv: 1 });
   expect((await mockState()).requests.map((r) => r.kind)).toEqual(["check", "check", "hint"]);
   await expectOnlyTtShort(page, "Schreibbereich nach den Hinweisen");
 
@@ -2049,7 +2049,7 @@ test("2 Schüler:in A: Code → Einzelarbeit → Angaben → Schreiben, Einfüge
   expect(JSON.parse(rowsA[0].envelope)).toEqual(sb.envelope);
   expect(rowsA[0].final_at).toBeGreaterThan(0);
   expect(rowsA[0].final_env).toBeNull();
-  expect(Object.keys(sb).sort()).toEqual(["attempt", "code", "envelope", "stage"]);
+  expect(Object.keys(sb).sort()).toEqual(["attempt", "code", "envelope", "stage", "sv"]);
   expect(sb.stage).toBe("final");
   expect(sb.attempt).toBe(fp.attempt);                           // ersetzt den Erstversuch auf dem Server
   expect(Object.keys(sb.envelope).sort()).toEqual(["ct", "ek", "iv", "v"]);
@@ -2306,7 +2306,7 @@ test("2b Partner- / Gruppenarbeit ohne Live-Verbindung (an einem Gerät): nach d
   expect(fbDlg).not.toContain("Geburtstag");
   await expect(page.locator("#t-1 .fbbox")).toBeVisible({ timeout: 60_000 });
   const [fbCall] = await s.calls((r) => r.path === "/api/feedback");
-  expect(Object.keys(JSON.parse(fbCall.reqBody)).sort()).toEqual(["answers", "code", "only", "recipients", "tries", "v"]);
+  expect(Object.keys(JSON.parse(fbCall.reqBody)).sort()).toEqual(["answers", "code", "only", "recipients", "sv", "tries", "v"]);
   const prompt = JSON.stringify((await mockState()).requests.map((r) => r.messages));
   expect(prompt).toContain(G.first[1]);
   for (const w of [...NAMES, "Klasse 8b"]) { expect(prompt).not.toContain(w); expect(fbCall.reqBody).not.toContain(w); }
@@ -4315,7 +4315,7 @@ test("5 Datenbank enthält keinen Klartext der Abgaben; /api/sheet liefert nie d
     expect(res.status()).toBe(200);
     const body = await res.text();
     const j = JSON.parse(body);
-    expect(Object.keys(j.sheet).sort()).toEqual(["aiFeedback", "aiProvider", "aiRecipients", "aiTasks", "code", "escape", "privacy", "publicKey", "tasks", "title"]);
+    expect(Object.keys(j.sheet).sort()).toEqual(["aiFeedback", "aiProvider", "aiRecipients", "aiTasks", "code", "editing", "escape", "privacy", "publicKey", "tasks", "tids", "title", "version"]);
     expect(j.sheet.aiFeedback).toBe(true);
     expect(j.sheet.aiTasks).toEqual([1, 2, 3]);   // Aufgaben mit bestätigter Checkliste (nur die Nummern, nie die Punkte oder der Auftrag)
     expect(j.sheet.escape).toBe(null);   // kein Finale eines Escape-Rooms
@@ -6170,7 +6170,7 @@ test("7k Analoges Arbeitsblatt: KI schlägt die Checkliste beim Anlegen einmal v
   await expect(tp.locator("#ck-status")).toHaveText(/^Gespeichert\. Das PDF \(\d+ KB\) wird heruntergeladen\.$/, { timeout: 30_000 });
   expect(dl.suggestedFilename()).toBe(`Notfall-Feibeitsblatt-Wasser und Welt - analog-${shown}.pdf`);
   const put = (await t.calls((r) => r.method === "PUT" && r.path === `/api/teacher/sheets/${code}/checklist`))[0];
-  expect(JSON.parse(put.reqBody)).toEqual({ ai: true, tasks: [{ n: 1, points: final1 }, { n: 2, points: draft2 }, { n: 3, points: [] }, { n: 4, points: final4 }], grade: 8 });
+  expect(JSON.parse(put.reqBody)).toEqual({ ai: true, tasks: [{ n: 1, points: final1 }, { n: 2, points: draft2 }, { n: 3, points: [] }, { n: 4, points: final4 }], grade: 8, sheetVersion: 1 });
   const [ckRow] = await d1Query(`SELECT draft, final FROM sheet_checklists WHERE sheet_code='${code}'`);
   expect(ckRow.draft).toBeNull();
   expect(JSON.parse(ckRow.final).tasks.map((x) => x.points)).toEqual([final1, draft2, [], final4]);
@@ -8773,7 +8773,7 @@ test("7r Lösungen und Checklisten-Abgleich: Lehrkraft legt ein Blatt an (Jahrga
   await shot(tp, "7r-checkliste-vorschlag");
   await confirmChecklist(tp, { solution: false, edit: () => tp.fill("#ck-1", CKR1.join("\n")) });
   const ckPut = (await t.calls((r) => r.method === "PUT" && r.path === `/api/teacher/sheets/${code}/checklist`))[0];
-  expect(JSON.parse(ckPut.reqBody)).toEqual({ ai: true, tasks: [{ n: 1, points: CKR1 }, { n: 2, points: draft2 }, { n: 3, points: [] }], grade: 10 });
+  expect(JSON.parse(ckPut.reqBody)).toEqual({ ai: true, tasks: [{ n: 1, points: CKR1 }, { n: 2, points: draft2 }, { n: 3, points: [] }], grade: 10, sheetVersion: 1 });
   await expect(tp.locator("#ck-state")).toHaveText(/^Gespeicherte Checkliste vom \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr – sie ist die Grundlage des KI-Feedbacks und steht in der Lösungs-PDF der Schüler:innen; über den QR-Code ist sie sichtbar\.$/);
   /* ---- Lösungsteil: Notlösung auf Klick (passend zur bestätigten Checkliste) → bestätigen ---- */
   expect(await mockCount("solution")).toBe(0);   // nach dem Bestätigen fragt das Feibeitsblatt keine KI von selbst
@@ -8796,7 +8796,7 @@ test("7r Lösungen und Checklisten-Abgleich: Lehrkraft legt ein Blatt an (Jahrga
   await expect(tp.locator("#so-status")).toHaveText("Lösungsteil bestätigt.");
   const soPut = (await t.calls((r) => r.method === "PUT" && r.path === `/api/teacher/sheets/${code}/solution`))[0];
   expect(JSON.parse(soPut.reqBody)).toEqual({ ai: true, tasks: [{ n: 1, text: soExp.tasks[0].text }, { n: 2, text: soExp.tasks[1].text }], sachlage: soExp.sachlage,
-    terms: [soExp.terms[0], { t: "Treibhausgas", d: "Ein Gas, das Wärme in der Atmosphäre zurückhält." }] });
+    terms: [soExp.terms[0], { t: "Treibhausgas", d: "Ein Gas, das Wärme in der Atmosphäre zurückhält." }], sheetVersion: 1 });
   await expect(tp.locator("#so-state")).toHaveText(/^Bestätigter Lösungsteil vom \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr – die Schüler:innen bekommen ihn nach ihrer Abgabe in ihrer Lösungs-PDF\.$/);
   const pub = await (await tp.request.get("/api/sheet/" + code)).json();
   expect(pub.sheet.aiTasks).toEqual([1, 2, 3]);   // Text und Tabelle mit Checkliste, der Lückentext immer
@@ -8995,7 +8995,7 @@ test("7r Lösungen und Checklisten-Abgleich: Lehrkraft legt ein Blatt an (Jahrga
   await tp.click("#ck-save");
   await expect(tp.locator("#ck-status")).toHaveText("Die Checkliste ist gespeichert.");
   const ckPut2 = (await t.calls((r) => r.method === "PUT" && r.path === `/api/teacher/sheets/${code2}/checklist`)).pop();
-  expect(JSON.parse(ckPut2.reqBody)).toEqual({ ai: true, by: "claude", tasks: [{ n: 1, points: [...CLAUDE_CK, "Du nennst ein Beispiel aus den Alpen."] }], grade: 10 });
+  expect(JSON.parse(ckPut2.reqBody)).toEqual({ ai: true, by: "claude", tasks: [{ n: 1, points: [...CLAUDE_CK, "Du nennst ein Beispiel aus den Alpen."] }], grade: 10, sheetVersion: 1 });
   await expect(tp.locator("#ck-state")).toContainText("(aus einem Vorschlag von Claude)");
   await tp.click("#ck-back");
   await expect(tp.locator("#tv-overview")).toBeVisible();
@@ -9167,7 +9167,7 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await page.unroute("**/api/feedback");
   let posts = await fbPosts(s);
   expect(posts.map((p) => p.status)).toEqual([429]);
-  expect(posts[0].body).toEqual({ code, answers: ["", "", ANS.a3, "", "", ""], recipients: posts[0].body.recipients, only: [3], v: 2, tries: [0, 0, 1, 0, 0, 0] });
+  expect(posts[0].body).toEqual({ code, answers: ["", "", ANS.a3, "", "", ""], recipients: posts[0].body.recipients, only: [3], v: 2, tries: [0, 0, 1, 0, 0, 0], sv: 1 });
   expect(await mockCount("check")).toBe(0);
 
   // Aufgabe 1 einzeln: Dialog mit Empfängern (nur diese Antwort), Freiwilligkeit wie bisher – keine Wörter zur Tippzeit-Messung
