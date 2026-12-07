@@ -620,10 +620,39 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    Wiederholung legt nie etwas doppelt an; eine unterbrochene PDF-Datei wird ab dem fehlenden Teil fortgesetzt und
    erscheint erst vollständig bei den Schüler:innen). YouTube-Videos speichert der Server gleich mit dem Blatt (es gibt
    nichts hochzuladen); antwortet ein älterer Server ohne sie, sagt die Seite „Die Videos wurden vom Server nicht
-   gespeichert – bitte die Seite neu laden.“ Geben Sie den Code an die Klasse weiter. Ein erstelltes
-   Feibeitsblatt lässt sich nicht mehr ändern; für eine geänderte Fassung wählen Sie es aus und klicken „Als
+   gespeichert – bitte die Seite neu laden.“ Geben Sie den Code an die Klasse weiter. Ein erstelltes Feibeitsblatt
+   ändern Sie mit **„Live bearbeiten“** (siehe unten), auch während Ihre Schüler:innen damit arbeiten; für ein zweites Blatt mit
+   eigenem Code wählen Sie es aus und klicken „Als
    Vorlage für ein neues Feibeitsblatt verwenden“ – das übernimmt Aufgaben (samt Formatierung), Material, Vorschläge für die Checkliste, Bilder,
    PDF-Dateien, YouTube-Videos und Antwortarten (samt Karten und Kartenbildern) und ergibt einen neuen Code.
+   **Live bearbeiten** (Wunsch der Lehrkraft vom 07.12.2026: „Als Lehrkraft soll man veröffentlichte Feibeitsblätter live
+   bearbeiten können. … Während die Lehrkraft eine Änderung vornimmt, ist das Erhalten von KI-Feedback und auch das Abgeben
+   gesperrt.“): In den Blattdetails öffnet **„Live bearbeiten“** denselben Blatt-Editor mit dem veröffentlichten Stand – Titel,
+   Aufgaben, Material, Bilder, PDF-Dateien, Videos, Antwortarten, Vorschläge für die Checkliste und Infokästen lassen sich ändern,
+   verschieben, ergänzen und entfernen (Jahrgangsstufe und Escape-Room nicht). Solange Sie bearbeiten, ist das Blatt **gesperrt**:
+   Ihre Schüler:innen können weiterschreiben, aber kein KI-Feedback anfordern und nicht abgeben – ihre Seite sagt „Deine Lehrkraft
+   ändert gerade dieses Feibeitsblatt. …“. Die Sperre endet mit **„Änderungen veröffentlichen“** oder **„Bearbeitung abbrechen“**
+   (verwirft Ihre Änderungen); schließen Sie den Tab, gibt die Seite das Blatt frei, und meldet sich der Editor zwei Minuten lang
+   nicht (Gerät aus, Verbindung weg), endet die Sperre von selbst. Die Seiten der Schüler:innen fragen alle 30 Sekunden nach dem
+   Stand des Blattes – nur, solange ihr Tab sichtbar ist und sie noch nicht abgegeben haben, und sofort, wenn sie in den Tab
+   zurückkehren (eine winzige Anfrage ohne Inhalte; Entscheidung der Lehrkraft statt der zuerst gewünschten 10 Sekunden). Nach dem
+   Veröffentlichen baut sich ihr Blatt neu auf: **jede Antwort bleibt bei ihrer Aufgabe**, auch wenn Aufgaben verschoben wurden
+   (jede Aufgabe hat dafür eine feste Kennung), neue und geänderte Aufgaben sind mit „neu“ bzw. „geändert“ markiert, und ein Hinweis
+   oben sagt, was sich geändert hat. Haben Sie eine Aufgabe entfernt oder ihre Antwortart geändert, steht eine schon geschriebene
+   Antwort oben unter **„Frühere Antworten“** zum Kopieren – abgegeben wird sie nicht. Bei einer Live-Gruppenarbeit passt der Raum
+   den gemeinsamen Stand an, und alle Geräte verbinden sich neu. **Checkliste und Musterlösung neuer oder inhaltlich geänderter
+   Aufgaben bestätigen Sie neu** (Entscheidung der Lehrkraft): Die Meldung nach dem Veröffentlichen nennt die Aufgaben, der Editor
+   „Checkliste und Lösungsteil bearbeiten“ markiert sie („neu zu bestätigen“); bis dahin gibt es zu ihnen kein KI-Feedback, und in
+   der Lösungs-PDF fehlen ihre Checkliste und Musterlösung. Nur verschobene Aufgaben behalten beides. Abgaben und Erstversuche zu
+   einer früheren Fassung zeigt die Übersicht bei den richtigen Aufgaben – so, wie diese heute lauten –, mit dem Hinweis „Dieser
+   Eintrag gehört zu einer früheren Fassung …“; Antworten zu inzwischen entfernten Aufgaben stehen darunter. Arbeiten Sie in zwei
+   Fenstern oder auf zwei Geräten, fragt das zweite, ob es die Bearbeitung übernehmen soll; das erste kann danach nichts mehr
+   veröffentlichen. Neue Bilder und PDF-Dateien werden erst beim Veröffentlichen sichtbar; sie zählen wie alle anderen zu den
+   Speichergrenzen. **Bekannte Grenzen:** Eine Seite, die vor dem Ausrollen dieser Funktion geöffnet wurde (älterer Stand im
+   Browser-Cache), kennt die Abfrage nicht – sie bekommt beim KI-Feedback bzw. bei der Abgabe die Meldung, das Blatt sei geändert
+   worden, und lädt es nach dem Neuladen richtig. Was eine Schülerin oder ein Schüler bis zum Neuaufbau getippt hat, bleibt erhalten
+   (für einen Augenblick nehmen die Felder dabei keine Eingabe an); gehörte es zu einer gerade entfernten Aufgabe, steht es unter
+   „Frühere Antworten“.
    **Checkliste und Lösungsteil mit Claude** (Wunsch der Lehrkraft vom 03.12.2026: „… da ich den anderen KI-Systemen für diese
    verantwortungsvolle Aufgabe nicht traue. Die Checkliste soll konkret sein und nicht allgemein gehalten.“): Unter dem Code
    erscheint „Checkliste und Lösungsteil“; die Checkliste steht mit Ihren Vorschlägen vorausgefüllt da. Der Knopf
@@ -1544,7 +1573,10 @@ der Cloudflare-Dokumentation prüfen); und die Fragen zu Art. 26/28 DSGVO für D
 ### Was wohin gesendet wird
 
 - **Aufruf der Seite:** Beim Laden der Seite und beim Abruf eines Blattes verarbeitet Cloudflare (bei GitHub Pages auch
-  GitHub) technisch die IP-Adresse des Geräts. Die Startseite sagt das in einem Satz; den vollständigen
+  GitHub) technisch die IP-Adresse des Geräts. Dazu gehört auch die Abfrage, ob die Lehrkraft das Blatt gerade ändert bzw.
+  geändert hat (`GET /api/sheet/<Code>/v`, siehe [Live bearbeiten](#so-arbeiten-sie-als-lehrkraft)): alle 30 Sekunden, solange
+  ein Blatt im Schreibbereich offen und sichtbar ist und noch nicht abgegeben wurde – mit nichts als dem Code, ohne Angaben und
+  ohne Antworten; die Antwort ist nur der Stand des Blattes und ob es gerade bearbeitet wird. Die Startseite sagt das in einem Satz; den vollständigen
   Datenschutzhinweis nach Art. 13 DSGVO (Betreiber aus `index.html`, Löschfrist aus [Schritt 9](#schritt-9-betreiber-prüfen-und-löschfrist-festlegen))
   sehen die Schüler:innen auf dem Angaben-Bildschirm, unter dem Feedback-Button und auf der Seite „Impressum &
   Datenschutz“ (Link unten auf jeder Seite; dort mit der Löschfrist und den KI-Empfängern von `GET /api/privacy`, ohne

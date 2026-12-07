@@ -543,24 +543,31 @@ const editToken = (body) => {
   if (!EDIT_TOKEN_RE.test(t)) throw new InputError("Ungültige Kennung der Bearbeitung.", "bad_request");
   return t;
 };
-// POST …/sheets/:code/edit {token, force?} – Bearbeitung beginnen bzw. Lebenszeichen (dieselbe Kennung verlängert); force = eine andere,
-// noch laufende Bearbeitung übernehmen (Rückfrage im Browser). Beginnt eine neue Bearbeitung, verschwinden nie veröffentlichte Uploads.
+// POST …/sheets/:code/edit {token, force?, version?} – Bearbeitung beginnen bzw. Lebenszeichen (dieselbe Kennung verlängert); force = eine
+// andere, noch laufende Bearbeitung übernehmen (Rückfrage im Browser). version (Lebenszeichen, wieder übernehmen): nur, solange das Blatt
+// noch diese Fassung hat – sonst 409 edit_changed und nichts geändert (ein altes Fenster belegt das Blatt nie wieder, nachdem ein anderes
+// veröffentlicht hat). Beginnt eine neue Bearbeitung, verschwinden nie veröffentlichte Uploads.
 async function routeEditStart(c, codeRaw) {
   await requireTeacher(c);
   const code = codeParam(codeRaw);
   if (!isValidCode(code)) throw sheetGone();
   const body = await readJson(c.request), token = editToken(body), force = body.force === true ? 1 : 0, until = c.now + LIMITS.editLockMs;
-  const free = "(edit_token IS NULL OR edit_token=?2 OR edit_until IS NULL OR edit_until<?3 OR ?4)";
+  if (body.version != null && !(Number.isSafeInteger(body.version) && body.version >= 1)) throw new InputError("Ungültiger Stand des Feibeitsblattes.", "bad_request");
+  const ver = body.version == null ? 0 : body.version;
+  const free = "(edit_token IS NULL OR edit_token=?2 OR edit_until IS NULL OR edit_until<?3 OR ?4) AND (?6=0 OR version=?6)";
   const fresh = "EXISTS(SELECT 1 FROM sheets WHERE code=?1 AND " + free + " AND edit_token IS NOT ?2)";
   const [, , u, row] = await c.db.batch([
-    c.db.prepare("DELETE FROM sheet_images WHERE sheet_code=?1 AND task=0 AND " + fresh).bind(code, token, c.now, force),
-    c.db.prepare("DELETE FROM sheet_files WHERE sheet_code=?1 AND task=0 AND " + fresh).bind(code, token, c.now, force),
-    c.db.prepare("UPDATE sheets SET edit_until=?5, edit_token=?2 WHERE code=?1 AND " + free).bind(code, token, c.now, force, until),
+    c.db.prepare("DELETE FROM sheet_images WHERE sheet_code=?1 AND task=0 AND " + fresh).bind(code, token, c.now, force, null, ver),
+    c.db.prepare("DELETE FROM sheet_files WHERE sheet_code=?1 AND task=0 AND " + fresh).bind(code, token, c.now, force, null, ver),
+    c.db.prepare("UPDATE sheets SET edit_until=?5, edit_token=?2 WHERE code=?1 AND " + free).bind(code, token, c.now, force, until, ver),
     c.db.prepare("SELECT version, edit_until FROM sheets WHERE code=?1").bind(code),
   ]);
   const s = firstRow(row);
   if (!s) throw sheetGone();
-  if (!u.meta || !u.meta.changes) throw new HttpError(409, "edit_busy", MSG.editBusy, { until: Number(s.edit_until) || null });
+  if (!u.meta || !u.meta.changes) {
+    if (ver && (Number(s.version) || 1) !== ver) throw new HttpError(409, "edit_changed", MSG.editChanged, { v: Number(s.version) || 1 });
+    throw new HttpError(409, "edit_busy", MSG.editBusy, { until: Number(s.edit_until) || null });
+  }
   return json({ ok: true, version: Number(s.version) || 1, until });
 }
 // DELETE …/sheets/:code/edit {token} – Bearbeitung abbrechen: Sperre weg, ungenutzte Uploads dieser Bearbeitung weg (nur mit der eigenen Kennung)

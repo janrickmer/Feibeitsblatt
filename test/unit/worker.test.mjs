@@ -3051,6 +3051,14 @@ test("Live-Bearbeiten: Sperre mit Lebenszeichen (fremde Bearbeitung 409, abgelau
     assert.deepEqual({ ...r.json, tids: null }, { ok: true, version: 2, title: "Live geändert", taskCount: 3, tids: null, added: [3], changed: [2], removed: [2],
       ckStale: [2, 3], solStale: [2, 3], videoCount: 0, boxCount: 0 });
     assert.deepEqual((await ver()).json, { ok: true, v: 2, editing: false });
+    // ein altes Fenster (Lebenszeichen bzw. wieder übernehmen mit dem alten Stand) belegt das Blatt nach dem Veröffentlichen nie wieder
+    for (const b of [{ token: T2, version: 1 }, { token: T2, version: 1, force: true }]) {
+      r = await edit(b);
+      assert.deepEqual([r.status, r.json.code, r.json.v], [409, "edit_changed", 2]);
+    }
+    assert.deepEqual((await ver()).json, { ok: true, v: 2, editing: false });
+    assert.equal((await edit({ token: T2, version: 0 })).status, 400);
+    assert.equal((await edit({ token: T2, version: "2" })).status, 400);
     r = await call("GET", "/api/sheet/" + c, { ip });
     assert.deepEqual(r.json.sheet.tasks.map((x) => x.text), ["Erkläre C.", "Erkläre A genauer.", "Erkläre D."]);
     assert.deepEqual(r.json.sheet.tasks.map((x) => x.images.map((i) => i.id)), [[], ["00000000000000e2", "00000000000000e1"], []]);
@@ -3097,7 +3105,9 @@ test("Live-Bearbeiten: Sperre mit Lebenszeichen (fremde Bearbeitung 409, abgelau
     assert.deepEqual((await ver()).json.editing, false);
     assert.equal((await edit({ token: T2 })).status, 200);
     assert.equal((await edit({ token: T1 })).json.code, "edit_busy");
-    assert.equal((await edit({ token: T1, force: true })).status, 200);
+    assert.equal((await edit({ token: T1, version: 2 })).json.code, "edit_busy");   // derselbe Stand, aber belegt: kein edit_changed
+    assert.equal((await edit({ token: T1, force: true, version: 2 })).status, 200);
+    assert.equal((await edit({ token: T1, version: 2 })).status, 200);   // Lebenszeichen mit dem Stand
     assert.equal((await publish({ ...pub, token: T2, version: 2 })).json.code, "edit_lost");
   } finally {
     await call("DELETE", "/api/teacher/sheets/" + c, { auth });
