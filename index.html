@@ -551,6 +551,46 @@
   .gfill{font-weight:700; text-decoration:underline; text-underline-offset:3px}
   .gempty{color:var(--muted)}
   .gsol{font-weight:700}
+  /* Antwortart Argumentationswippe (Block WIPPE): Formular, Grafik (feste Farben auf Weiß – sie ist auch ein Bild), Listen der Argumente */
+  .wippew{font-family:var(--sans)}
+  .wippe-q{margin:0 0 10px; font-size:16px; line-height:1.4}
+  .wippe-qlbl{color:var(--muted)}
+  .wippe-form{display:flex; flex-direction:column; gap:6px; background:var(--paper2); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:0 0 10px}
+  .wippe-lbl{font-weight:600; font-size:14px}
+  textarea.wippe-arg{width:100%; min-height:3.2em; resize:vertical; font:inherit; font-size:16px; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink)}
+  .wippe-row{display:flex; flex-wrap:wrap; align-items:center; gap:8px}
+  select.wippe-weight{min-height:44px; font:inherit; font-size:15px; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink)}
+  .wippe-err{margin:0; color:var(--red); font-size:14px}
+  .wippe-err:empty{display:none}
+  .wippe-graphic{margin:0 0 6px}
+  .wippe-svg{display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:12px; background:#fff}
+  .wippe-svg .wippe-block{cursor:pointer}
+  .wippe-tiltline{margin:0 0 10px; font-weight:600; font-size:15px}
+  .wippe-lists{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:0 0 8px}
+  .wippe-col{border:1px solid var(--line); border-radius:8px; padding:8px 10px; background:var(--paper2)}
+  .wippe-col.pro{border-left:4px solid #2e7d32}
+  .wippe-col.contra{border-left:4px solid #c62828}
+  .wippe-colh{margin:0 0 6px; font-weight:700; font-size:14.5px}
+  .wippe-col.pro .wippe-colh{color:#1b4d1f}
+  .wippe-col.contra .wippe-colh{color:#7f1d1d}
+  .wippe-ul{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px}
+  .wippe-li{display:grid; grid-template-columns:auto 1fr; gap:2px 8px; align-items:start; font-size:15px; line-height:1.35}
+  .wippe-w{font-weight:700; min-width:2.2em}
+  .wippe-t{overflow-wrap:anywhere}
+  .wippe-acts{grid-column:2; display:flex; flex-wrap:wrap; gap:6px}
+  .wippe-acts .btn{min-height:36px}
+  .wippe-none{margin:0}
+  .wippe-dlrow{margin:0 0 4px}
+  .wippe-dl{display:inline-flex; align-items:center; gap:6px}
+  .wippe-dl .dl-ico{width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round}
+  .wippe-dl[aria-disabled="true"], .wippe-add:disabled{opacity:.55}
+  .ckfixed{margin:0 0 6px}
+  .ckfixed-ul{margin:4px 0 6px; padding-left:1.3em}
+  .bwippe-panel{border:1px dashed var(--accent2); border-radius:8px; padding:10px 12px; margin:8px 0; background:var(--paper2); text-align:left}
+  .bwippe-panel input{width:100%; max-width:40em}
+  .bwippe-h{margin:0 0 4px; font-weight:700}
+  .bp-wippe .wippe-graphic{max-width:520px}
+  @media (max-width:640px){ .wippe-lists{grid-template-columns:1fr} }
   /* Antwortart Foto (Schreibbereich: Vorschau, Knöpfe, Hinweis; Lehrkraft: Vorschau in den Details) */
   .photow{font-family:var(--sans)}
   .photo-pic{margin:0 0 8px}
@@ -1723,6 +1763,18 @@
           <div class="row badd-row">
             <button type="button" class="btn ghost small" id="b-add">+ Aufgabe hinzufügen</button>
             <button type="button" class="btn ghost small" id="b-add-box" aria-describedby="b-add-box-hint">+ Infokasten hinzufügen</button>
+            <button type="button" class="btn ghost small" id="b-add-wippe" aria-controls="b-wippe-panel" aria-expanded="false">+ Argumentationswippe hinzufügen</button>
+          </div>
+          <div class="bwippe-panel hidden" id="b-wippe-panel" role="group" aria-labelledby="b-wippe-h">
+            <p class="bwippe-h" id="b-wippe-h">Argumentationswippe mit Bewertungsaufgabe</p>
+            <p class="fhint" id="b-wippe-hint">Am Ende des Feibeitsblattes entstehen zwei Aufgaben: die Argumentationswippe (Argumente sammeln, zuordnen und gewichten) und eine Bewertungsaufgabe (Operator „bewerten“) mit einem Infokasten davor, wie eine gute Bewertung aufgebaut ist, Vorschlägen für die Checkliste und einer Waage als Miniatur. Alles ist vorausgefüllt – Sie können es danach mit den Stiften ändern.</p>
+            <label for="b-wippe-q">Urteilsfrage</label>
+            <input type="text" id="b-wippe-q" maxlength="240" autocomplete="off" spellcheck="true" placeholder="z. B. Ist das Bundesverfassungsgericht zu mächtig?" aria-describedby="b-wippe-hint b-wippe-err">
+            <p class="err" id="b-wippe-err" aria-live="polite"></p>
+            <div class="row">
+              <button type="button" class="btn small" id="b-wippe-go">Wippe und Bewertung anlegen</button>
+              <button type="button" class="btn ghost small" id="b-wippe-cancel">Abbrechen</button>
+            </div>
           </div>
           <p class="fhint" id="b-add-box-hint">Infokästen stehen zwischen den Aufgaben (oder am Ende) – für Hinweise, Einleitungen oder Überleitungen, mit einem Titel in großer, fetter Schrift. Unter „Stelle“ wählen Sie, vor welcher Aufgabe ein Infokasten steht. Höchstens 20 je Feibeitsblatt.</p>
         </div>
@@ -4727,6 +4779,15 @@ const WIPPE_TEXT = {
   removeAsk: "Argument entfernen?",
   removeAskText: (a) => "„" + a.t + "“ wird von deiner Wippe entfernt.",
 };
+// Notfall-Feibeitsblatt (analog): eine Tabelle zum Eintragen statt der Wippe
+const WIPPE_ANALOG_COLS = ["Pro-Argumente (Gewicht +1 bis +3)", "Contra-Argumente (Gewicht \u22121 bis \u22123)"];
+const WIPPE_ANALOG_ROWS = 5;
+const WIPPE_ANALOG_HINT = "Trage auf jeder Seite mindestens zwei Argumente ein und schreibe hinter jedes sein Gewicht, z. B. (+2) oder (\u22121).";
+// für die Lehrkraft (Sie): Blattdetails, Blatt-Editor
+const WIPPE_SPEC_TEXT = "Die Schüler:innen sammeln Argumente zur Urteilsfrage, legen sie auf die Pro- oder Contra-Seite und gewichten sie (1 bis 3). " +
+  "Das KI-Feedback prüft immer, ob auf jeder Seite mindestens zwei Argumente liegen und ob jedes auf der passenden Seite liegt – die persönliche " +
+  "Gewichtung nie. Eigene Punkte der Checkliste (höchstens " + WIPPE_LIMITS.ownPoints + ") kommen dazu. Eine Musterlösung gibt es nicht; mit der " +
+  "Abgabe kommt ein Bild der Wippe.";
 const wippeFileName = (q) => {
   const base = wippeStr(q).normalize("NFKD").replace(/[\u0300-\u036F]/g, "").replace(/ß/g, "ss").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
   return "Argumentationswippe" + (base ? "-" + base : "") + ".png";
@@ -4983,6 +5044,23 @@ const ckSig = (feedback) => (Array.isArray(feedback) ? feedback.map((f, i) => (f
 // Zahl der Foto-Aufgaben eines Blattes (S.sheet: answers = je Aufgabe die geprüfte Antwortart)
 const sheetHasGap = (sh) => !!(sh && Array.isArray(sh.answers) && sh.answers.some((a) => a && a.type === "gap"));
 const sheetPhotoCount = (sh) => (sh && Array.isArray(sh.answers) ? sh.answers.filter((a) => a && a.type === "photo").length : 0);
+// Argumentationswippen: ihr Bild geht mit der Abgabe – deshalb gilt für solche Blätter die größere Grenze wie bei Foto-Aufgaben (Server: dieselbe Abfrage)
+const sheetWippeCount = (sh) => (sh && Array.isArray(sh.answers) ? sh.answers.filter((a) => a && a.type === "wippe").length : 0);
+// Bilder der Argumentationswippen für die Abgabe – aus genau den Texten, die abgegeben werden (je Aufgabe ein JPEG als data:-URL oder null)
+async function wippeImagesOf(texts) {
+  const out = [];
+  for (let i = 0; i < texts.length; i++) {
+    const t = S.tas[i];
+    out.push(t && t._kind === "wippe" && String(texts[i] || "").trim() ? await wippeJpeg(wippeItems(texts[i]), t.q).catch(() => null) : null);
+  }
+  return out;
+}
+// ohne die Bilder der Wippen (die Textform bleibt): wenn die Abgabe sonst zu groß wäre
+const dropWippeImages = (payload) => {
+  let n = 0;
+  for (const a of Array.isArray(payload.answers) ? payload.answers : []) if (a && a.wippe) { delete a.photo; delete a.wippe; n++; }
+  return n > 0;
+};
 /* Tabelle ↔ Text (cellText, tableText, tableRows): im Block TYPING oben, damit der Unit-Test die Tippzeit-Spiegel gegen sie prüft */
 /* Weltkarte ↔ Text: je zugeordneter Karte „Bezeichnung → Land“ in der Reihenfolge der Zuordnung, zuletzt „Zugeordnet: x von n“ */
 const MAP_ARROW = " → ";
@@ -6541,7 +6619,7 @@ async function openEditor(fromPerson) {
   $("ed-title").textContent = sh.title;
   $("sheet-title").textContent = sh.title;
   $("sheet-meta").textContent = `${sh.tasks.length} ${sh.tasks.length === 1 ? "Aufgabe" : "Aufgaben"}` + (esc ? ` · Finale des Escape-Rooms „${sh.escape.name}“` : "") +
-    " · Schreibe deine Antwort jeweils in das Feld unter der Aufgabe." + (sheetPhotoCount(sh) ? " Bei einer Foto-Aufgabe nimmst du ein Foto auf, wählst ein Bild aus oder zeichnest direkt auf einer weißen Fläche." : "") + (sheetHasGap(sh) ? " Beim Lückentext füllst du die Lücken direkt im Text." : "");
+    " · Schreibe deine Antwort jeweils in das Feld unter der Aufgabe." + (sheetPhotoCount(sh) ? " Bei einer Foto-Aufgabe nimmst du ein Foto auf, wählst ein Bild aus oder zeichnest direkt auf einer weißen Fläche." : "") + (sheetHasGap(sh) ? " Beim Lückentext füllst du die Lücken direkt im Text." : "") + (sheetWippeCount(sh) ? " Bei einer Argumentationswippe sammelst du Argumente, legst sie auf die Pro- oder Contra-Seite und gewichtest sie." : "");
   $("submit-esc").classList.add("hidden");
   const upd = $("esc-updated"); upd.textContent = ""; upd.classList.add("hidden");
   renderDraftCode();   // Zwischenstand-Code einer früheren Bearbeitung weg (der dieser Bearbeitung folgt unten)
@@ -9966,10 +10044,12 @@ async function makeSolutionsPdf(sub) {
     const a = answers[i] || {}, fin = gapReadable(gp, typeof a.final === "string" ? a.final : "");
     const fb = failed && !NO_AI_KINDS.has(kind) && Array.isArray(sub.feedback) && sub.feedback[i] ? normFb(sub.feedback[i]) : null;
     const rf = fb2 && !NO_AI_KINDS.has(kind) && fb2.results[i] ? normFb(fb2.results[i]) : null;
-    const pts = sol && sol.checklist && Array.isArray(sol.checklist.points) && Array.isArray(sol.checklist.points[i]) && kind !== "gap" && kind !== "map" ? sol.checklist.points[i] : [];
-    const model = !sol ? "" : kind === "gap" ? solGapText(gp, sol.gaps && sol.gaps[i]) : kind === "map" ? solMapLines(sol.maps && sol.maps[i]).join("\n")
+    const own = sol && sol.checklist && Array.isArray(sol.checklist.points) && Array.isArray(sol.checklist.points[i]) && kind !== "gap" && kind !== "map" ? sol.checklist.points[i] : [];
+    // Argumentationswippe: die festen Punkte (Block WIPPE) stehen immer davor; eine Musterlösung gibt es nicht
+    const pts = kind === "wippe" ? (failed ? [] : WIPPE_FIXED.concat(own.slice(0, WIPPE_LIMITS.ownPoints))) : own;
+    const model = !sol || kind === "wippe" ? "" : kind === "gap" ? solGapText(gp, sol.gaps && sol.gaps[i]) : kind === "map" ? solMapLines(sol.maps && sol.maps[i]).join("\n")
       : sol.solution && Array.isArray(sol.solution.texts) ? String(sol.solution.texts[i] || "") : "";
-    return { kind, fin, fb, rf: rf && hasAiPoints(rf) ? rf : null, pts, model, photo: kind === "photo" ? cleanPhoto(a.photo) : null, drawn: a.drawn === true };
+    return { kind, fin, fb, rf: rf && hasAiPoints(rf) ? rf : null, pts, model, photo: kind === "photo" || kind === "wippe" ? cleanPhoto(a.photo) : null, drawn: a.drawn === true };
   });
   const hasAi = items.some((it) => !!it.rf || (it.fb && hasAiPoints(it.fb)));
   // Kopf
@@ -10006,6 +10086,11 @@ async function makeSolutionsPdf(sub) {
       if (it.photo) { try { bytes = photoBytes(it.photo); info = jpegInfo(bytes); } catch (e) { info = null; } }
       if (it.photo && pdfPhotoOk(info)) pg.image(pg.addImage(bytes, info), pg.TW - 20, 330, { fill: SOL_PDF_RGB.answer });
       else pg.panel([{ str: it.photo ? "[Foto – kann in dieser Datei nicht angezeigt werden]" : it.fin.trim() && it.fin !== PHOTO_TEXT ? it.fin : "(kein Foto)", size: 11 }], { fill: SOL_PDF_RGB.answer });
+    } else if (it.kind === "wippe" && it.photo) {   // Argumentationswippe: ihr Bild (bei der Abgabe erstellt), darunter die Argumente als Text
+      let info = null, bytes = null;
+      try { bytes = photoBytes(it.photo); info = jpegInfo(bytes); } catch (e) { info = null; }
+      if (pdfPhotoOk(info)) { pg.image(pg.addImage(bytes, info), pg.TW - 20, 330, { fill: SOL_PDF_RGB.answer }); gap(4); }
+      pg.panel([{ str: it.fin.trim() ? it.fin : "(leer)", size: 10, color: it.fin.trim() ? "0 0 0" : "0.4 0.4 0.4" }], { fill: SOL_PDF_RGB.answer });
     } else pg.panel([{ str: it.fin.trim() ? it.fin : "(leer)", size: 11, color: it.fin.trim() ? "0 0 0" : "0.4 0.4 0.4" }], { fill: SOL_PDF_RGB.answer });
     if (it.fb && (hasAiPoints(it.fb) || it.fb.note)) {   // nur gescheiterte Abgabe: die letzte KI-Prüfung
       gap(8);
@@ -11248,15 +11333,17 @@ async function sendFirstAttempt() {
 /* Nutzlast verschlüsseln; wäre der Umschlag für den Server zu groß, erst ohne Tippzeiten ({v:1, omitted:"too_large"}), dann – bei einem
    Escape-Room-Finale – ohne die Fehler-Einzelheiten aus dem Raum (escTrim): eine Abgabe scheitert nie an den Tippzeiten oder den Daten aus
    dem Raum. Fehler beim Verschlüsseln → ApiError("crypto"). pub: der öffentliche Schlüssel der Lehrkraft (vom Blatt). Grenze wie beim
-   Server: bei einem Blatt mit Foto-Aufgabe PHOTO_ENV_MAX (die Fotos stecken in der Abgabe), sonst TT_ENV_MAX. Ist eine Abgabe mit Fotos
-   danach noch zu groß (sehr lange Texte), geht sie gar nicht erst los (ApiError too_large – die Meldung bittet ums Kürzen). */
+   Server: bei einem Blatt mit Foto-Aufgabe oder Argumentationswippe PHOTO_ENV_MAX (Fotos und Bilder der Wippen stecken in der Abgabe), sonst
+   TT_ENV_MAX; zuletzt fallen die Bilder der Wippen weg (die Textform bleibt). Ist eine Abgabe mit Fotos danach noch zu groß (sehr lange Texte),
+   geht sie gar nicht erst los (ApiError too_large – die Meldung bittet ums Kürzen). */
 async function sealPayload(payload, pub = S.pub) {
-  const max = sheetPhotoCount(S.sheet) ? PHOTO_ENV_MAX : TT_ENV_MAX;
+  const max = sheetPhotoCount(S.sheet) || sheetWippeCount(S.sheet) ? PHOTO_ENV_MAX : TT_ENV_MAX;
   let env;
   try {
     env = await Crypto.seal(pub, payload);
     if (!ttEnvelopeFits(env, max) && ttHasData(payload.typing)) { payload.typing = { v: 1, omitted: "too_large" }; env = await Crypto.seal(pub, payload); }
     if (!ttEnvelopeFits(env, max) && escHasDetails(payload.escape)) { payload.escape = escTrim(payload.escape); env = await Crypto.seal(pub, payload); }
+    if (!ttEnvelopeFits(env, max) && dropWippeImages(payload)) env = await Crypto.seal(pub, payload);   // Wippen dann nur als Text
   } catch (e) { throw new ApiError("crypto"); }
   const photos = Array.isArray(payload.answers) && payload.answers.some((a) => a && a.photo);
   if (photos && !ttEnvelopeFits(env, max)) throw new ApiError("too_large", "", 413);
@@ -11273,6 +11360,7 @@ async function sendSealed(payload, bodyOf, pub = S.pub) {
       const big = e instanceof ApiError && (e.code === "too_large" || e.code === "too_many_submissions" || e.status === 413);
       if (big && ttHasData(payload.typing)) { payload.typing = { v: 1, omitted: "too_large" }; continue; }
       if (big && escHasDetails(payload.escape)) { payload.escape = escTrim(payload.escape); continue; }
+      if (big && dropWippeImages(payload)) continue;
       throw e;
     }
   }
@@ -11457,15 +11545,17 @@ async function submitAll() {
     }
     ttFollowStored();   // Widerspruch aus einem anderen Tab mit demselben Stand gilt auch für diese Abgabe
     const now = answersNow();   // Antworten und Tippzeiten im selben Moment
+    const wimg = await wippeImagesOf(now.texts);   // Argumentationswippen: ihr Bild (aus genau diesen Texten)
     const payload = {
       v: 1, stage: "final", sheetCode: S.code, sheetTitle: S.sheet.title,
       tids: S.sheet.tids, sv: S.sheet.version,   // zu welchen Aufgaben (feste Kennungen) und welcher Fassung des Blattes die Antworten gehören (SHEETV)
       person: personOut(S.person),
       // Antwortart Foto: final = PHOTO_TEXT, dazu photo = das Foto (JPEG als data:-URL) – nur in der Abgabe, nie im Erstversuch.
       // Aufgaben ohne eigenes KI-Feedback: erste Fassung = abgegebene, feedback[i] null
-      // Zeichnung (Block DRAW): photo wie ein Foto, dazu drawn = true
+      // Zeichnung (Block DRAW): photo wie ein Foto, dazu drawn = true; Argumentationswippe (Block WIPPE): photo = Bild der Wippe, dazu wippe = true
       answers: now.texts.map((fin, i) => Object.assign({ first: withFb && S.first[i] != null ? S.first[i] : fin, final: fin },
-        S.tas[i] && S.tas[i]._kind === "photo" && S.tas[i].photo ? Object.assign({ photo: S.tas[i].photo }, S.tas[i].drawState ? { drawn: true } : null) : null)),
+        S.tas[i] && S.tas[i]._kind === "photo" && S.tas[i].photo ? Object.assign({ photo: S.tas[i].photo }, S.tas[i].drawState ? { drawn: true } : null) : null,
+        wimg[i] ? { photo: wimg[i], wippe: true } : null)),
       feedback: withFb ? S.feedback.map(fbOut) : null,
       feedbackAt: withFb ? S.feedbackAt : null, submittedAt: new Date().toISOString()
     };
@@ -11604,7 +11694,8 @@ $("submit-esc-pdf").addEventListener("click", async () => {
     const texts = S.tas.map((t) => t.value), withFb = !!S.feedback;   // nur die Texte – nie Tippzeiten
     const sub = { code: S.code, title: S.sheet.title, tasks: S.sheet.tasks.slice(), kinds: S.tas.map((t) => t._kind || "text"), gapParts: gapPartsOf(S.sheet.answers),
       boxes: S.sheet.boxes || [], person: personOut(S.person),
-      answers: texts.map((fin, i) => Object.assign({ first: withFb && S.first && S.first[i] != null ? S.first[i] : fin, final: fin }, S.tas[i]._kind === "photo" && S.tas[i].photo ? { photo: S.tas[i].photo } : null)),
+      answers: await (async () => { const wimg = await wippeImagesOf(texts);
+        return texts.map((fin, i) => Object.assign({ first: withFb && S.first && S.first[i] != null ? S.first[i] : fin, final: fin }, S.tas[i]._kind === "photo" && S.tas[i].photo ? { photo: S.tas[i].photo } : null, wimg[i] ? { photo: wimg[i] } : null)); })(),
       feedback: withFb ? S.feedback.map(fbOut) : null, checked: S.checked, receivedAt: Date.now(), failed: true, sol: null, media: null, escape: { rec: S.escape.rec, name: S.sheet.escape.name } };
     const t = new Date(), stamp = `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`;
     downloadBlob(new Blob([await makeSolutionsPdf(sub)], { type: "application/octet-stream" }), `Escape-Room-${escFileRoom(S.sheet.escape.name)}-Abschluss-${stamp}-nicht-abgegeben.pdf`);
@@ -12547,7 +12638,7 @@ async function liveOpenEditor() {
   $("ed-title").textContent = sh.title;
   $("sheet-title").textContent = sh.title;
   $("sheet-meta").textContent = `${sh.tasks.length} ${sh.tasks.length === 1 ? "Aufgabe" : "Aufgaben"} · Schreibe deine Antwort jeweils in das Feld unter der Aufgabe.` +
-    (sheetPhotoCount(sh) ? " Bei einer Foto-Aufgabe nimmst du ein Foto auf, wählst ein Bild aus oder zeichnest direkt auf einer weißen Fläche." : "") + (sheetHasGap(sh) ? " Beim Lückentext füllst du die Lücken direkt im Text." : "");
+    (sheetPhotoCount(sh) ? " Bei einer Foto-Aufgabe nimmst du ein Foto auf, wählst ein Bild aus oder zeichnest direkt auf einer weißen Fläche." : "") + (sheetHasGap(sh) ? " Beim Lückentext füllst du die Lücken direkt im Text." : "") + (sheetWippeCount(sh) ? " Bei einer Argumentationswippe sammelst du Argumente, legst sie auf die Pro- oder Contra-Seite und gewichtest sie." : "");
   $("submit-esc").classList.add("hidden");
   const upd = $("esc-updated"); upd.textContent = ""; upd.classList.add("hidden");
   renderDraftCode();
@@ -12694,6 +12785,8 @@ function answerSpecDom(code, spec, cards) {
       h("tbody", null, Array.from({ length: spec.rows }, (_, r) => h("tr", null, spec.columns.map((_, k) => (preLocked(spec.cells, r, k) ? h("td", { class: "tpre", text: spec.cells[r][k] }) : h("td"))))))])]) : null]);
   if (spec.type === "photo") return h("div", { class: "ansinfo" }, [h("span", { class: "task-label", text: "Antwortart: Foto oder Zeichnung" }), h("p", { text: PHOTO_SPEC_TEXT })]);
   if (spec.type === "gap") return gapSpecDom(spec);
+  if (spec.type === "wippe") return h("div", { class: "ansinfo" }, [h("span", { class: "task-label", text: "Antwortart: Argumentationswippe" }),
+    h("p", null, ["Urteilsfrage: ", h("b", { text: spec.q })]), h("p", { text: WIPPE_SPEC_TEXT })]);
   if (spec.type !== "map") return null;
   const known = new Set((cards || []).map((m) => m.id));
   return h("div", { class: "ansinfo" }, [h("span", { class: "task-label", text: `Antwortart: Weltkarten-Zuordnung (${spec.items.length} ${spec.items.length === 1 ? "Karte" : "Karten"})` }),
@@ -13040,7 +13133,7 @@ async function loadSubs() {
             : { vorname: cut(p.person.vorname, 20), nachname: cut(p.person.nachname, 20), geburtsdatum: cut(p.person.geburtsdatum, 10), klasse: cut(p.person.klasse, 20) };
           // Antwortart Foto: photo nur als geprüftes JPEG (data:-URL, höchstens PHOTO_DATA_MAX Zeichen) – sonst entfällt es
           p.answers = p.answers.slice(0, 30).map((a) => Object.assign({ first: cut(a && a.first, MAX_ANSWER + 100), final: cut(a && a.final, MAX_ANSWER + 100) },
-            a && cleanPhoto(a.photo) ? Object.assign({ photo: a.photo }, a.drawn === true ? { drawn: true } : null) : null));   // drawn: gezeichnet (Block DRAW)
+            a && cleanPhoto(a.photo) ? Object.assign({ photo: a.photo }, a.drawn === true ? { drawn: true } : null, a.wippe === true ? { wippe: true } : null) : null));   // drawn: gezeichnet (Block DRAW); wippe: Bild der Argumentationswippe
           // Tippzeiten: nur geprüfte Base64-Form (dekodiert wird erst beim Aufklappen); ein Fehler kostet nur die Messung, nie den Eintrag
           try { p.typing = ttCleanPayload(p.typing, p.answers); } catch (e) { p.typing = null; }
           // je Aufgabe normalisiert oder null (KI-Feedback nur zu einzelnen Aufgaben); ganz ohne Rückmeldung null; Zeitpunkte je Aufgabe gekappt
@@ -13242,11 +13335,12 @@ function teacherSolutionsName(s) {
 /* Antwortart Foto in den Details: Vorschau (Klick vergrößert), Größe und „Foto herunterladen“ – Datei „Feibeitsblatt-Foto-K7Q-M4X-8b-MaxMu-
    Aufgabe-2.jpg“ (wie teacherSolutionsName: Klasse und Kürzel, nie der Geburtstag). photo ist in loadSubs geprüft (cleanPhoto); nur DOM-APIs. */
 function teacherPhotoName(s, n, drawn) {
-  return teacherSolutionsName(s).replace(/^Feibeitsblatt-Loesungen-/, drawn ? "Feibeitsblatt-Zeichnung-" : "Feibeitsblatt-Foto-").replace(/-\d{4}-\d{2}-\d{2}\.pdf$/, `-Aufgabe-${n}.jpg`);
+  return teacherSolutionsName(s).replace(/^Feibeitsblatt-Loesungen-/, drawn === "wippe" ? "Feibeitsblatt-Wippe-" : drawn ? "Feibeitsblatt-Zeichnung-" : "Feibeitsblatt-Foto-").replace(/-\d{4}-\d{2}-\d{2}\.pdf$/, `-Aufgabe-${n}.jpg`);
 }
 // drawn: die Schüler:in hat das Bild auf der Zeichenfläche gezeichnet (Block DRAW) – dann heißt es überall „Zeichnung“
+// drawn === "wippe": das Bild einer Argumentationswippe (bei der Abgabe erstellt, Block WIPPE)
 function photoDetailDom(s, photo, n, drawn) {
-  const inf = photoInfo(photo), what = drawn ? "Zeichnung" : "Foto";
+  const inf = photoInfo(photo), what = drawn === "wippe" ? "Argumentationswippe" : drawn ? "Zeichnung" : "Foto";
   const img = h("img", { class: "dphoto-img", alt: "", src: photo, width: inf.w || null, height: inf.h || null, decoding: "async" });
   const view = h("button", { type: "button", class: "photo-view dphoto-view", "aria-label": `${what} zu Aufgabe ${n} – vergrößern` }, [img]);
   view.addEventListener("click", () => openLightbox(photo, `${what} zu Aufgabe ${n}`, view));
@@ -13378,6 +13472,7 @@ function buildDetail(s, older) {
       tasks[i] ? teacherImgs(T.sel, tasks[i].images, i + 1) : null,
       tasks[i] ? teacherFiles(T.sel, tasks[i].files, i + 1) : null,
       cmp,
+      spec.type === "wippe" && a && a.photo && a.wippe ? photoDetailDom(s, a.photo, i + 1, "wippe") : null,   // Bild der Wippe (bei der Abgabe erstellt)
       ty.line ? ttLineDom("dtt", ttCutNote(ty.line, info.cut)) : null,
       f && !isPhoto ? fbEl : null,   // Foto: die Schüler:innen sahen dazu kein KI-Feedback
       fb2El
@@ -13641,6 +13736,7 @@ async function sheetPdfData(code, sheet, onStep) {
       ...boxFields(gaps, i, list.length) };   // Infokästen davor (bei der letzten auch danach) – nur, wenn vorhanden
     if (spec.type === "table") task.answer = Object.assign({ type: "table", columns: spec.columns, rows: spec.rows }, spec.cells ? { cells: spec.cells } : null);
     if (spec.type === "photo") task.answer = { type: "photo" };
+    if (spec.type === "wippe") task.answer = { type: "wippe", q: spec.q };   // Argumentationswippe: nur die Urteilsfrage
     if (spec.type === "gap") task.answer = Object.assign({ type: "gap", mode: spec.mode, parts: spec.parts, gaps: spec.gaps.map((g) => (g.alts.length ? { a: g.a, alts: g.alts } : { a: g.a })) },
       spec.extra.length ? { extra: spec.extra } : null);   // Lückentext samt Lösungen (die Sicherung enthält ohnehin die Vorschläge für die Checkliste)
     if (spec.type === "map") task.answer = { type: "map", map: "world", items: spec.items.map((it) => Object.assign({ id: it.id, label: it.label }, it.hint ? { hint: it.hint } : null,
@@ -13737,6 +13833,9 @@ async function makeSheetPdf(rec, blobs, shows) {
     if (an && an.type === "photo") {
       gap(8);
       para("Antwortart: Foto oder Zeichnung – die Schüler:innen nehmen ein Foto auf, wählen ein Bild aus oder zeichnen auf einer weißen Fläche (nie an eine KI)", 10.5, true, { color: "0.35 0.35 0.35" });
+    } else if (an && an.type === "wippe") {
+      gap(8);
+      para("Antwortart: Argumentationswippe – Urteilsfrage: „" + an.q + "“", 10.5, true, { color: "0.35 0.35 0.35" });
     } else if (an && an.type === "gap") {
       gap(8);
       para(`Antwortart: Lückentext ${GAP_MODE_TEXT[an.mode]} – Lösungen in eckigen Klammern, weitere richtige Wörter durch „|“ getrennt:`, 10.5, true, { color: "0.35 0.35 0.35" });
@@ -14053,7 +14152,10 @@ const CK_LIMIT_HINT = `Höchstens ${CHECK_POINTS} Punkte, je höchstens ${CHECK_
 const CK_GAP_NOTE = "Lückentext: Jede Lücke ist ein Punkt – die KI prüft die Lücken anhand Ihrer Lösungen. Eine Checkliste brauchen Sie hier nicht.";
 const CK_MAP_NOTE = "Weltkarten-Zuordnung: Die Schüler:innen prüfen ihre Zuordnungen direkt auf der Karte – eine Checkliste gibt es hier nicht.";
 const CK_PHOTO_NOTE = "Foto oder Zeichnung: Die Punkte stehen nur in der Lösungs-PDF – Fotos gehen nie an eine KI, ein KI-Feedback gibt es dazu nicht.";
-const ckEditable = (t) => ["text", "table", "photo"].includes(cleanAnswer(t && t.answer).type);   // = ckTask im Worker
+const ckEditable = (t) => ["text", "table", "photo", "wippe"].includes(cleanAnswer(t && t.answer).type);   // = ckTask im Worker, dazu die Wippe (eigene Punkte hinter den festen)
+const CK_WIPPE_NOTE = "Argumentationswippe: Diese drei Punkte prüft das KI-Feedback immer (die ersten beiden zählt Feibeitsblatt selbst, die persönliche Gewichtung nie). " +
+  "Darunter können Sie höchstens " + WIPPE_LIMITS.ownPoints + " eigene Punkte ergänzen, z. B. ein Argument, das nicht fehlen sollte.";
+const ckMaxOf = (t) => (cleanAnswer(t && t.answer).type === "wippe" ? WIPPE_LIMITS.ownPoints : CHECK_POINTS);   // = validateChecklist im Worker
 const CK_FAIL_TAIL = "Sie können die Punkte selbst eintragen, Claude fragen („Mit Claude schreiben“) oder es später erneut versuchen.";
 /* Claude statt der KI des Feibeitsblatts (Wunsch der Lehrkraft vom 03.12.2026): Checkliste und Lösungsteil schreibt Claude in claude.ai über
    Unterricks (Connector „Unterricks“); die Lehrkraft bestätigt dort, Unterricks speichert per PUT mit by:"claude". Die KI des Feibeitsblatts
@@ -14116,7 +14218,7 @@ function renderCkEditor(list, prefill) {
         h("p", { class: "fhint", text: type === "gap" ? CK_GAP_NOTE : CK_MAP_NOTE })]));
       return;
     }
-    const ta = h("textarea", { class: "grow ckpoints", id: "ck-" + n, rows: "3", spellcheck: "true", "aria-describedby": "ck-hint-" + n });
+    const ta = h("textarea", { class: "grow ckpoints", id: "ck-" + n, rows: "3", spellcheck: "true", "aria-describedby": (type === "wippe" ? "ck-fixed-" + n + " " : "") + "ck-hint-" + n });
     ta.value = pts.join("\n");
     ta.addEventListener("input", () => { ckDirty = true; ta.classList.remove("invalid"); ta.removeAttribute("aria-invalid"); autoGrow(ta); });
     box.appendChild(h("div", { class: "cktask" }, [
@@ -14125,9 +14227,11 @@ function renderCkEditor(list, prefill) {
       (CK.stale || []).includes(n) ? h("p", { class: "ckstale", text: "Neu oder inhaltlich geändert (Live-Bearbeiten) – bitte prüfen und neu bestätigen; bis dahin gibt es zu dieser Aufgabe kein KI-Feedback." }) : null,   // Live-Bearbeiten: neu zu bestätigen
       // Ihre Vorschläge zum Vergleich, sobald etwas anderes im Feld steht (Vorschlag, gespeicherte Checkliste)
       list && sugg.length ? h("p", { class: "cksugg", id: "ck-sugg-" + n }, [h("b", { text: "Ihre Vorschläge: " }), sugg.join(" · ")]) : null,
-      h("label", { for: "ck-" + n, text: `Punkte der Checkliste zu Aufgabe ${n} – eine Zeile je Punkt` }),
+      type === "wippe" ? h("div", { class: "ckfixed", id: "ck-fixed-" + n }, [h("p", { class: "fhint", text: CK_WIPPE_NOTE }),
+        h("ul", { class: "ckfixed-ul" }, WIPPE_FIXED.map((x) => h("li", { text: x })))]) : null,
+      h("label", { for: "ck-" + n, text: type === "wippe" ? `Eigene Punkte der Checkliste zu Aufgabe ${n} (freiwillig) – eine Zeile je Punkt` : `Punkte der Checkliste zu Aufgabe ${n} – eine Zeile je Punkt` }),
       ta,
-      h("p", { class: "fhint", id: "ck-hint-" + n, text: (type === "photo" ? CK_PHOTO_NOTE + " " : "") + CK_LIMIT_HINT })
+      h("p", { class: "fhint", id: "ck-hint-" + n, text: (type === "photo" ? CK_PHOTO_NOTE + " " : "") + (type === "wippe" ? `Höchstens ${WIPPE_LIMITS.ownPoints} eigene Punkte, je höchstens ${CHECK_POINT_MAX} Zeichen.` : CK_LIMIT_HINT) })
     ]));
   });
   growAll();
@@ -14146,7 +14250,8 @@ function ckParse() {
       if (seen.has(p.toLowerCase())) continue;
       seen.add(p.toLowerCase()); points.push(p);
     }
-    if (points.length > CHECK_POINTS) return { err: { n, msg: `Aufgabe ${n}: höchstens ${CHECK_POINTS} Punkte.` } };
+    const max = ckMaxOf(CK.sheet.tasks[i]);
+    if (points.length > max) return { err: { n, msg: max < CHECK_POINTS ? `Aufgabe ${n}: höchstens ${max} eigene Punkte.` : `Aufgabe ${n}: höchstens ${CHECK_POINTS} Punkte.` } };
     tasks.push({ n, points });
   }
   return { tasks };
@@ -14515,7 +14620,7 @@ $("ck-save").addEventListener("click", async () => {
 const SOL_TEXT_MAX = 4000, SACHLAGE_MAX = 3000, TERMS_MAX = 8, TERM_MAX = 80, TERM_TEXT_MAX = 600;   // = LIMITS.solutionText, sachlage, terms, term, termText
 let soDirty = false, SO = null;   // SO: {run, loaded, ai, by ("claude"|""), aiReady, final, draft, updatedAt, saving ("put"|"")}
 const soPath = (code) => "/api/teacher/sheets/" + encodeURIComponent(code) + "/solution";
-const soEditable = (t) => !["gap", "map"].includes(cleanAnswer(t && t.answer).type);
+const soEditable = (t) => !["gap", "map", "wippe"].includes(cleanAnswer(t && t.answer).type);   // = solutionTask im Worker
 function soLock(on) {
   ["so-save", "so-regen"].forEach((id) => { $(id).disabled = on; });
   document.querySelectorAll("#so-box textarea, #so-box input").forEach((x) => { x.readOnly = on; });
@@ -14537,7 +14642,7 @@ function renderSoEditor(sol) {
     const n = i + 1, type = cleanAnswer(t.answer).type;
     const head = [h("h3", { text: "Aufgabe " + n }), h("p", { class: "cktext", text: ckShort(t.text, 160) || "–" })];
     if (soEditable(t) && SO && (SO.stale || []).includes(n)) head.push(h("p", { class: "ckstale", text: "Neu oder inhaltlich geändert (Live-Bearbeiten) – bitte prüfen und neu bestätigen; bis dahin fehlt die Musterlösung in der Lösungs-PDF." }));
-    if (!soEditable(t)) { box.appendChild(h("div", { class: "cktask" }, head.concat(h("p", { class: "fhint", text: type === "gap" ? "Lückentext: In der Lösungs-PDF steht der Text mit Ihren Lösungswörtern." : "Weltkarten-Zuordnung: In der Lösungs-PDF stehen die richtigen Zuordnungen." })))); return; }
+    if (!soEditable(t)) { box.appendChild(h("div", { class: "cktask" }, head.concat(h("p", { class: "fhint", text: type === "gap" ? "Lückentext: In der Lösungs-PDF steht der Text mit Ihren Lösungswörtern." : type === "wippe" ? "Argumentationswippe: Eine Musterlösung gibt es hier nicht – die Gewichtung ist persönlich. In der Lösungs-PDF stehen das Bild der Wippe und die Checkliste." : "Weltkarten-Zuordnung: In der Lösungs-PDF stehen die richtigen Zuordnungen." })))); return; }
     const ta = h("textarea", { class: "grow sotext", id: "so-" + n, rows: "4", spellcheck: "true", "aria-describedby": "so-hint-" + n });
     ta.value = sol && Array.isArray(sol.tasks) && sol.tasks[i] ? String(sol.tasks[i].text || "") : "";
     ta.addEventListener("input", () => { soDirty = true; ta.classList.remove("invalid"); ta.removeAttribute("aria-invalid"); autoGrow(ta); });
@@ -14961,7 +15066,7 @@ async function makeAnalogPdf(o) {
     let firstRow = 0;
     for (const [k, sh] of thumbs.entries()) { const [dw, dh] = sizeOf(sh, Math.min(TW, 220), 190); if (k && thumbs.slice(0, k).reduce((x, s2) => x + sizeOf(s2, Math.min(TW, 220), 190)[0] + 10, 0) + dw > TW) break; firstRow = Math.max(firstRow, dh); }
     const firstBlock = thumbs.length ? 10 + firstRow : figs.length ? 10 + sizeOf(figs[0], TW, 330)[1] : mat.length ? 12 + 13 + 14.5
-      : vids.length ? 12 + vids[0].need : files.length ? 10 + 13.5 : spec.type === "table" ? 10 + tableHead(spec).hh + ANALOG_ROW_PT : spec.type === "map" ? 10 + TW * WORLD_MAP.h / WORLD_MAP.w : spec.type === "photo" ? 10 + ANALOG_PHOTO_PT : spec.type === "gap" ? 8 + 2 * 22 : 6 + 3 * ANALOG_LINE_PT + 4;
+      : vids.length ? 12 + vids[0].need : files.length ? 10 + 13.5 : spec.type === "table" ? 10 + tableHead(spec).hh + ANALOG_ROW_PT : spec.type === "map" ? 10 + TW * WORLD_MAP.h / WORLD_MAP.w : spec.type === "photo" ? 10 + ANALOG_PHOTO_PT : spec.type === "gap" ? 8 + 2 * 22 : spec.type === "wippe" ? 8 + 2 * 15 + 10 + 60 + ANALOG_ROW_PT : 6 + 3 * ANALOG_LINE_PT + 4;
     const est = 20 + parasH(paras, 11, 15.2, TW) + firstBlock;
     y += 18;
     if (y + est > MAXY && TOP + est <= MAXY) newPage();
@@ -15013,6 +15118,7 @@ async function makeAnalogPdf(o) {
     else if (spec.type === "map") analogMap(spec, t);
     else if (spec.type === "photo") analogPhoto();
     else if (spec.type === "gap") analogGap(spec);
+    else if (spec.type === "wippe") analogWippe(spec);
     else {
       y += 6;
       if (!fits(3 * ANALOG_LINE_PT + 4)) newPage();   // mindestens 3 Linien auf dieser Seite, die übrigen dürfen weitergehen
@@ -15098,6 +15204,15 @@ async function makeAnalogPdf(o) {
     if (!fits(2 * 22)) newPage();
     const txt = spec.parts.map((p, k) => p + (k < N ? " (" + (k + 1) + ") ________________ " : "")).join("");
     flow(txt.split("\n").map((l) => [run(l)]), 11.5, { lh: 22, color: "0.08 0.08 0.08" });
+  }
+  // Argumentationswippe (Block WIPPE): Urteilsfrage, dann eine Tabelle Pro | Contra zum Eintragen – digital legen die Schüler:innen die Argumente auf die Wippe
+  function analogWippe(spec) {
+    const run = (t, b) => ({ t, b: !!b, i: false, u: false, h: "" });
+    y += 8;
+    if (!fits(2 * 15 + 10 + 60 + ANALOG_ROW_PT)) newPage();
+    flow([[run(WIPPE_TEXT.question + ": ", true), run(spec.q)]], 11, { lh: 15, color: "0.08 0.08 0.08" });
+    flow([[run(WIPPE_ANALOG_HINT)]], 9.5, { lh: 13, color: "0.35 0.35 0.35" });
+    analogTable({ columns: WIPPE_ANALOG_COLS, rows: WIPPE_ANALOG_ROWS });
   }
   // Foto: auf Papier ein Rahmen über die volle Breite – digital nehmen die Schüler:innen ein Foto auf
   function analogPhoto() {
@@ -15428,18 +15543,19 @@ const countryKnown = (id) => worldIndex().byId.has(id);
 function builderAnswer(spec, cards) {
   if (!spec || spec.type === "text") return { type: "text" };
   if (spec.type === "photo") return { type: "photo" };
+  if (spec.type === "wippe") return { type: "wippe", q: spec.q || "" };
   if (spec.type === "gap") return { type: "gap", mode: spec.mode, src: gapSource(spec), extra: (spec.extra || []).join(", ") };   // Schreibweise mit [ ] (Block GAP)
   if (spec.type === "table") return { type: "table", columns: spec.columns.slice(), rows: spec.rows, cells: (spec.cells || []).map((r) => r.slice()) };
   return { type: "map", items: spec.items.map((it) => ({ label: it.label, hint: it.hint || "", img: (it.image && cards && cards.get(it.image)) || null, countries: (it.countries || []).slice(0, ANS_LIMITS.countries) })) };
 }
 function answerEditor(tr, init) {
-  const a = tr._ans = { type: init && (init.type === "table" || init.type === "map" || init.type === "photo" || init.type === "gap") ? init.type : "text",
-    mode: init && (init.mode === "bank" || init.mode === "free") ? init.mode : "", src: (init && init.src) || "", extra: (init && init.extra) || "",
+  const a = tr._ans = { type: init && (init.type === "table" || init.type === "map" || init.type === "photo" || init.type === "gap" || init.type === "wippe") ? init.type : "text",
+    q: (init && init.q) || "", mode: init && (init.mode === "bank" || init.mode === "free") ? init.mode : "", src: (init && init.src) || "", extra: (init && init.extra) || "",
     columns: init && init.columns ? init.columns.slice(0, ANS_LIMITS.columns) : [],
     rows: init && Number.isInteger(init.rows) ? init.rows : 3, cells: ((init && init.cells) || []).map((r) => (Array.isArray(r) ? r.map(String) : [])), items: ((init && init.items) || []).slice(0, ANS_LIMITS.items).map((it) => ({ label: it.label || "", hint: it.hint || "", img: it.img || null, countries: (it.countries || []).slice() })) };
   const dirty = () => { T.builderDirty = true; };
   const sel = h("select", { class: "bans-type" }, [h("option", { value: "text", text: "Textfeld (Vorgabe)" }), h("option", { value: "table", text: "Tabelle" }), h("option", { value: "map", text: "Weltkarten-Zuordnung" }),
-    h("option", { value: "photo", text: "Foto oder Zeichnung" }), h("option", { value: "gap", text: "Lückentext" })]);
+    h("option", { value: "photo", text: "Foto oder Zeichnung" }), h("option", { value: "gap", text: "Lückentext" }), h("option", { value: "wippe", text: "Argumentationswippe" })]);
   sel.value = a.type;
   const lbl = h("label", { class: "anslbl" });
   // Tabelle
@@ -15491,7 +15607,13 @@ function answerEditor(tr, init) {
   gapSrc.addEventListener("input", () => { a.src = gapSrc.value; gapSrc.classList.remove("invalid"); dirty(); gapCheck(); });
   extraIn.addEventListener("input", () => { a.extra = extraIn.value; extraIn.classList.remove("invalid"); dirty(); });
   tr._gapSrc = gapSrc; tr._gapLbl = gapLbl; tr._gapExtra = extraIn; tr._gapExtraLbl = extraLbl;
-  const box = h("div", { class: "bans" }, [lbl, sel, tbl, map, photo, gap]);
+  // Argumentationswippe (Block WIPPE): nur die Urteilsfrage
+  const wq = h("input", { type: "text", class: "bwippe-q", maxlength: String(WIPPE_LIMITS.question), autocomplete: "off", spellcheck: "true", placeholder: "z. B. Ist das Bundesverfassungsgericht zu mächtig?", value: a.q });
+  const wqLbl = h("label", { class: "anslbl minor" });
+  wq.addEventListener("input", () => { a.q = wq.value; wq.classList.remove("invalid"); dirty(); });
+  const wip = h("div", { class: "bans-wippe" }, [wqLbl, wq, h("p", { class: "fhint", text: WIPPE_SPEC_TEXT })]);
+  tr._wippeQ = wq; tr._wippeQLbl = wqLbl;
+  const box = h("div", { class: "bans" }, [lbl, sel, tbl, map, photo, gap, wip]);
   tr._ansSel = sel; tr._ansLbl = lbl; tr._colsLbl = colsLbl; tr._rowsLbl = rowsLbl; tr._colsIn = cols; tr._rowsIn = rowsIn;
   const renderPrev = () => {
     prev.textContent = "";
@@ -15514,8 +15636,8 @@ function answerEditor(tr, init) {
   };
   const sync = () => {
     tbl.classList.toggle("hidden", a.type !== "table"); map.classList.toggle("hidden", a.type !== "map"); photo.classList.toggle("hidden", a.type !== "photo");
-    gap.classList.toggle("hidden", a.type !== "gap");
-    if (tr._solSync) tr._solSync(NO_AI_KINDS.has(a.type) || a.type === "gap" ? a.type : "");
+    gap.classList.toggle("hidden", a.type !== "gap"); wip.classList.toggle("hidden", a.type !== "wippe");
+    if (tr._solSync) tr._solSync(NO_AI_KINDS.has(a.type) || a.type === "gap" || a.type === "wippe" ? a.type : "");
     if (a.type === "gap") gapCheck();
     if (a.type === "table") renderPrev();
     if (a.type === "map") renderItems();
@@ -15608,6 +15730,7 @@ const NO_SOL_TEXT = {
 const NOTE_SOL_TEXT = {
   photo: "Foto oder Zeichnung: Beschreiben Sie, was auf dem Bild zu sehen sein soll. Die Punkte stehen in der Lösungs-PDF; das Bild selbst geht nie an eine KI, ein KI-Feedback gibt es dazu nicht.",
   gap: "Beim Lückentext gibt es keine Checkliste – geprüft wird jede Lücke mit Ihren Lösungen. Optional können Sie hier ergänzen, worauf bei der Prüfung zusätzlich geachtet werden soll – z. B. auf die Rechtschreibung.",
+  wippe: "Argumentationswippe: Die KI prüft immer, ob auf jeder Seite mindestens zwei Argumente liegen und jedes auf der passenden Seite liegt – nie die Gewichtung. Optional: Argumente, die nicht fehlen sollten (höchstens " + WIPPE_LIMITS.ownPoints + " eigene Punkte). Eine Musterlösung gibt es nicht.",
 };
 const GAP_SOL_TEXT = NOTE_SOL_TEXT.gap;
 /* ---------- Blatt-Editor als Schüleransicht (Wunsch der Lehrkraft vom 06.12.2026) ----------
@@ -15711,6 +15834,13 @@ function bAnsView(a, n) {
   if (a.type === "photo") {
     return h("div", { class: "bp-ans" }, [h("p", { class: "bp-photo-none", text: "Noch kein Foto." }), h("div", { class: "bp-row" }, [bpBtn("Foto aufnehmen", true), bpBtn("Bild auswählen")]),
       h("p", { class: "fhint", text: PHOTO_HINT }), h("div", { class: "bp-draw" }, [h("p", { class: "fhint", text: DRAW_HINT }), h("div", { class: "bp-canvas" })])]);
+  }
+  if (a.type === "wippe") {   // Argumentationswippe: Urteilsfrage, leere Wippe, Formular (nicht bedienbar)
+    const q = String(a.q || "").trim();
+    return h("div", { class: "bp-ans bp-wippe" }, [
+      q ? h("p", { class: "wippe-q" }, [h("span", { class: "wippe-qlbl", text: WIPPE_TEXT.question + ": " }), h("b", { text: q })]) : h("p", { class: "bp-err", text: "Bitte tragen Sie die Urteilsfrage der Argumentationswippe ein (mit dem Stift)." }),
+      h("div", { class: "bp-answer", text: WIPPE_TEXT.argLabel + " …" }), h("div", { class: "bp-row" }, [bpBtn(WIPPE_TEXT.weightNone), bpBtn(WIPPE_TEXT.add, true)]),
+      h("div", { class: "wippe-graphic" }, [wippeGraphicSvg([], WIPPE_TEXT.graphic(q))])]);
   }
   if (a.type === "gap") {
     if (!String(a.src || "").trim()) return bEmpty("Noch kein Lückentext – mit dem Stift eintragen.");
@@ -15884,7 +16014,7 @@ function addRow(text, solution, images, material, files, answer, textFmt, videos
   tr._ansSync();
   // Anfangs: leere Aufgabenstellung und leere Vorschläge gleich zum Eintragen offen, alles andere so, wie es die Schüler:innen sehen
   secQ.setOpen(!fmtPlain(serializeMaterial(qEd, { keepIndent: true })));
-  secSol.setOpen(!ta2.value.trim() && tr._ans.type !== "map");
+  secSol.setOpen(!ta2.value.trim() && tr._ans.type !== "map" && tr._ans.type !== "wippe");   // Wippe: eigene Punkte sind freiwillig
   tr._render();
   return tr;
 }
@@ -16012,6 +16142,7 @@ function renumber() {
     tr._rowsIn.id = "br-" + n; tr._rowsLbl.htmlFor = tr._rowsIn.id; tr._rowsLbl.textContent = "Zeilen";
     tr._gapSrc.id = "bg-" + n; tr._gapLbl.htmlFor = tr._gapSrc.id; tr._gapLbl.textContent = "Text mit Lücken";
     tr._gapExtra.id = "bx-" + n; tr._gapExtraLbl.htmlFor = tr._gapExtra.id; tr._gapExtraLbl.textContent = "Ablenker";
+    tr._wippeQ.id = "bw-" + n; tr._wippeQLbl.htmlFor = tr._wippeQ.id; tr._wippeQLbl.textContent = "Urteilsfrage";
     if (tr._ans.type === "map") tr._renderItems();
     tr.querySelector(".up").disabled = at === 0;   // verschoben wird in der ganzen Liste (auch an Infokästen vorbei)
     tr.querySelector(".down").disabled = at === all.length - 1;
@@ -16043,6 +16174,48 @@ $("b-add").addEventListener("click", () => {
   if (taskRowsOf().length >= 30) return;
   const tr = addRow("", ""); growAll(); T.builderDirty = true;
   setTimeout(() => tr._qEd.focus(), 20);
+});
+/* Argumentationswippe mit Bewertungsaufgabe (Block WIPPE): zwei Aufgaben am Ende – die Wippe und die Bewertung (Operator „bewerten“) mit dem
+   Infokasten davor, Vorschlägen für die Checkliste und der Waage als Miniatur (aus WAAGE_SVG als PNG, hochgeladen wie jedes Bild). */
+function wippePanel(open) {
+  $("b-wippe-panel").classList.toggle("hidden", !open); $("b-add-wippe").setAttribute("aria-expanded", String(open));
+  $("b-wippe-err").textContent = "";
+  if (open) { $("b-wippe-q").value = ""; $("b-wippe-q").classList.remove("invalid"); setTimeout(() => $("b-wippe-q").focus(), 20); }
+}
+async function waageImage() {   // die Waage als PNG-Bild des Blatt-Editors (wie ein hochgeladenes Bild, Miniatur rechts)
+  const im = await prepareImage(new File([WAAGE_SVG], "Waage.svg", { type: "image/svg+xml" }), 400);
+  im.mode = "thumb"; im.alt = WAAGE_ALT;
+  return im;
+}
+$("b-add-wippe").addEventListener("click", () => wippePanel($("b-wippe-panel").classList.contains("hidden")));
+$("b-wippe-cancel").addEventListener("click", () => { wippePanel(false); $("b-add-wippe").focus(); });
+$("b-wippe-q").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("b-wippe-go").click(); } });
+$("b-wippe-go").addEventListener("click", async () => {
+  const err = $("b-wippe-err"), qIn = $("b-wippe-q"), q = wippeQ(qIn.value), btn = $("b-wippe-go");
+  err.textContent = "";
+  const fail = (m) => { err.textContent = m; qIn.classList.add("invalid"); qIn.focus(); };
+  if (!q) return fail("Bitte tragen Sie die Urteilsfrage ein.");
+  if (qIn.value.replace(/\s+/g, " ").trim().length > WIPPE_LIMITS.question) return fail(`Die Urteilsfrage ist zu lang (höchstens ${WIPPE_LIMITS.question} Zeichen).`);
+  if (taskRowsOf().length > 28) return fail("Für die beiden Aufgaben ist kein Platz mehr (höchstens 30 Aufgaben je Feibeitsblatt).");
+  if (taskRowsOf().filter((r) => r._ans && r._ans.type === "wippe").length >= WIPPE_LIMITS.tasks) return fail(`Höchstens ${WIPPE_LIMITS.tasks} Argumentationswippen je Feibeitsblatt.`);
+  if (boxRowsOf().length >= BOX_LIMITS.perSheet) return fail(`Für den Infokasten ist kein Platz mehr (höchstens ${BOX_LIMITS.perSheet} je Feibeitsblatt).`);
+  busy(btn, true, "Wird angelegt …");
+  T.preparing = (T.preparing || 0) + 1;
+  let img = null;
+  try { img = await waageImage(); } catch (e) { img = null; }   // ohne Waage geht es auch – die Lehrkraft kann ein eigenes Bild ergänzen
+  finally { T.preparing--; busy(btn, false); }
+  // leere Aufgaben-Zeilen am Ende (ein neues Blatt beginnt mit drei) weichen dem Paar – sonst stünden leere Aufgaben davor
+  const emptyRow = (r) => !!r && !r._box && !r._qEd.textContent.trim() && r._ans.type === "text" && !(r._images || []).length && !(r._files || []).length &&
+    !(r._videos || []).length && !serializeMaterial(r._matEd).length && !r.querySelector("textarea.s:not(.measure)").value.trim();
+  for (let last = $("b-rows").lastElementChild; emptyRow(last); last = $("b-rows").lastElementChild) last.remove();
+  const w = addRow(WIPPE_TASK_TEXT(q), "", [], [], [], { type: "wippe", q });
+  addBoxRow(WIPPE_BOX);
+  const j = addRow(WIPPE_JUDGE_TEXT(q), WIPPE_JUDGE_SOL, img ? [img] : []);
+  T.builderDirty = true; renumber(); growAll();
+  wippePanel(false);
+  setStatus($("b-pub-status"), img ? "Argumentationswippe und Bewertungsaufgabe angelegt – Sie können alles mit den Stiften ändern." :
+    "Argumentationswippe und Bewertungsaufgabe angelegt – die Waage ließ sich in diesem Browser nicht erzeugen; Sie können ein eigenes Bild ergänzen.", img ? "ok" : "bad");
+  setTimeout(() => { const pen = w.querySelector(".bsec-q .bpen") || j.querySelector(".bpen"); if (pen) pen.scrollIntoView({ block: "center" }); (pen || $("b-add-wippe")).focus({ preventScroll: true }); }, 30);
 });
 $("b-title").addEventListener("input", () => { T.builderDirty = true; });
 $("t-new").addEventListener("click", () => openBuilder("", null));
@@ -16317,7 +16490,7 @@ $("b-gen").addEventListener("click", async () => {
   if (T.preparing > 0) { err.textContent = "Einen Moment bitte – ein Bild wird noch verkleinert. Danach erneut auf „Code generieren“ klicken."; return; }
   const tasks = [], uploads = [], cardUps = [];
   let bad = null;
-  let checks = 0, photos = 0, boxK = 0, boxN = 0, pending = [];   // pending: Infokästen vor der nächsten Aufgabe (Block BOX)
+  let checks = 0, photos = 0, wippes = 0, boxK = 0, boxN = 0, pending = [];   // pending: Infokästen vor der nächsten Aufgabe (Block BOX)
   const taskRows = taskRowsOf();
   Array.from($("b-rows").children).forEach((tr) => {
     if (tr._box) {   // Infokasten: Titel und Text prüfen wie der Server; leere entfallen still (wie leere Zeilen)
@@ -16357,6 +16530,13 @@ $("b-gen").addEventListener("click", async () => {
       if (ex.error) { fail(tr._gapExtra, "Lückentext: " + ex.error); tr._gapExtra.classList.add("invalid"); }
       if (!r.error && !ex.error) answer = Object.assign({ type: "gap", mode: ans.mode, parts: r.parts, gaps: r.gaps.map((g) => (g.alts.length ? { a: g.a, alts: g.alts } : { a: g.a })) },
         ex.length ? { extra: ex } : null);
+    } else if (ans.type === "wippe") {   // Argumentationswippe (Block WIPPE): nur die Urteilsfrage
+      wippes++;
+      const wq = wippeQ(ans.q);
+      if (!wq) { fail(tr._wippeQ, "Bitte die Urteilsfrage der Argumentationswippe eintragen."); tr._wippeQ.classList.add("invalid"); }
+      else if (String(ans.q).replace(/\s+/g, " ").trim().length > WIPPE_LIMITS.question) { fail(tr._wippeQ, `Die Urteilsfrage ist zu lang (höchstens ${WIPPE_LIMITS.question} Zeichen).`); tr._wippeQ.classList.add("invalid"); }
+      if (wippes > WIPPE_LIMITS.tasks) fail(tr._ansSel, `Höchstens ${WIPPE_LIMITS.tasks} Argumentationswippen je Feibeitsblatt.`);
+      answer = { type: "wippe", q: wq };
     } else if (ans.type === "photo") {
       photos++;
       if (photos > ANS_LIMITS.photoTasks) fail(tr._ansSel, `Höchstens ${ANS_LIMITS.photoTasks} Aufgaben mit der Antwortart Foto je Feibeitsblatt – die Fotos gehen zusammen mit der Abgabe an Sie.`);
@@ -17170,7 +17350,7 @@ function checkAnnounce(text) {
 }
 function renderChecklist(r) {
   const tasks = (Array.isArray(r.tasks) ? r.tasks : []).slice(0, 30).map((t, i) => ({ n: i + 1, text: t && typeof t.text === "string" ? t.text.slice(0, 4000) : "",
-    points: (t && Array.isArray(t.points) ? t.points : []).filter((p) => typeof p === "string" && p.trim()).slice(0, CHECK_POINTS).map((p) => p.slice(0, CHECK_POINT_MAX)) }));
+    points: (t && t.wippe === true ? WIPPE_FIXED : []).concat((t && Array.isArray(t.points) ? t.points : []).filter((p) => typeof p === "string" && p.trim()).slice(0, t && t.wippe === true ? WIPPE_LIMITS.ownPoints : CHECK_POINTS).map((p) => p.slice(0, CHECK_POINT_MAX))) }));   // Wippe: feste Punkte davor
   CHK.tasks = tasks.filter((t) => t.points.length); CHK.sig = checkSig(tasks);
   const sl = $("chk-sheet");
   sl.textContent = "";

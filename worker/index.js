@@ -1739,7 +1739,9 @@ async function routePublicChecklist(c, codeRaw) {
   if (!s) { await countFailure(c, "lookup_miss"); throw sheetNotFound(); }
   const tasks = parseTasks(s.tasks), fin = checklistOut((firstRow(ck) || {}).final, tasks.length);
   if (!fin) throw new HttpError(404, "no_checklist", MSG.noChecklist);
-  return json({ ok: true, code: s.code, title: s.title, ai: fin.ai, tasks: tasks.map((t, i) => ({ n: i + 1, text: String(t.text || ""), points: ckPoints(fin, i) })) });
+  // Argumentationswippe: wippe = true – die Seite zeigt die festen Punkte (WIPPE_FIXED) vor den eigenen der Lehrkraft
+  return json({ ok: true, code: s.code, title: s.title, ai: fin.ai, tasks: tasks.map((t, i) => Object.assign({ n: i + 1, text: String(t.text || ""), points: ckPoints(fin, i) },
+    checkKind(t, []) === "wippe" ? { wippe: true } : null)) });
 }
 
 /* ---------- Lösungsteil der Lösungs-PDF (Wunsch der Lehrkraft vom 02.12.2026) ----------
