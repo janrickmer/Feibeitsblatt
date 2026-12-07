@@ -7126,7 +7126,7 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam, auch Leerzeic
   await expect(page.locator("#ed-steps-list li[aria-current]")).toHaveCount(1);
   const fb1 = await s.calls((e) => e.path === "/api/feedback");
   expect(fb1).toHaveLength(1);
-  expect(Object.keys(JSON.parse(fb1[0].reqBody)).sort()).toEqual(["answers", "code", "only", "recipients", "tries", "v"]);
+  expect(Object.keys(JSON.parse(fb1[0].reqBody)).sort()).toEqual(["answers", "code", "only", "recipients", "sv", "tries", "v"]);
   expect(JSON.parse(fb1[0].reqBody).answers).toEqual([A1b, A2]);
   expect(fb1[0].reqBody).not.toContain("typing");
 
@@ -8382,7 +8382,7 @@ test("7o Escape-Room-Finale (2): Abgabe mit den Ergebnissen aus dem Raum (versch
   for (const r of (await mockState()).requests.slice(mock0)) for (const x of [...SECRET, "Rohstoff für Polyester", "GLOBUS"]) expect(JSON.stringify(r.messages), x).not.toContain(x);
   const subCalls = (await s.calls((e) => e.path === "/api/submit" && e.status === 200)).map((e) => JSON.parse(e.reqBody));
   expect(subCalls.map((b) => b.stage)).toEqual(["first", "final"]);   // nichts nachgereicht (nach der Abgabe geht nichts an die KI)
-  for (const b of subCalls) expect(Object.keys(b).sort()).toEqual(["attempt", "code", "envelope", "stage"]);
+  for (const b of subCalls) expect(Object.keys(b).sort()).toEqual(b.stage === "final" ? ["attempt", "code", "envelope", "stage", "sv"] : ["attempt", "code", "envelope", "stage"]);   // sv: Stand des Blattes (Live-Bearbeiten)
   const firstP = await openEnvelope(priv, subCalls.find((b) => b.stage === "first").envelope);
   const finalP = await openEnvelope(priv, subCalls.find((b) => b.stage === "final").envelope);
   for (const p of [firstP, finalP]) {
@@ -9194,7 +9194,7 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await expectOnlyTtShort(page, "Schreibbereich nach dem KI-Feedback zu Aufgabe 1");
   posts = await fbPosts(s);
   expect(posts.map((p) => p.status)).toEqual([429, 200]);
-  expect(Object.keys(posts[1].body).sort()).toEqual(["answers", "code", "only", "recipients", "tries", "v"]);
+  expect(Object.keys(posts[1].body).sort()).toEqual(["answers", "code", "only", "recipients", "sv", "tries", "v"]);
   expect(posts[1].body).toMatchObject({ code, answers: [ANS.a1, "", "", "", "", ""], only: [1], v: 2, tries: [1, 0, 0, 0, 0, 0] });   // nur diese Antwort, die übrigen ""
   let ms = await mockRequests("check");
   expect(ms).toHaveLength(1);
