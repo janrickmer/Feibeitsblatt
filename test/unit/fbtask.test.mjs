@@ -131,7 +131,7 @@ test("fbtask: Bildschirm – Buttons je Aufgabe (auch Lückentext), Ablauf-Kaste
   assert.ok(dom.includes('class: "btn ghost small fbtbtn", id: "fbt-btn-" + n, text: FBT_LABEL, "aria-label": ckBtnAria(n, 0, 1)'));
   assert.ok(dom.includes('class: "status fbt-stat", id: "fbt-st-" + n, role: "status", "aria-live": "polite"'));
   assert.ok(!dom.includes("ltbtn"));   // eigene Klasse (E2E zählt die Buttons der Rechtschreibprüfung)
-  assert.ok(body("function buildTasks() {", "\n}\n").includes("const fbt = perTask && (isText || spec.type === \"table\" || spec.type === \"gap\") && S.sheet.aiTasks.includes(n) ? fbtDom(n) : null;"));
+  assert.ok(body("function buildTasks() {", "\n}\n").includes("const fbt = perTask && (isText || spec.type === \"table\" || spec.type === \"gap\" || spec.type === \"wippe\") && S.sheet.aiTasks.includes(n) ? fbtDom(n) : null;"));
   assert.ok(body("function renderSteps() {", "\n}\n").includes("const cur = ai ? (S.submitting ? 4 : S.busyFeedback ? 2 : S.feedback ? 3 : 1) : (S.submitting ? 2 : 1);"));
   const rp = body("function renderPrivacy()", 'const full = $("privfull-ed")');
   assert.ok(rp.includes("sie vergleicht sie mit der Checkliste deiner Lehrkraft"));
