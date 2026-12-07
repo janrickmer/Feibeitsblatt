@@ -7,7 +7,8 @@ Infokästen mit Titel, formatiertem Text und zarter Hintergrundfarbe, siehe Info
 Antwort mit der bestätigten Checkliste der Lehrkraft ab – erfüllte Punkte grün mit Haken, fehlende rot mit Sanduhr –, je Aufgabe bis zu 5-mal, beim Lückentext
 3-mal mit Vorsagen; einzeln per „KI-Feedback nur zu dieser Aufgabe“ oder zusammen; nach jeder Prüfung auf Wunsch „Ausführlichere Hinweise“; siehe KI-Feedback als
 Abgleich mit der Checkliste), überarbeiten, verschlüsselt abgeben (danach geht nichts mehr an die KI; die Lösungs-PDF enthält Antworten, Checkliste,
-Musterlösungen, Informationen zur Sachlage, Fachbegriffe und im Anhang das Material, siehe Lösungen nach der Abgabe) → Lehrkräfte-Übersicht (Türcode
+Musterlösungen, Informationen zur Sachlage, Fachbegriffe und im Anhang das Material, siehe Lösungen nach der Abgabe); veröffentlichte Blätter bearbeitet die
+Lehrkraft live, während die Klasse schreibt (siehe Live-Bearbeiten) → Lehrkräfte-Übersicht (Türcode
 1104 + Passwort); nach „Code generieren“ (mit Jahrgangsstufe der Lerngruppe) schreibt Claude über Unterricks eine konkrete Checkliste und den
 Lösungsteil, die die Lehrkraft bestätigt – die KI des Feibeitsblatts nur auf Klick als Notlösung (ohne bestätigte Checkliste kein KI-Feedback zu Text- und
 Tabellenaufgaben; siehe Checkliste und Lösungsteil mit Claude); Blätter lassen sich als PDF-Datei
@@ -51,7 +52,8 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `/sheets`, `/sheets/:code`, `/sheets/:code/submissions`, `/sheets/:code/checklist`, `/sheets/:code/solution`, `/ai`, `/ai/test`, `/privacy` (Pfade
   unter `/api/teacher`; `GET /sheets` und `/sheets/:code` liefern je Blatt `ckOpen` und `solution`, siehe Lösungen nach der Abgabe); öffentlich außerdem
   `GET /api/sheet/:code/checklist` (siehe Analoges Arbeitsblatt), `GET /api/privacy` (siehe Datenschutz-Angaben) und `POST /api/solution` (siehe Lösungen
-  nach der Abgabe).
+  nach der Abgabe). Live-Bearbeiten: `POST`/`DELETE /api/teacher/sheets/:code/edit`, `PUT /api/teacher/sheets/:code`, öffentlich `GET /api/sheet/:code/v`
+  (siehe Live-Bearbeiten veröffentlichter Blätter).
   `DELETE …/sheets/:code/submissions` ohne Body löscht alle Einträge des Blattes, mit JSON `{ids:[…]}` (1–`LIMITS.deleteIds`
   50 positive Ganzzahlen, `validateDeleteIds`; ein Body ohne gültige ids → 400, nie „alle“) nur diese Einträge dieses Blattes
   (eine gebundene Anweisung `… WHERE sheet_code=?1 AND id IN (…)`) → `{deleted}`.
@@ -129,7 +131,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Erstversuch ↔ Abgabe), `submissions.final_env` (nur noch ältere Abgaben: die finale KI-Rückmeldung, vom Server für die Lehrkraft verschlüsselt –
   Umschlag `{v:1, ek, iv, ct}` als JSON-Text wie `envelope`; NULL = keine) und
   `sheets.escape_id`/`escape_name`
-  (Escape-Room-Blatt, NULL = normales Blatt) und `ai_usage.tokens`/`req_limits` per `ensureColumns` (`LATER_COLUMNS`, 8 Spalten; die drei
+  (Escape-Room-Blatt, NULL = normales Blatt), `sheets.version`/`edit_until`/`edit_token` (Live-Bearbeiten, siehe dort) und `ai_usage.tokens`/`req_limits` per `ensureColumns` (`LATER_COLUMNS`, 11 Spalten; die drei
   `PRAGMA table_info` (submissions, sheets, ai_usage) in einem Batch →
   fehlende `ALTER TABLE … ADD COLUMN` in einem Batch, Fehler bei Wettlauf zweier Isolates werden durch erneutes Nachsehen abgefangen).
 - **Erstversuch ↔ Abgabe:** `POST /api/submit` nimmt `{code, envelope, stage?: "first"|"final"|"feedback2", attempt?: 16 Hex, receivedAt?}`
@@ -419,7 +421,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   eines Batches einzeln, Schema schon angelegt): Erfolg im ersten Versuch ≤ 18; je Versuch ≤ 3, dazu Aufräumen (5 Anweisungen),
   Blatt/Einstellungen 2 (Blatt samt bestätigter Checkliste per LEFT JOIN), Sperren 1 je Eintrag, Zählung 3, Verbrauch (ein Upsert je Eintrag),
   Erstattung 3 → höchstens 34 ohne, 45 mit Reserve (Unit-Tests: Erfolg über Workers AI ≤ 18, volle Warteschlangen mit Reserve ≤ 42; jeder Aufruf ≤ 50;
-  Schema-Aufrüstung `ensureColumns` ≤ 12 – drei PRAGMAs, acht ALTERs, Index; `GET /api/sheet/:code` und `GET /api/teacher/ai` je 4). Browser (`requestFeedback`): nur bei `ai_busy` automatisch wiederholen – `FB_TRIES` 5,
+  Schema-Aufrüstung `ensureColumns` ≤ 15 – drei PRAGMAs, elf ALTERs, Index; `GET /api/sheet/:code` und `GET /api/teacher/ai` je 4). Browser (`requestFeedback`): nur bei `ai_busy` automatisch wiederholen – `FB_TRIES` 5,
   `FB_MAX_MS` 4 min, Wartezeit = retryAfter × (1 + 0–30 %) + 0–3 s, ein `setTimeout` auf einen absoluten Zeitpunkt +
   `visibilitychange`, Sekundenzähler in `#fb-wait` (aria-hidden) außerhalb der Live-Region `#fb-status` (beide und `#fb-fallback` direkt unter `#fb-btn`, vor dem
   Datenschutzhinweis `#privacy`/`#privacy-esc`/`#privfull-ed` – E2E 7f prüft die Lage; bei einer Anfrage zu einer Aufgabe stattdessen
@@ -717,7 +719,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Reihenfolge je Aufgabe, deshalb lädt das Frontend nacheinander hoch (`runUploads` mit Lauf-Kennung
   `T.uploadRun`; endet bei Abmeldung; „Zur Übersicht“ ist so lange gesperrt; vorübergehende Fehler stellen weitere
   Bilder derselben Aufgabe zurück und „erneut hochladen“ holt sie nach, endgültige Ablehnungen `PERMANENT_CODES`
-  werden nur gemeldet). Blätter bleiben unveränderlich: Bilder nur beim Anlegen, gelöscht mit dem Blatt; „Als
+  werden nur gemeldet). Bilder beim Anlegen bzw. beim Live-Bearbeiten (dann erst unter `task` 0, siehe dort), gelöscht mit dem Blatt; „Als
   Vorlage verwenden“ lädt sie herunter und wieder hoch. Anzeige: `thumb` = 112 px rechts (`.task.has-thumbs`
   Grid-Areas mit `grid-template-rows:auto 1fr`, mobil als Reihe zwischen Frage und Antwortfeld), `inline` = ≤
   420×300 px zwischen Aufgabenstellung und Antwortfeld; `imgButton` zeigt beim Laden einen Spinner, bei Fehlern
@@ -1171,6 +1173,66 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `.tablew`, `.mapw`, `.photow`, `.gapw`, iframes – Tests zählen sie seitenweit) und sind nicht bedienbar (Spannen statt Knöpfen; nur Links öffnen
   sich in einem neuen Tab). Handy (≤ 640 px): schmalere Innenabstände, ↑/↓/✕ in einer 36 px schmalen Spalte daneben, Miniaturen als Reihe über dem Material, kein waagerechtes Scrollen. Tests: E2E-Helfer `bEdit(page,
   n, part)`/`bDone` (`part` q, mat, vid, file, img, ans, sol, box, title), E2E 7y (`BUILDER_SHOTS_OUT=<Ordner>` speichert Bildschirmfotos).
+- **Live-Bearbeiten veröffentlichter Blätter (Wunsch der Lehrkraft vom 07.12.2026: „Als Lehrkraft soll man veröffentlichte Feibeitsblätter live
+  bearbeiten können. Die Feibeitsblätter der Schüler sollen alle 10 Sekunden nach einer aktualisierten Version des Feibeitsblattes im Hintergrund
+  schauen … Während die Lehrkraft eine Änderung vornimmt, ist das Erhalten von KI-Feedback und auch das Abgeben gesperrt.“; Entscheidungen: alles
+  änderbar, auch Aufgaben; gesperrt vom Öffnen bis zum Veröffentlichen bzw. Abbrechen (ohne Lebenszeichen endet die Sperre nach 2 min); Checkliste und
+  Musterlösung neuer bzw. inhaltlich geänderter Aufgaben neu bestätigen; Abfrage „alle 30 Sekunden, aber nur solange der Tab sichtbar ist und noch nicht
+  abgegeben wurde; dazu sofort beim Zurückkehren in den Tab. Eine winzige Anfrage ohne Inhalte.“):** **Feste Kennungen der Aufgaben** (`tid`,
+  `TID_RE` `[a-z0-9]{1,16}`): Blätter ohne gespeicherte Kennung gelten nach der Stelle („n1“ … „n30“, `tidsOf` in lib.js = `svTids` im Browser) – so
+  liegen auch alle älteren Zwischenstände und Abgaben; erst das Veröffentlichen schreibt `tasks[i].tid` fest, neue Aufgaben bekommen „t“ + 8 Hex.
+  **Stand** `sheets.version` (1, jede veröffentlichte Änderung +1), **Sperre** `edit_until`/`edit_token` (32 Hex, zufällig je Blatt-Editor,
+  `EDIT_TOKEN_RE`; `LIMITS.editLockMs` 2 min). **Server:** `POST /api/teacher/sheets/:code/edit {token, force?, version?}` beginnt bzw. verlängert
+  (Lebenszeichen alle `EDIT_BEAT_MS` 30 s) – fremde, noch laufende Sperre → 409 `edit_busy` mit `until`, `force` übernimmt (Rückfrage „Wird gerade
+  bearbeitet“, „Hier übernehmen“), mit `version` nur solange das Blatt diesen Stand hat, sonst 409 `edit_changed` mit `v` und nichts geändert (so
+  belegt ein altes Fenster das Blatt nach dem Veröffentlichen aus einem anderen nie wieder); eine neue Bearbeitung löscht nie veröffentlichte Uploads
+  einer anderen. `DELETE …/edit {token}` gibt frei (nur mit der eigenen Kennung, löscht deren ungenutzte Uploads; der Browser schickt es auch beim
+  Schließen per `keepalive`). `PUT /api/teacher/sheets/:code {token, version, title, tasks:[{tid?, …wie beim Anlegen, images:[ids], files:[ids]}]}`
+  (`validateSheetEdit`: Prüfung wie beim Anlegen, das Escape-Feld zählt nicht, eine `tid` nur, wenn es sie gab; Bilder/Dateien = die der Aufgabe in
+  ihrer Reihenfolge, schon gespeichert oder für diese Bearbeitung hochgeladen) → 409 `edit_lost` (andere Kennung), `edit_changed` (anderer Stand),
+  400 `media_missing`; sonst ein Batch: Blatt (`version+1`, Sperre weg), Bilder/Dateien nach Aufgabe und Stelle neu zugeordnet (nicht mehr genutzte
+  gelöscht), Checkliste und Lösungsteil per `remapTaskRecord` (folgen der Kennung; `stale` = Nummern neuer und inhaltlich geänderter Aufgaben –
+  `taskFingerprint`: Aufgabenstellung und Material als reiner Text, Vorschläge, Antwortart; Formatierung, Bilder, Videos, Dateien und Infokästen
+  zählen nicht) → `{version, title, taskCount, tids, added, changed, removed, ckStale, solStale, videoCount, boxCount}`; danach stößt er die
+  Live-Räume des Blattes an (`/sync`). Punkte einer Aufgabe in `stale` gelten nicht (kein KI-Feedback – `aiTasks` –, nicht in `/api/solution` bzw. der
+  Lösungs-PDF), bis die Lehrkraft Checkliste bzw. Lösungsteil neu bestätigt (`PUT …/checklist` bzw. `…/solution` mit `sheetVersion` – passt er nicht:
+  409 `edit_changed`; ohne `sheetVersion`, z. B. Unterricks, wie bisher). Uploads während der Bearbeitung: `POST …/images` bzw. `…/files` mit `task: 0`
+  und `edit: <token>` (nur mit gültiger eigener Sperre, sonst 409 `edit_lost`; für Schüler:innen unsichtbar, zählen zu allen Grenzen); nie veröffentlichte
+  räumt `cleanupStatements` nach einem Tag ab (Teil-Indizes `idx_sheet_images_staged`/`idx_sheet_files_staged`). Öffentlich `GET /api/sheet/:code/v`
+  → `{ok, v, editing}` (eine Abfrage, keine Inhalte; unbekannte Codes zählen `lookup_miss`); `GET /api/sheet/:code` liefert dazu `version`, `tids`,
+  `editing`, die Lehrkraft-Routen `version`, `tids`, `editUntil` bzw. je Blatt `editing`, `GET …/checklist` `version`, `/api/solution` `tids`.
+  **Sperre für Schüler:innen** (`sheetGate`): `/api/feedback` (auch Hinweise) und `/api/submit` (stage final) → 409 `sheet_editing` (`MSG.sheetEditing` =
+  `SV_EDITING`), nichts gezählt; schickt die Seite einen anderen Stand (`sv`) bzw. – ältere Seite – keinen, obwohl das Blatt geändert wurde, → 409
+  `sheet_changed` mit `v`. Ein Erstversuch geht immer durch (er trägt `tids`/`sv`). **Browser der Schüler:innen** (Block `/* SHEETV:BEGIN` … `/* SHEETV:END */`,
+  reine Funktionen, `test/unit/sheetv.test.mjs`; Ablauf vor `renderOrphans`): `svStart` beim Öffnen des Schreibbereichs, `svTick` alle `SV_POLL_MS`
+  30 s nur bei `svWanted()` (Schreibbereich, sichtbar, nicht abgegeben) und sofort bei `visibilitychange` → `GET …/v` → `svSeen(v, editing)`:
+  gesperrt → `#sv-lock`/`#sv-lock2` `SV_EDITING` (KI-Feedback, Hinweise und Abgeben gesperrt, schreiben geht), neuer Stand → `svUpdate` (wartet auf
+  laufende Anfrage, Abgabe bzw. Dialog; Felder kurz `readOnly`, `draftRecord(true)` → `useSheet` → `openEditor` mit `importFrom "update"` →
+  `svRemapDraft`: Antworten, erste Fassung, KI-Feedback und Prüfungen folgen der Kennung, eine Antwort zu einer entfernten Aufgabe bzw. bei
+  geänderter Antwortart (`svSpec`) wird zur **früheren Antwort** (`S.svOrphans`, ≤ `SV_ORPHANS_MAX`, im Zwischenstand `orphans`; Abschnitt
+  `#sv-orphans` „Frühere Antworten“ mit `textarea#svo-k` schreibgeschützt und „Frühere Antworten ausblenden“ – nie abgegeben); Ausschnitt und Fokus
+  über die Kennung (`svKeepView`/`svRestoreView`), Hinweis `#sv-note` (`svNoteText`), Markierungen `span.sv-badge` „neu“/„geändert“ (`S.svMarks`).
+  409 `sheet_editing`/`sheet_changed` beim Senden → `svAfterErr` (Sperre bzw. Neuaufbau), Blatt gelöscht → `SV_GONE`. Der Zwischenstand trägt `tids`,
+  `specs`, `sv` (ältere ohne: Stelle); die Nutzlast von Erstversuch und Abgabe `tids` und `sv`. **Live-Gruppenarbeit:** der Raum kennt `sv`/`tids`
+  (`init` beim Anlegen), passt beim `/sync` bzw. beim Verbinden mit neuerem `?sv=` (`liveWsUrl`) seine Schlüssel `a<i>`/`f<i>` per Kennung an
+  (`syncSheet`, `SHEET_LAYOUT_SQL`; gelöschte Aufgaben entfallen – live gibt es keine früheren Antworten) und schließt alle Verbindungen mit 4412; die
+  Geräte bauen per `svLiveRebuild` neu auf (eigene ungespeicherte Eingaben bleiben). **Lehrkraft:** `#t-live-edit` „Live bearbeiten“ in den Blattdetails
+  → `startLiveEdit` (POST edit, frischer `GET` des Blattes, Bilder als Vorschau) → `openBuilder(…, edit=true)`: `#b-h1` „Feibeitsblatt live
+  bearbeiten“, `#b-edit-note` (`editNote`), `#b-set` verborgen (Jahrgangsstufe und Escape-Room nicht änderbar), `#b-gen` „Änderungen veröffentlichen“,
+  `#b-edit-cancel` „Bearbeitung abbrechen“ (`editCancel`, auch `#b-back`), `tr._tid`; `b-gen` → `editPublish` (neue Bilder/Dateien per `uploadOne`
+  mit `edit`, ein Bild mit geänderter Anzeigeart bzw. Beschreibung wird neu hochgeladen, dann PUT; vorher ein laufendes Lebenszeichen abwarten) →
+  Übersicht mit `#t-export-status` „Änderungen veröffentlicht (Fassung n). …“ samt „Bitte bestätigen Sie Checkliste und Musterlösung der Aufgabe(n) …
+  neu …“. Verloren (anderes Fenster, `edit_busy`/`edit_changed` beim Lebenszeichen, `edit_lost` beim PUT) → `editLost`: Hinweis mit „Bearbeitung hier
+  wieder übernehmen“ (`editRetake`, mit `version`; passt der Stand nicht: `EDIT_CHANGED_NOTE`). `logout` und `pagehide` geben frei. Liste: `.editbadge`
+  „wird bearbeitet“, Blattdetails „live geändert (Fassung n)“. Checklisten-/Lösungsteil-Editor: `.ckstale` an Aufgaben in `stale`, Zustandstext „Neu zu
+  bestätigen …“, `sheetVersion` beim Speichern (passt er nicht: „Das Feibeitsblatt wurde inzwischen live geändert. …“). Abgaben: `loadSubs` →
+  `svAlignPayload` (Antworten nach `p.tids` auf die heutigen Aufgaben; `svAdded`, `svGone` nur mit Inhalt) → `svDetailDom` „Dieser Eintrag gehört zu
+  einer früheren Fassung …“; Lösungs-PDF aus der Übersicht und nach der Abgabe über `svAlignSol`. Datenschutztexte für Schüler:innen unverändert (die
+  Abfrage enthält nur den Code; README „Was wohin gesendet wird“). **Bekannte Grenzen:** gecachte ältere Seiten fragen nicht (sie bekommen
+  `sheet_changed` beim Senden); Tab-Drosselung kann Lebenszeichen verzögern (dann endet die Sperre nach 2 min, der nächste Klick merkt es). Tests:
+  lib/worker/live (Sperre, Stand, Veröffentlichen, Zuordnung, `stale`, Sync des Raums), `sheetv.test.mjs`, `liveclient.test.mjs`, E2E 7z (eigenes
+  Blatt, wird gelöscht: Sperre, Verschieben/Ändern/Ergänzen mit Bild, Neuaufbau samt Neuladen, Abgabe der Fassung 1 in der Lehrkraft-Ansicht,
+  zweites Fenster übernimmt, entfernte Aufgabe → frühere Antwort, Checkliste neu bestätigen).
 - **Material zu Aufgaben:** formatierter Lehrkraft-Text je Aufgabe, gespeichert im `tasks`-JSON als `material` =
   Absätze aus Läufen `{t, f?, h?}` (`f` ⊆ `"biu"` in dieser Reihenfolge, `h` = http(s)-Link). **Nie HTML**
   speichern oder rendern: `validateMaterial` (lib.js) normalisiert und prüft (`LIMITS.material` 8000 Zeichen,
@@ -1527,8 +1589,8 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Auftrag (`#ck-aiwarn`) mit 8 langen Tabellenspalten (Kopf 7 pt, Trennung mit „-“)); `ANALOG_PDF_OUT=<Ordner> npm run test:e2e`
   speichert das PDF lokal zum Ansehen (`pdftoppm -r 60 -png`).
 - **Escape-Room-Anbindung (Schnittstelle v1):** Ein Blatt kann das Finale eines Escape-Rooms sein: `escape: {id, name}` (id
-  `[a-z0-9-]{3,60}`, name einzeilig 1–80; `validateEscapeSpec`/`escapeOut` in lib.js, nur beim Anlegen – Blätter bleiben
-  unveränderlich; D1 `sheets.escape_id`/`escape_name` per `ensureColumns`, NULL = normales Blatt; die vorhandenen `SELECT`s lesen nur
+  `[a-z0-9-]{3,60}`, name einzeilig 1–80; `validateEscapeSpec`/`escapeOut` in lib.js, nur beim Anlegen – auch das Live-Bearbeiten
+  ändert es nie; D1 `sheets.escape_id`/`escape_name` per `ensureColumns`, NULL = normales Blatt; die vorhandenen `SELECT`s lesen nur
   zwei Spalten mehr – keine zusätzliche D1-Abfrage, Unit-Test zählt). **Lehrkraft:** Builder `#b-esc` „Feibeitsblatt für einen
   Escape-Room (Finale)“ (`aria-controls`; kein Fokussprung beim Haken – WCAG 3.2.2, die Felder folgen per Tab) mit `#b-esc-name`/`#b-esc-id` und `#b-esc-hint`; `b-gen`
   prüft wie der Server (Fehler „Escape-Room: …“ in `#b-err`, Feld `.invalid` + Fokus), Ergebnis `#b-res-esc` statt `#b-res-normal`

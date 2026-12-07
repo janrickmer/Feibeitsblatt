@@ -213,6 +213,9 @@ test("live: Adresse des WebSockets – dieselbe Herkunft (ws/wss) bzw. die Worke
   assert.equal(L.liveWsUrl("", { protocol: "https:", host: "feibeitsblatt.feindt.workers.dev" }, "K7QM4X", room), "wss://feibeitsblatt.feindt.workers.dev/api/live/ws?code=K7QM4X&room=" + room);
   assert.equal(L.liveWsUrl("https://feibeitsblatt.feindt.workers.dev", { protocol: "https:", host: "feibeitsblatt.janrickmer.de" }, "K7QM4X", room),
     "wss://feibeitsblatt.feindt.workers.dev/api/live/ws?code=K7QM4X&room=" + room);
+  // Live-Bearbeiten: kennt die Seite einen neueren Stand des Blattes als 1, nennt sie ihn – der Raum passt sich dann an (sonst nie eine D1-Abfrage)
+  assert.equal(L.liveWsUrl("", { protocol: "https:", host: "x.example" }, "K7QM4X", room, 3), "wss://x.example/api/live/ws?code=K7QM4X&room=" + room + "&sv=3");
+  for (const sv of [1, 0, -2, 1.5, "4", null]) assert.equal(L.liveWsUrl("", { protocol: "https:", host: "x.example" }, "K7QM4X", room, sv), "wss://x.example/api/live/ws?code=K7QM4X&room=" + room);
   // die Adresse des Workers steht mit wss:// in der Content-Security-Policy (GitHub Pages)
   const worker = html.match(/window\.FEIBEITSBLATT_WORKER = "(https:\/\/[^"]+)"/)[1];
   assert.ok(html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/)[1].includes(" " + worker.replace(/^https/, "wss") + ";"));

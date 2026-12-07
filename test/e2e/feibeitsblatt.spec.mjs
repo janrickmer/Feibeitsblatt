@@ -1816,7 +1816,7 @@ test("2 Schüler:in A: Code → Einzelarbeit → Angaben → Schreiben, Einfüge
   expect(fbReq).toHaveLength(1);
   expect(fbReq[0].status).toBe(200);
   const sent = JSON.parse(fbReq[0].reqBody);
-  expect(sent).toEqual({ code: S.code, answers: A.first, recipients: ["custom:" + aiProvider], only: [1, 2, 3], v: 2, tries: [1, 1, 1] });   // recipients = Empfänger, über die informiert wurde
+  expect(sent).toEqual({ code: S.code, answers: A.first, recipients: ["custom:" + aiProvider], only: [1, 2, 3], v: 2, tries: [1, 1, 1], sv: 1 });   // recipients = Empfänger, über die informiert wurde
   const ms = await mockState();
   expect(ms.requests.map((r) => r.kind)).toEqual(["check"]);
   const prompt = JSON.stringify(ms.requests[0].messages);
@@ -1884,7 +1884,7 @@ test("2 Schüler:in A: Code → Einzelarbeit → Angaben → Schreiben, Einfüge
   await checkAgain(page);
   await expect(page.locator("#fb-btn")).toHaveText(CK_ALL_AGAIN);
   const fbReq2 = (await s.calls((r) => r.path === "/api/feedback"))[1];
-  expect(JSON.parse(fbReq2.reqBody)).toEqual({ code: S.code, answers: [A.final[0], A.final[1], ""], recipients: ["custom:" + aiProvider], only: [1, 2], v: 2, tries: [2, 2, 0] });
+  expect(JSON.parse(fbReq2.reqBody)).toEqual({ code: S.code, answers: [A.final[0], A.final[1], ""], recipients: ["custom:" + aiProvider], only: [1, 2], v: 2, tries: [2, 2, 0], sv: 1 });
   expect(expectedCheck(CK_MAIN[0], A.final[0])).toEqual([false, true, true]);   // die Überarbeitung erfüllt einen Punkt mehr
   expect(await checkOf(page, 1)).toMatchObject({ head: "Checkliste deiner Lehrkraft – Prüfung 2 von 5", items: ckItems(CK_MAIN[0], A.final[0]), note: ckNoteOf([false, true, true], 2) });
   expect(await checkOf(page, 3)).toMatchObject({ head: "Checkliste deiner Lehrkraft – Prüfung 1 von 5" });
@@ -1903,7 +1903,7 @@ test("2 Schüler:in A: Code → Einzelarbeit → Angaben → Schreiben, Einfüge
   await expect(page.locator("#ckb-1")).toHaveCount(0);
   expect(await aiMarks(page.locator("#ckh-1"))).toEqual(["true", "feedback-hint", AI_SOURCE]);
   const hintReq = (await s.calls((r) => r.path === "/api/feedback"))[2];
-  expect(JSON.parse(hintReq.reqBody)).toEqual({ code: S.code, answers: [A.final[0], "", ""], recipients: ["custom:" + aiProvider], only: [1], v: 2, mode: "hint", hint: { ok: [false, true, true] }, tries: [2, 0, 0] });
+  expect(JSON.parse(hintReq.reqBody)).toEqual({ code: S.code, answers: [A.final[0], "", ""], recipients: ["custom:" + aiProvider], only: [1], v: 2, mode: "hint", hint: { ok: [false, true, true] }, tries: [2, 0, 0], sv: 1 });
   expect((await mockState()).requests.map((r) => r.kind)).toEqual(["check", "check", "hint"]);
   await expectOnlyTtShort(page, "Schreibbereich nach den Hinweisen");
 
@@ -2049,7 +2049,7 @@ test("2 Schüler:in A: Code → Einzelarbeit → Angaben → Schreiben, Einfüge
   expect(JSON.parse(rowsA[0].envelope)).toEqual(sb.envelope);
   expect(rowsA[0].final_at).toBeGreaterThan(0);
   expect(rowsA[0].final_env).toBeNull();
-  expect(Object.keys(sb).sort()).toEqual(["attempt", "code", "envelope", "stage"]);
+  expect(Object.keys(sb).sort()).toEqual(["attempt", "code", "envelope", "stage", "sv"]);
   expect(sb.stage).toBe("final");
   expect(sb.attempt).toBe(fp.attempt);                           // ersetzt den Erstversuch auf dem Server
   expect(Object.keys(sb.envelope).sort()).toEqual(["ct", "ek", "iv", "v"]);
@@ -2306,7 +2306,7 @@ test("2b Partner- / Gruppenarbeit ohne Live-Verbindung (an einem Gerät): nach d
   expect(fbDlg).not.toContain("Geburtstag");
   await expect(page.locator("#t-1 .fbbox")).toBeVisible({ timeout: 60_000 });
   const [fbCall] = await s.calls((r) => r.path === "/api/feedback");
-  expect(Object.keys(JSON.parse(fbCall.reqBody)).sort()).toEqual(["answers", "code", "only", "recipients", "tries", "v"]);
+  expect(Object.keys(JSON.parse(fbCall.reqBody)).sort()).toEqual(["answers", "code", "only", "recipients", "sv", "tries", "v"]);
   const prompt = JSON.stringify((await mockState()).requests.map((r) => r.messages));
   expect(prompt).toContain(G.first[1]);
   for (const w of [...NAMES, "Klasse 8b"]) { expect(prompt).not.toContain(w); expect(fbCall.reqBody).not.toContain(w); }
@@ -4315,7 +4315,7 @@ test("5 Datenbank enthält keinen Klartext der Abgaben; /api/sheet liefert nie d
     expect(res.status()).toBe(200);
     const body = await res.text();
     const j = JSON.parse(body);
-    expect(Object.keys(j.sheet).sort()).toEqual(["aiFeedback", "aiProvider", "aiRecipients", "aiTasks", "code", "escape", "privacy", "publicKey", "tasks", "title"]);
+    expect(Object.keys(j.sheet).sort()).toEqual(["aiFeedback", "aiProvider", "aiRecipients", "aiTasks", "code", "editing", "escape", "privacy", "publicKey", "tasks", "tids", "title", "version"]);
     expect(j.sheet.aiFeedback).toBe(true);
     expect(j.sheet.aiTasks).toEqual([1, 2, 3]);   // Aufgaben mit bestätigter Checkliste (nur die Nummern, nie die Punkte oder der Auftrag)
     expect(j.sheet.escape).toBe(null);   // kein Finale eines Escape-Rooms
@@ -6170,7 +6170,7 @@ test("7k Analoges Arbeitsblatt: KI schlägt die Checkliste beim Anlegen einmal v
   await expect(tp.locator("#ck-status")).toHaveText(/^Gespeichert\. Das PDF \(\d+ KB\) wird heruntergeladen\.$/, { timeout: 30_000 });
   expect(dl.suggestedFilename()).toBe(`Notfall-Feibeitsblatt-Wasser und Welt - analog-${shown}.pdf`);
   const put = (await t.calls((r) => r.method === "PUT" && r.path === `/api/teacher/sheets/${code}/checklist`))[0];
-  expect(JSON.parse(put.reqBody)).toEqual({ ai: true, tasks: [{ n: 1, points: final1 }, { n: 2, points: draft2 }, { n: 3, points: [] }, { n: 4, points: final4 }], grade: 8 });
+  expect(JSON.parse(put.reqBody)).toEqual({ ai: true, tasks: [{ n: 1, points: final1 }, { n: 2, points: draft2 }, { n: 3, points: [] }, { n: 4, points: final4 }], grade: 8, sheetVersion: 1 });
   const [ckRow] = await d1Query(`SELECT draft, final FROM sheet_checklists WHERE sheet_code='${code}'`);
   expect(ckRow.draft).toBeNull();
   expect(JSON.parse(ckRow.final).tasks.map((x) => x.points)).toEqual([final1, draft2, [], final4]);
@@ -7126,7 +7126,7 @@ test("7l Tippzeiten und Ablauf-Kasten: Schüler:in tippt (langsam, auch Leerzeic
   await expect(page.locator("#ed-steps-list li[aria-current]")).toHaveCount(1);
   const fb1 = await s.calls((e) => e.path === "/api/feedback");
   expect(fb1).toHaveLength(1);
-  expect(Object.keys(JSON.parse(fb1[0].reqBody)).sort()).toEqual(["answers", "code", "only", "recipients", "tries", "v"]);
+  expect(Object.keys(JSON.parse(fb1[0].reqBody)).sort()).toEqual(["answers", "code", "only", "recipients", "sv", "tries", "v"]);
   expect(JSON.parse(fb1[0].reqBody).answers).toEqual([A1b, A2]);
   expect(fb1[0].reqBody).not.toContain("typing");
 
@@ -8382,7 +8382,7 @@ test("7o Escape-Room-Finale (2): Abgabe mit den Ergebnissen aus dem Raum (versch
   for (const r of (await mockState()).requests.slice(mock0)) for (const x of [...SECRET, "Rohstoff für Polyester", "GLOBUS"]) expect(JSON.stringify(r.messages), x).not.toContain(x);
   const subCalls = (await s.calls((e) => e.path === "/api/submit" && e.status === 200)).map((e) => JSON.parse(e.reqBody));
   expect(subCalls.map((b) => b.stage)).toEqual(["first", "final"]);   // nichts nachgereicht (nach der Abgabe geht nichts an die KI)
-  for (const b of subCalls) expect(Object.keys(b).sort()).toEqual(["attempt", "code", "envelope", "stage"]);
+  for (const b of subCalls) expect(Object.keys(b).sort()).toEqual(b.stage === "final" ? ["attempt", "code", "envelope", "stage", "sv"] : ["attempt", "code", "envelope", "stage"]);   // sv: Stand des Blattes (Live-Bearbeiten)
   const firstP = await openEnvelope(priv, subCalls.find((b) => b.stage === "first").envelope);
   const finalP = await openEnvelope(priv, subCalls.find((b) => b.stage === "final").envelope);
   for (const p of [firstP, finalP]) {
@@ -8773,7 +8773,7 @@ test("7r Lösungen und Checklisten-Abgleich: Lehrkraft legt ein Blatt an (Jahrga
   await shot(tp, "7r-checkliste-vorschlag");
   await confirmChecklist(tp, { solution: false, edit: () => tp.fill("#ck-1", CKR1.join("\n")) });
   const ckPut = (await t.calls((r) => r.method === "PUT" && r.path === `/api/teacher/sheets/${code}/checklist`))[0];
-  expect(JSON.parse(ckPut.reqBody)).toEqual({ ai: true, tasks: [{ n: 1, points: CKR1 }, { n: 2, points: draft2 }, { n: 3, points: [] }], grade: 10 });
+  expect(JSON.parse(ckPut.reqBody)).toEqual({ ai: true, tasks: [{ n: 1, points: CKR1 }, { n: 2, points: draft2 }, { n: 3, points: [] }], grade: 10, sheetVersion: 1 });
   await expect(tp.locator("#ck-state")).toHaveText(/^Gespeicherte Checkliste vom \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr – sie ist die Grundlage des KI-Feedbacks und steht in der Lösungs-PDF der Schüler:innen; über den QR-Code ist sie sichtbar\.$/);
   /* ---- Lösungsteil: Notlösung auf Klick (passend zur bestätigten Checkliste) → bestätigen ---- */
   expect(await mockCount("solution")).toBe(0);   // nach dem Bestätigen fragt das Feibeitsblatt keine KI von selbst
@@ -8796,7 +8796,7 @@ test("7r Lösungen und Checklisten-Abgleich: Lehrkraft legt ein Blatt an (Jahrga
   await expect(tp.locator("#so-status")).toHaveText("Lösungsteil bestätigt.");
   const soPut = (await t.calls((r) => r.method === "PUT" && r.path === `/api/teacher/sheets/${code}/solution`))[0];
   expect(JSON.parse(soPut.reqBody)).toEqual({ ai: true, tasks: [{ n: 1, text: soExp.tasks[0].text }, { n: 2, text: soExp.tasks[1].text }], sachlage: soExp.sachlage,
-    terms: [soExp.terms[0], { t: "Treibhausgas", d: "Ein Gas, das Wärme in der Atmosphäre zurückhält." }] });
+    terms: [soExp.terms[0], { t: "Treibhausgas", d: "Ein Gas, das Wärme in der Atmosphäre zurückhält." }], sheetVersion: 1 });
   await expect(tp.locator("#so-state")).toHaveText(/^Bestätigter Lösungsteil vom \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr – die Schüler:innen bekommen ihn nach ihrer Abgabe in ihrer Lösungs-PDF\.$/);
   const pub = await (await tp.request.get("/api/sheet/" + code)).json();
   expect(pub.sheet.aiTasks).toEqual([1, 2, 3]);   // Text und Tabelle mit Checkliste, der Lückentext immer
@@ -8995,7 +8995,7 @@ test("7r Lösungen und Checklisten-Abgleich: Lehrkraft legt ein Blatt an (Jahrga
   await tp.click("#ck-save");
   await expect(tp.locator("#ck-status")).toHaveText("Die Checkliste ist gespeichert.");
   const ckPut2 = (await t.calls((r) => r.method === "PUT" && r.path === `/api/teacher/sheets/${code2}/checklist`)).pop();
-  expect(JSON.parse(ckPut2.reqBody)).toEqual({ ai: true, by: "claude", tasks: [{ n: 1, points: [...CLAUDE_CK, "Du nennst ein Beispiel aus den Alpen."] }], grade: 10 });
+  expect(JSON.parse(ckPut2.reqBody)).toEqual({ ai: true, by: "claude", tasks: [{ n: 1, points: [...CLAUDE_CK, "Du nennst ein Beispiel aus den Alpen."] }], grade: 10, sheetVersion: 1 });
   await expect(tp.locator("#ck-state")).toContainText("(aus einem Vorschlag von Claude)");
   await tp.click("#ck-back");
   await expect(tp.locator("#tv-overview")).toBeVisible();
@@ -9167,7 +9167,7 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await page.unroute("**/api/feedback");
   let posts = await fbPosts(s);
   expect(posts.map((p) => p.status)).toEqual([429]);
-  expect(posts[0].body).toEqual({ code, answers: ["", "", ANS.a3, "", "", ""], recipients: posts[0].body.recipients, only: [3], v: 2, tries: [0, 0, 1, 0, 0, 0] });
+  expect(posts[0].body).toEqual({ code, answers: ["", "", ANS.a3, "", "", ""], recipients: posts[0].body.recipients, only: [3], v: 2, tries: [0, 0, 1, 0, 0, 0], sv: 1 });
   expect(await mockCount("check")).toBe(0);
 
   // Aufgabe 1 einzeln: Dialog mit Empfängern (nur diese Antwort), Freiwilligkeit wie bisher – keine Wörter zur Tippzeit-Messung
@@ -9194,7 +9194,7 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   await expectOnlyTtShort(page, "Schreibbereich nach dem KI-Feedback zu Aufgabe 1");
   posts = await fbPosts(s);
   expect(posts.map((p) => p.status)).toEqual([429, 200]);
-  expect(Object.keys(posts[1].body).sort()).toEqual(["answers", "code", "only", "recipients", "tries", "v"]);
+  expect(Object.keys(posts[1].body).sort()).toEqual(["answers", "code", "only", "recipients", "sv", "tries", "v"]);
   expect(posts[1].body).toMatchObject({ code, answers: [ANS.a1, "", "", "", "", ""], only: [1], v: 2, tries: [1, 0, 0, 0, 0, 0] });   // nur diese Antwort, die übrigen ""
   let ms = await mockRequests("check");
   expect(ms).toHaveLength(1);
@@ -10519,6 +10519,195 @@ test("7y Blatt-Editor als Schüleransicht: jedes Element steht so da, wie es die
   await closePage(t);
 });
 
+test("7z Live-Bearbeiten: Lehrkraft ändert ein veröffentlichtes Blatt, während Schüler:innen schreiben – solange sie bearbeitet, sind KI-Feedback und Abgabe gesperrt (die Seiten fragen nach dem Stand); „Änderungen veröffentlichen“ behält Bilder, verschiebt, ändert und ergänzt Aufgaben → die Seiten der Schüler:innen bauen sich mit ihren Antworten an der richtigen Stelle neu auf (Hinweis, Markierungen); ein zweites Fenster übernimmt nach Rückfrage (das erste kann dann nicht veröffentlichen), eine entfernte Aufgabe wird zur „früheren Antwort“; Checkliste und Musterlösung neuer bzw. geänderter Aufgaben sind neu zu bestätigen; Abgaben einer früheren Fassung stehen bei den richtigen Aufgaben", async ({ browser, request }) => {
+  const SV_EDITING = "Deine Lehrkraft ändert gerade dieses Feibeitsblatt. KI-Feedback und Abgeben gehen erst wieder, wenn sie damit fertig ist – du kannst so lange weiterschreiben.";
+  const poll = (page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));   // wie das Zurückkehren in den Tab: sofort nachsehen
+  const rows = (page) => page.locator("#b-rows > tr.btask");
+  const t = await openPage(browser);
+  const tp = t.page;
+  await teacherLogin(tp, PW);
+  await tp.click("#t-new");
+  await tp.fill("#b-title", "Wasserkreislauf");
+  await tp.fill("#bq-1", "Wie entstehen Wolken?");
+  await tp.fill("#bs-1", "Verdunstung");
+  await rows(tp).nth(0).locator("input.bimg-input").setInputFiles([{ name: "wolke.png", mimeType: "image/png", buffer: makePng(40, 30, [90, 140, 200]) }]);
+  await expect(rows(tp).nth(0).locator(".bimg")).toHaveCount(1);
+  await tp.fill("#bq-2", "Wohin fließt Regenwasser?");
+  await tp.fill("#bs-2", "Grundwasser");
+  await clickGen(tp);
+  await expect(tp.locator("#b-result")).toBeVisible();
+  const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
+  await expect(tp.locator("#b-res-img")).toHaveText("Das Bild ist gespeichert.", { timeout: 30_000 });
+  await confirmChecklist(tp, { solution: true });
+  await tp.click("#b-res-back");
+  await expect(tp.locator("#t-sel-code")).toHaveText(shown);
+  const pub1 = await (await request.get("/api/sheet/" + code)).json();
+  const imgId = pub1.sheet.tasks[0].images[0].id;
+  expect(pub1.sheet.version).toBe(1);
+  expect(pub1.sheet.tids).toEqual(["n1", "n2"]);
+
+  // Schüler:in O gibt gleich ab (Fassung 1, ohne KI-Feedback); Schüler:in L holt KI-Feedback und schreibt weiter
+  const s0 = await openPage(browser);
+  await enterCode(s0.page, shown);
+  await fillPerson(s0.page, { vorname: "Ole", nachname: "Berg", geb: "--02-03", klasse: "6a" });
+  await s0.page.fill("#a-1", "O: durch Verdunstung");
+  await s0.page.fill("#a-2", "O: ins Grundwasser");
+  await submit(s0.page, { title: "Ohne KI-Feedback abgeben?" });
+  await closePage(s0);
+  const s1 = await openPage(browser);
+  const p1 = s1.page;
+  await enterCode(p1, shown);
+  await fillPerson(p1, { vorname: "Lena", nachname: "Wolf", geb: "--05-06", klasse: "6b" });
+  await p1.fill("#a-1", "Durch Verdunstung.");
+  await p1.fill("#a-2", "Ins Meer.");
+  await requestFeedback(p1);
+  await expect(p1.locator("#fb-1 li.ck-ok")).toHaveCount(1);
+  await expect(p1.locator("#fb-2 li.ck-miss")).toHaveCount(1);
+
+  // Lehrkraft: „Live bearbeiten“ – derselbe Blatt-Editor mit dem veröffentlichten Stand
+  await tp.click("#t-live-edit");
+  await expect(tp.locator("#tv-builder")).toBeVisible();
+  await expect(tp.locator("#b-h1")).toHaveText("Feibeitsblatt live bearbeiten");
+  await expect(tp.locator("#b-gen")).toHaveText("Änderungen veröffentlichen");
+  await expect(tp.locator("#b-edit-cancel")).toBeVisible();
+  await expect(tp.locator("#b-set")).toBeHidden();
+  await expect(tp.locator("#b-edit-note")).toContainText("Sie bearbeiten das veröffentlichte Feibeitsblatt „Wasserkreislauf“ (Code " + shown + ").");
+  await expect(rows(tp)).toHaveCount(2);
+  await expect(rows(tp).nth(0).locator(".bimg")).toHaveCount(1);
+  expect(await (await request.get("/api/sheet/" + code + "/v")).json()).toEqual({ ok: true, v: 1, editing: true });
+  // die Seite der Schüler:in sperrt KI-Feedback und Abgabe – weiterschreiben geht
+  await poll(p1);
+  await expect(p1.locator("#sv-lock")).toHaveText(SV_EDITING);
+  await expect(p1.locator("#sv-lock2")).toHaveText(SV_EDITING);
+  await expect(p1.locator("#submit-btn")).toBeDisabled();
+  await expect(p1.locator("#fb-btn")).toBeDisabled();
+  await p1.fill("#a-2", "Ins Meer und ins Grundwasser.");
+  // die Lehrkraft verschiebt Aufgabe 2 nach oben, ändert ihre Aufgabenstellung und ergänzt eine Aufgabe
+  await rows(tp).nth(1).locator("td.act .iconbtn.up").click();
+  await bEdit(tp, 1, "q");
+  await rows(tp).nth(0).locator(".bq-edit").fill("Wohin fließt das Regenwasser nach einem Gewitter?");
+  await tp.click("#b-add");
+  await rows(tp).nth(2).locator(".bq-edit").fill("Warum regnet es im Gebirge häufiger?");
+  await bEdit(tp, 3, "sol");
+  await tp.fill("#bs-3", "Steigungsregen");
+  await tp.click("#b-gen");
+  await expect(tp.locator("#tv-overview")).toBeVisible({ timeout: 30_000 });
+  await expect(tp.locator("#t-export-status")).toContainText("Änderungen veröffentlicht (Fassung 2).");
+  await expect(tp.locator("#t-export-status")).toContainText("Bitte bestätigen Sie Checkliste und Musterlösung der Aufgaben 1 und 3 neu");
+  await expect(tp.locator("#t-sel-meta")).toContainText("live geändert (Fassung 2)");
+  const pub2 = await (await request.get("/api/sheet/" + code)).json();
+  expect(pub2.sheet.version).toBe(2);
+  expect(pub2.sheet.tasks.map((x) => x.text)).toEqual(["Wohin fließt das Regenwasser nach einem Gewitter?", "Wie entstehen Wolken?", "Warum regnet es im Gebirge häufiger?"]);
+  expect(pub2.sheet.tids.slice(0, 2)).toEqual(["n2", "n1"]);
+  expect(pub2.sheet.tasks[1].images.map((m) => m.id)).toEqual([imgId]);   // das Bild bleibt (nicht neu hochgeladen)
+  expect(pub2.sheet.aiTasks).toEqual([2]);   // Aufgaben 1 und 3: Checkliste neu zu bestätigen – bis dahin kein KI-Feedback
+  expect((await (await request.get("/api/sheet/" + code + "/v")).json()).editing).toBe(false);
+  // Abgabe der Fassung 1 in der Lehrkraft-Ansicht: die Antworten stehen bei ihren Aufgaben (über die Kennungen)
+  await expect(tp.locator("#t-subs-sum")).toHaveText("1 Abgabe · 1 Erstversuch ohne Überarbeitung");
+  await tp.locator("#t-subs-body tr.main").first().click();
+  const det0 = tp.locator("#t-subs-body tr.details:visible");
+  await expect(det0.locator(".dtask").nth(0)).toContainText("O: ins Grundwasser");
+  await expect(det0.locator(".dtask").nth(1)).toContainText("O: durch Verdunstung");
+  await expect(det0.locator(".dsv")).toHaveText("Dieser Eintrag gehört zu einer früheren Fassung des Feibeitsblattes – die Antworten stehen bei ihren Aufgaben, so wie diese heute lauten. Aufgabe 3 gab es damals noch nicht.");
+
+  // Schüler:in L: die neue Fassung – Antworten an der richtigen Stelle, Hinweis und Markierungen, frei
+  await poll(p1);
+  await expect(p1.locator("#sv-note")).toHaveText("Deine Lehrkraft hat dieses Feibeitsblatt gerade geändert. Neu ist Aufgabe 3. Geändert wurde Aufgabe 1. Die Nummern der Aufgaben haben sich geändert. Deine Antworten stehen weiter bei ihren Aufgaben.", { timeout: 30_000 });
+  await expect(p1.locator("#sv-lock")).toBeHidden();
+  await expect(p1.locator("#q-1")).toHaveText("Wohin fließt das Regenwasser nach einem Gewitter?");
+  await expect(p1.locator("#a-1")).toHaveValue("Ins Meer und ins Grundwasser.");
+  await expect(p1.locator("#a-2")).toHaveValue("Durch Verdunstung.");
+  await expect(p1.locator("#a-3")).toHaveValue("");
+  await expect(p1.locator("#t-1 .sv-badge")).toHaveText("geändert");
+  await expect(p1.locator("#t-3 .sv-badge")).toHaveText("neu");
+  await expect(p1.locator("#t-2 .sv-badge")).toHaveCount(0);
+  await expect(p1.locator("#fb-2 li.ck-ok")).toHaveCount(1);   // das KI-Feedback bleibt bei seiner Aufgabe
+  await expect(p1.locator("#submit-btn")).toBeEnabled();
+  await p1.fill("#a-3", "Wegen der Berge.");
+  await p1.waitForTimeout(700);
+  await p1.reload();   // der Zwischenstand trägt die Kennungen: nach dem Neuladen dieselbe Zuordnung
+  await p1.click("#resume-btn");
+  await expect(p1.locator("#screen-editor")).toHaveClass(/active/);
+  await expect(p1.locator("#a-1")).toHaveValue("Ins Meer und ins Grundwasser.");
+  await expect(p1.locator("#a-3")).toHaveValue("Wegen der Berge.");
+  await submit(p1);
+  await closePage(s1);
+
+  // Schüler:in M schreibt in der Fassung 2 auch zu Aufgabe 3
+  const s2 = await openPage(browser);
+  const p2 = s2.page;
+  await enterCode(p2, shown);
+  await fillPerson(p2, { vorname: "Mia", nachname: "Hahn", geb: "--07-08", klasse: "6b" });
+  await p2.fill("#a-1", "In den Fluss.");
+  await p2.fill("#a-3", "Weil die Luft aufsteigt.");
+  await p2.waitForTimeout(700);
+
+  // zweites Fenster der Lehrkraft: die Bearbeitung läuft schon im ersten → Rückfrage, übernehmen, Aufgabe 3 entfernen, veröffentlichen
+  await tp.click("#t-live-edit");
+  await expect(tp.locator("#b-h1")).toHaveText("Feibeitsblatt live bearbeiten");
+  const t2 = await openPage(browser);
+  const tq = t2.page;
+  await teacherLogin(tq, PW);
+  await tq.locator("#t-sheets-body tr", { hasText: "Wasserkreislauf" }).click();
+  await expect(tq.locator("#t-sel-code")).toHaveText(shown);
+  await expect(tq.locator("#t-sheets-body tr", { hasText: "Wasserkreislauf" }).locator(".editbadge")).toHaveText("wird bearbeitet");
+  await tq.click("#t-live-edit");
+  await confirmDialog(tq, "Wird gerade bearbeitet");
+  await expect(tq.locator("#b-h1")).toHaveText("Feibeitsblatt live bearbeiten");
+  await expect(rows(tq)).toHaveCount(3);
+  await rows(tq).nth(2).locator("td.act .iconbtn.x").click();
+  await confirmDialog(tq, "Zeile entfernen?");
+  await expect(rows(tq)).toHaveCount(2);
+  await tq.click("#b-gen");
+  await expect(tq.locator("#t-export-status")).toContainText("Änderungen veröffentlicht (Fassung 3).", { timeout: 30_000 });
+  await expect(tq.locator("#t-export-status")).toContainText("der Aufgabe 1 neu");
+  await closePage(t2);
+  // das erste Fenster kann nicht mehr veröffentlichen – und nach dem Übernehmen passt seine Fassung nicht mehr
+  await tp.click("#b-gen");
+  // (je nachdem, ob sein Lebenszeichen den Verlust schon bemerkt hat – es sendet den Stand mit und belegt das Blatt so nie wieder)
+  await expect(tp.locator("#b-err")).toHaveText(/^(Nicht veröffentlicht – Die Bearbeitung ist abgelaufen oder wurde in einem anderen Fenster übernommen – Ihre Änderungen sind nicht veröffentlicht\.|Diese Bearbeitung ist nicht mehr gültig – siehe Hinweis oben\.)$/);
+  expect((await (await request.get("/api/sheet/" + code + "/v")).json()).editing).toBe(false);
+  await expect(tp.locator("#b-edit-note")).toContainText("Die Bearbeitung wurde in einem anderen Fenster oder auf einem anderen Gerät übernommen");
+  await tp.getByRole("button", { name: "Bearbeitung hier wieder übernehmen" }).click();
+  await expect(tp.locator("#b-edit-note")).toHaveText("Inzwischen wurde eine neue Fassung dieses Feibeitsblattes veröffentlicht. Ihre Änderungen hier passen nicht mehr dazu – bitte brechen Sie ab und öffnen Sie „Live bearbeiten“ erneut.");
+  await tp.click("#b-edit-cancel");
+  await expect(tp.locator("#tv-overview")).toBeVisible();
+  await expect.poll(async () => (await (await request.get("/api/sheet/" + code + "/v")).json()), { timeout: 10_000 }).toEqual({ ok: true, v: 3, editing: false });
+
+  // Schüler:in M: Aufgabe 3 gibt es nicht mehr – ihre Antwort steht oben unter „Frühere Antworten“ (wird nicht abgegeben)
+  await poll(p2);
+  await expect(p2.locator("#sv-note")).toHaveText("Deine Lehrkraft hat dieses Feibeitsblatt gerade geändert. Eine Aufgabe wurde entfernt. Deine übrigen Antworten stehen bei ihren Aufgaben. Eine Antwort passt zu keiner Aufgabe mehr – du findest sie oben unter „Frühere Antworten“.", { timeout: 30_000 });
+  await expect(p2.locator("#tasks .task")).toHaveCount(2);
+  await expect(p2.locator("#a-1")).toHaveValue("In den Fluss.");
+  await expect(p2.locator("#sv-orphans h2")).toHaveText("Frühere Antworten");
+  await expect(p2.locator("label[for=svo-1]")).toHaveText("Deine Antwort zur früheren Aufgabe 3");
+  await expect(p2.locator("#svo-1")).toHaveValue("Weil die Luft aufsteigt.");
+  await p2.waitForTimeout(700);
+  await p2.reload();   // bleibt im Zwischenstand
+  await p2.click("#resume-btn");
+  await expect(p2.locator("#svo-1")).toHaveValue("Weil die Luft aufsteigt.");
+  await p2.click("#sv-orphans-drop");
+  await confirmDialog(p2, "Frühere Antworten ausblenden?");
+  await expect(p2.locator("#sv-orphans")).toBeHidden();
+  await closePage(s2);
+
+  // Lehrkraft: Checkliste – Aufgabe 1 neu zu bestätigen; danach gibt es zu ihr wieder KI-Feedback
+  await tp.click("#t-refresh");
+  await tp.click("#t-ck-edit");
+  await expect(tp.locator("#ck-list .ckstale")).toHaveCount(1);
+  await expect(tp.locator("#ck-state")).toContainText("Neu zu bestätigen (nach dem Live-Bearbeiten neu oder inhaltlich geändert): Aufgabe 1");
+  await expect(tp.locator("#ck-save")).toBeEnabled();
+  await tp.click("#ck-save");
+  await expect(tp.locator("#ck-status")).toHaveText("Die Checkliste ist gespeichert.");
+  await expect(tp.locator("#ck-list .ckstale")).toHaveCount(0);
+  expect((await (await request.get("/api/sheet/" + code)).json()).sheet.aiTasks).toEqual([1, 2]);
+  await tp.click("#ck-back");
+  // aufräumen
+  await tp.click("#t-del-sheet");
+  await confirmDialog(tp, "Feibeitsblatt löschen?");
+  await expect(tp.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");
+  await closePage(t);
+});
 test("8 Passwort ändern: neues Passwort gilt, altes nicht mehr; bisherige Abgaben bleiben lesbar", async ({ browser, request }) => {
   const t = await openPage(browser);
   const { page } = t;

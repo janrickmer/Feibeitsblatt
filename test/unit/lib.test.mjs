@@ -732,3 +732,45 @@ test("Lückentext: Varianten, Grenzen, Synonyme nur ohne Vorgaben, Ablenker nur 
   assert.ok(!JSON.stringify(await publicAnswer(sf, "K7QM4X")).includes("Paris"));
   assert.deepEqual(gapOut({ type: "gap", mode: "free", parts: ["a"], gaps: [{ a: "x" }] }, false), { type: "text" });   // kaputt gespeichert → Textfeld
 });
+
+test("Live-Bearbeiten: Kennungen der Aufgaben (tidsOf), Prüfen einer Änderung (validateSheetEdit), Fingerabdruck und Umordnen von Checkliste/Lösungsteil", async () => {
+  const L = await import("../../worker/lib.js");
+  assert.deepEqual(L.tidsOf([{}, { tid: "tab12cd34" }, { tid: "BAD!" }, { tid: "tab12cd34" }]), ["n1", "tab12cd34", "n3", "n4"]);
+  assert.deepEqual(L.tidsOf(null), []);
+  let k = 0;
+  const rand = (n) => { const z = k++ === 0 ? 0 : 0xa0 + k; return Uint8Array.from({ length: n }, () => z); };   // erst t00000000 (gibt es schon) → neu würfeln
+  const body = { token: "A".repeat(32), version: 3, title: "T", tasks: [
+    { tid: "n2", text: "Zwei", images: ["00000000000000E1"], files: [] },
+    { tid: "n1", text: "Eins" },
+    { tid: "n1", text: "Doppelt" },
+    { text: "Neu" }] };
+  const e = L.validateSheetEdit(body, ["n1", "n2", "t00000000"], Date.now(), rand);
+  assert.equal(e.token, "a".repeat(32)); assert.equal(e.version, 3);
+  assert.deepEqual(e.tasks.map((t) => t.tid.slice(0, 2)), ["n2", "n1", "ta", "ta"]);
+  assert.equal(new Set(e.tasks.map((t) => t.tid)).size, 4);
+  assert.ok(e.tasks.every((t) => /^[a-z0-9]{1,16}$/.test(t.tid)));
+  assert.deepEqual(e.media[0], { images: ["00000000000000e1"], files: [] });
+  for (const [bad, msg] of [
+    [{ ...body, token: "x" }, /Kennung der Bearbeitung/],
+    [{ ...body, version: 0 }, /Stand/],
+    [{ ...body, tasks: [{ text: "a", images: ["x"] }] }, /Bilder haben ein ungültiges Format/],
+    [{ ...body, tasks: [{ text: "a", images: ["00000000000000e1"] }, { text: "b", files: ["00000000000000e1"] }] }, /mehreren Aufgaben/],
+    [{ ...body, tasks: [] }, /Aufgabe/],
+  ]) assert.throws(() => L.validateSheetEdit(bad, ["n1"]), msg);
+  // Fingerabdruck: Text, Material (reiner Text), Vorschläge und Antwortart zählen; Formatierung, Bilder, Videos, Prüfwerte der Weltkarte nicht
+  const fp = L.taskFingerprint;
+  assert.equal(fp({ text: "A", solution: "x" }), fp({ text: " A ", solution: "x", videos: [{ id: "dQw4w9WgXcQ" }], textFmt: [[{ t: "A", f: "b" }]] }));
+  assert.notEqual(fp({ text: "A" }), fp({ text: "B" }));
+  assert.notEqual(fp({ text: "A" }), fp({ text: "A", solution: "neu" }));
+  assert.notEqual(fp({ text: "A" }), fp({ text: "A", answer: { type: "table", columns: ["x"], rows: 2 } }));
+  assert.equal(fp({ text: "A", answer: { type: "map", map: "world", items: [{ id: "a", checks: ["1"] }] } }), fp({ text: "A", answer: { type: "map", map: "world", items: [{ id: "a", checks: ["2"] }] } }));
+  // Umordnen: from[j] = bisherige Stelle bzw. -1; geänderte und neue Aufgaben → stale; frühere stale wandern mit
+  const ck = JSON.stringify({ v: 1, ai: true, grade: 8, tasks: [{ n: 1, points: ["a"] }, { n: 2, points: ["b"] }, { n: 3, points: ["c"] }], stale: [3] });
+  assert.deepEqual(JSON.parse(L.remapTaskRecord(ck, [2, 0, -1], [3], { points: [] })),
+    { v: 1, ai: true, grade: 8, tasks: [{ n: 1, points: ["c"] }, { n: 2, points: ["a"] }, { n: 3, points: [] }], stale: [1, 3] });
+  assert.equal(JSON.parse(L.remapTaskRecord(ck.replace(',"stale":[3]', ""), [0, 1, 2], [], { points: [] })).stale, undefined);
+  for (const bad of [null, "", "kein json", "{}", '{"tasks":5}']) assert.equal(L.remapTaskRecord(bad, [0], [], {}), null);
+  // ausgeliefert: stale nur als gültige Nummern
+  assert.deepEqual(L.checklistOut(JSON.stringify({ v: 1, ai: false, tasks: [{ n: 1, points: ["a"] }, { n: 2, points: [] }], stale: [2, 2, 9, "x", 0] }), 2).stale, [2]);
+  assert.equal(L.checklistOut(JSON.stringify({ v: 1, ai: false, tasks: [{ n: 1, points: ["a"] }] }), 1).stale, undefined);
+});

@@ -62,7 +62,7 @@ test("fbtask: Zustand je Aufgabe – Kennzeichen, teilweise, Anfrage nur mit den
   assert.notEqual(all, texts);   // eine Kopie
   // requestFeedback: nur geänderte, nicht leere Antworten der Aufgaben mit Prüfungen übrig; je Aufgabe die wievielte Prüfung (tries)
   const req = body("async function requestFeedback(target) {", "\n}\n");
-  assert.ok(req.includes("r = await api(\"POST\", \"/api/feedback\", { body: { code: S.code, answers, recipients, only: targets, v: 2, tries: ckTries(targets) }"));
+  assert.ok(req.includes("r = await api(\"POST\", \"/api/feedback\", { body: { code: S.code, answers, recipients, only: targets, v: 2, tries: ckTries(targets), sv: S.sheet.version }"));
   assert.ok(req.includes("const answers = fbtRequest(texts, targets);"));
   assert.ok(html.includes('$("fb-btn").addEventListener("click", () => requestFeedback(null));'));   // nie das Klick-Ereignis als Ziel
   assert.ok(html.includes('btn.addEventListener("click", () => requestFeedback(n - 1));'));

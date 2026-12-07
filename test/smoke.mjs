@@ -572,6 +572,46 @@ async function main() {
     }
     ok("Infokästen vor und hinter Aufgaben: Titel, Text (Läufe wie das Material) und Farbe geprüft und gespeichert (before je Aufgabe, after nur bei der letzten), öffentlich und für die Lehrkraft geliefert, im Prompt ganz vorn als Zusammenhang (ohne Link-Adressen)");
 
+    step = "Live-Bearbeiten";
+    {
+      // Sperre, winzige Abfrage des Stands, Veröffentlichen mit festen Kennungen der Aufgaben (Bilder, Checkliste folgen), gegen echtes D1
+      r = await api("POST", "/api/teacher/sheets", { title: "Smoke: Live-Bearbeiten", tasks: [{ text: "Erkläre A.", solution: "- A" }, { text: "Erkläre B.", solution: "- B" }] }, { auth });
+      assert.equal(r.status, 200, r.text);
+      const lc = r.json.code, T1 = "a".repeat(32), T2 = "b".repeat(32), edit = (body, method = "POST") => api(method, "/api/teacher/sheets/" + lc + "/edit", body, { auth });
+      r = await api("POST", "/api/teacher/sheets/" + lc + "/images", { task: 1, mode: "thumb", data: png.toString("base64") }, { auth });
+      assert.equal(r.status, 200, r.text);
+      const imgA = r.json.image.id;
+      assert.equal((await api("PUT", "/api/teacher/sheets/" + lc + "/checklist", { ai: false, tasks: [{ n: 1, points: ["Du erklärst A."] }, { n: 2, points: ["Du erklärst B."] }] }, { auth })).status, 200);
+      r = await api("GET", "/api/sheet/" + lc + "/v");
+      assert.deepEqual(r.json, { ok: true, v: 1, editing: false });
+      r = await edit({ token: T1 }); assert.equal(r.status, 200, r.text);
+      assert.deepEqual((await api("GET", "/api/sheet/" + lc + "/v")).json, { ok: true, v: 1, editing: true });
+      expectErr(await edit({ token: T2 }), 409, "edit_busy");
+      expectErr(await api("POST", "/api/feedback", { code: lc, answers: ["A", ""], v: 2, sv: 1 }), 409, "sheet_editing");   // nichts gezählt, nichts an die KI
+      r = await api("POST", "/api/teacher/sheets/" + lc + "/images", { task: 0, mode: "inline", data: png.toString("base64"), edit: T1 }, { auth });
+      assert.equal(r.status, 200, r.text);
+      const imgNew = r.json.image.id;
+      assert.deepEqual((await api("GET", "/api/sheet/" + lc)).json.sheet.tasks.map((t) => t.images.map((m) => m.id)), [[imgA], []]);   // noch unsichtbar
+      // B nach vorn, A unverändert mit beiden Bildern, neue Aufgabe C
+      r = await api("PUT", "/api/teacher/sheets/" + lc, { token: T1, version: 1, title: "Smoke: Live geändert", tasks: [
+        { tid: "n2", text: "Erkläre B.", solution: "- B" }, { tid: "n1", text: "Erkläre A.", solution: "- A", images: [imgA, imgNew] }, { text: "Erkläre C." }] }, { auth });
+      assert.equal(r.status, 200, r.text);
+      assert.deepEqual([r.json.version, r.json.added, r.json.changed, r.json.removed, r.json.ckStale], [2, [3], [], [], [3]]);
+      r = await api("GET", "/api/sheet/" + lc);
+      assert.deepEqual([r.json.sheet.version, r.json.sheet.editing, r.json.sheet.tids.slice(0, 2), r.json.sheet.tasks.map((t) => t.text)],
+        [2, false, ["n2", "n1"], ["Erkläre B.", "Erkläre A.", "Erkläre C."]]);
+      assert.deepEqual(r.json.sheet.tasks.map((t) => t.images.map((m) => m.id)), [[], [imgA, imgNew], []]);
+      assert.deepEqual(r.json.sheet.aiTasks, [1, 2]);   // C: Checkliste erst bestätigen
+      // ein altes Fenster belegt das Blatt nach dem Veröffentlichen nie wieder
+      expectErr(await edit({ token: T2, version: 1 }), 409, "edit_changed");
+      assert.deepEqual((await api("GET", "/api/sheet/" + lc + "/v")).json, { ok: true, v: 2, editing: false });
+      expectErr(await api("POST", "/api/feedback", { code: lc, answers: ["A", "", ""], v: 2, sv: 1 }), 409, "sheet_changed");
+      r = await api("GET", "/api/teacher/sheets/" + lc + "/checklist", undefined, { auth });
+      assert.deepEqual([r.json.checklist.final.tasks.map((t) => t.points), r.json.checklist.final.stale, r.json.version], [[["Du erklärst B."], ["Du erklärst A."], []], [3], 2]);
+      r = await api("DELETE", "/api/teacher/sheets/" + lc, undefined, { auth }); assert.equal(r.status, 200, r.text);
+    }
+    ok("Live-Bearbeiten: Sperre (fremde Bearbeitung 409, KI-Feedback gesperrt), Stand öffentlich ohne Inhalte, Upload während der Bearbeitung erst nach dem Veröffentlichen sichtbar, Veröffentlichen ordnet Aufgaben, Bilder und Checkliste nach Kennungen neu, neue Aufgabe neu zu bestätigen, altes Fenster belegt nicht wieder, alter Stand → sheet_changed");
+
     step = "KI-Feedback";
     // KI-Feedback = Abgleich mit der bestätigten Checkliste (Wunsch der Lehrkraft vom 02.12.2026): je Punkt erfüllt oder nicht. Die Mock-KI
     // hält einen Punkt für erfüllt, wenn die Antwort sein letztes bedeutungstragendes Wort enthält (expectedCheck)
@@ -705,7 +745,7 @@ async function main() {
       assert.equal(r.status, 200, r.text); assert.equal(r.json.hint, expectedHint([true, false]));
       assert.ok(mock.state.requests[0].messages[1].content.includes("Bereits vorgesagt:\n<<<\nLücke 2: Seine\n>>>"));
       r = await api("GET", "/api/teacher/sheets/" + gc + "/checklist", undefined, { auth });
-      assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: true, aiReady: true, ckTasks: [] });   // Lückentexte brauchen keine Punkte
+      assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: true, aiReady: true, ckTasks: [], version: 1 });   // Lückentexte brauchen keine Punkte
       assert.equal((await api("DELETE", "/api/teacher/sheets/" + gc, undefined, { auth })).status, 200);
     }
     ok("Lückentext: Eindeutiges (Wort der Lehrkraft, leer, anderer Baustein) entscheidet der Server ohne KI, andere Wörter ohne Vorgaben die KI; die 3. Prüfung sagt die richtigen Wörter vor; Altformat; Hinweise; nie die Lösungen öffentlich");
@@ -742,7 +782,7 @@ async function main() {
       expectErr(await api("PUT", ckPath, { tasks: [] }), 401, "unauthorized");
       r = await api("GET", ckPath, undefined, { auth });
       // aiFeedback: mit der bestätigten Checkliste (noch keine); ckTasks: Aufgaben, die Punkte haben können (Text, Tabelle, Foto)
-      assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: false, aiReady: true, ckTasks: [1, 2, 3] });
+      assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: false, aiReady: true, ckTasks: [1, 2, 3], version: 1 });
       expectErr(await api("GET", "/api/sheet/" + ck + "/checklist"), 404, "no_checklist", "Zu diesem Feibeitsblatt gibt es noch keine Checkliste.");   // zählt nicht als Fehlgriff
       mock.reset();
       r = await api("POST", ckPath, { grade: 8 }, { auth });   // mit Jahrgangsstufe der Lerngruppe
@@ -1162,7 +1202,7 @@ async function main() {
         checklist: { ai: true, tasks: [{ n: 1, points: ["Du nennst das Licht.", "Du nennst die Chloroplasten."] }, { n: 2, points: [] }, { n: 3, points: [] }] },
         solution: { ai: true, tasks: [{ n: 1, text: "Pflanzen brauchen Licht.\nSie haben Chloroplasten." }, { n: 2, text: "" }, { n: 3, text: "" }],
           sachlage: "Lösungsteil-Marker zur Sachlage.", terms: [{ t: "Photosynthese", d: "Aufbau von Zucker mit Licht." }] },
-        gaps: [null, ["Paris"], null], maps: [null, null, [{ label: "Kaffee", countries: ["Brasilien"] }]] });
+        gaps: [null, ["Paris"], null], maps: [null, null, [{ label: "Kaffee", countries: ["Brasilien"] }]], tids: ["n1", "n2", "n3"] });   // tids: Kennungen der Aufgaben (Live-Bearbeiten)
       assert.equal(mock.state.requests.length, 0, "ohne KI");
       // abgeschlossen: eine neue Abgabe derselben Bearbeitung ersetzt sie nicht mehr (nicht gezählt); ein „Nachreichen“ einer älteren Seite findet nichts
       expectErr(await api("POST", "/api/submit", { code: solCode, envelope: sEnv, stage: "final", attempt: sAttempt }), 409, "final_locked",

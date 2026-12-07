@@ -24,6 +24,7 @@ function fakeDb(state) {
     if (/DELETE FROM live_rooms/.test(sql)) { state.registryDeleted.push(args[0]); return {}; }
     if (/AS sheet,/.test(sql)) return { sheet: state.sheet ? 1 : 0, sub: state.subs.filter((s) => s.attempt === args[1]).length };
     if (/FROM submissions/.test(sql)) { const hit = state.subs.filter((s) => s.attempt === args[1]); return { n: hit.length, at: hit.length ? Math.max(...hit.map((s) => s.receivedAt)) : null }; }
+    if (/AS tids/.test(sql)) return state.sheet ? state.layout || null : null;
     if (/FROM sheets/.test(sql)) return { n: state.sheet ? 1 : 0 };
     throw new Error("unerwartete Abfrage: " + sql);
   };
@@ -56,7 +57,7 @@ test("Raum anlegen: nur einmal; Kopf mit Aufgabenzahl und Foto-Aufgaben; Wecker;
   const res = await post(room, "/init", { code: "K7QM4X", rid: "rid1", n: 4, photo: [3, 9, "x", 1.5], meta: META });
   assert.equal(res.status, 200);
   const m = ctx.data.get("m");
-  assert.deepEqual({ ...m, createdAt: 0 }, { v: 1, code: "K7QM4X", rid: "rid1", n: 4, photo: [3], meta: META, createdAt: 0, sub: null });
+  assert.deepEqual({ ...m, createdAt: 0 }, { v: 1, code: "K7QM4X", rid: "rid1", n: 4, photo: [3], meta: META, createdAt: 0, sub: null, sv: 1 });
   assert.ok(ctx.alarm > Date.now() + LIVE.idleDays * 86400e3);
   assert.equal((await post(room, "/init", { code: "K7QM4X", rid: "rid1", n: 4, meta: META })).status, 409);
   const info = await (await room.fetch(new Request("https://live/info"))).json();
@@ -70,7 +71,7 @@ test("Verbinden: Begrüßung mit Stand, Sperren und Gerätezahl; die anderen erf
   const a = await connect(room, ctx);
   let init = a.take()[0];
   assert.equal(init.t, "init"); assert.match(init.you, /^[0-9a-f]{12}$/); assert.equal(init.n, 1);
-  assert.deepEqual(init.m, { createdAt: ctx.data.get("m").createdAt, meta: META, tasks: 3, idleDays: 30, sub: null });
+  assert.deepEqual(init.m, { createdAt: ctx.data.get("m").createdAt, meta: META, tasks: 3, sv: 1, idleDays: 30, sub: null });
   assert.deepEqual([init.st, init.lk, init.cl, init.sc], [{}, {}, {}, null]);
   assert.deepEqual(await a.send({ t: "set", k: "a1", v: val("Hallo") }), [{ t: "ack", k: "a1", ver: 1 }]);
   const b = await connect(room, ctx);
@@ -411,4 +412,57 @@ test("/wipe (Blatt gelöscht): Raum leer, Verbindungen mit 4404 getrennt", async
   assert.equal((await room.fetch(new Request("https://live/info"))).status, 404);
   // danach lässt sich derselbe Raum (dasselbe Zugangswort) neu anlegen
   assert.equal((await post(room, "/init", { code: "K7QM4X", rid: "r".repeat(64), n: 2, meta: META })).status, 200);
+});
+
+test("Blatt geändert (Live-Bearbeiten): /sync bzw. ein Gerät mit neuerem Stand ordnet die Werte nach den Kennungen der Aufgaben neu, schließt mit 4412; Neuverbinden ohne neueren Stand fragt D1 nie", async () => {
+  const st = dbState();
+  const env = { DB: fakeDb(st) };
+  const { room, ctx } = makeRoom(env);
+  assert.equal((await post(room, "/init", { code: "K7QM4X", rid: "r".repeat(64), n: 3, photo: [], meta: META, sv: 1, tids: ["n1", "n2", "n3"] })).status, 200);
+  const a = await connect(room, ctx);
+  a.take();
+  for (const [k, s] of [["a0", "eins"], ["a1", "zwei"], ["a2", "drei"], ["f1", "fb zwei"]]) assert.equal((await a.send({ t: "set", k, v: val(s) }))[0].t, "ack");
+  // Neuverbinden ohne Stand bzw. mit demselben: keine D1-Abfrage
+  const n0 = st.sql.length;
+  const b = await connect(room, ctx); b.take();
+  const b2 = await connect(room, ctx, "/ws?sv=1"); b2.take();
+  assert.equal(st.sql.length, n0);
+  // Lehrkraft: Aufgabe 1 gelöscht, Aufgabe 3 nach vorn, neue Aufgabe (Foto) hinten, Stand 2
+  st.layout = { version: 2, n: 3, tids: JSON.stringify(["n3", "n2", "t0a1b2c3d"]), photo: JSON.stringify([2]) };
+  assert.equal((await post(room, "/sync")).status, 200);
+  const m = ctx.data.get("m");
+  assert.deepEqual([m.n, m.sv, m.tids, m.photo], [3, 2, ["n3", "n2", "t0a1b2c3d"], [2]]);
+  assert.deepEqual([...ctx.data.keys()].filter((k) => k.startsWith("k:")).sort(), ["k:a0", "k:a1", "k:f1"]);
+  assert.equal(ctx.data.get("k:a0").v, val("drei")); assert.equal(ctx.data.get("k:a1").v, val("zwei")); assert.equal(ctx.data.get("k:f1").v, val("fb zwei"));
+  for (const d of [a, b, b2]) assert.deepEqual(d.closed, { code: CLOSE.sheet, reason: "sheet" });
+  // erneut /sync mit demselben Stand: nichts ändert sich
+  const c = await connect(room, ctx); const init = c.take()[0];
+  assert.deepEqual([init.m.tasks, init.m.sv], [3, 2]); assert.deepEqual(Object.keys(init.st).sort(), ["a0", "a1", "f1"]);
+  assert.equal((await post(room, "/sync")).status, 200); assert.equal(c.closed, null);
+  // ein Gerät kennt Stand 3, der Raum noch nicht: er sieht nach (höchstens alle 10 s), passt an und begrüßt mit dem neuen Stand
+  st.layout = { version: 3, n: 2, tids: JSON.stringify(["n2", "n3"]), photo: "[]" };
+  const d = await connect(room, ctx, "/ws?sv=3"); const init3 = d.take()[0];
+  assert.deepEqual([init3.m.tasks, init3.m.sv], [2, 3]); assert.equal(init3.st.a0.v, val("zwei")); assert.equal(init3.st.a1.v, val("drei"));
+  assert.deepEqual(c.closed, { code: CLOSE.sheet, reason: "sheet" });
+  const n1 = st.sql.length;
+  await connect(room, ctx, "/ws?sv=9");   // erfundener Stand gleich danach: keine weitere Abfrage
+  assert.equal(st.sql.length, n1);
+  // Blatt gelöscht: /sync räumt den Raum ab
+  st.sheet = false;
+  assert.equal((await post(room, "/sync")).status, 200);
+  assert.equal(ctx.data.size, 0); assert.equal(d.closed.code, CLOSE.gone);
+});
+
+test("SHEET_LAYOUT_SQL gegen SQLite: Stand, Zahl der Aufgaben, Kennungen (fehlende nach der Stelle) und Foto-Aufgaben", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { SHEET_LAYOUT_SQL } = await import("../../worker/live.js");
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE sheets(code TEXT PRIMARY KEY, tasks TEXT, version INTEGER NOT NULL DEFAULT 1)");
+  db.prepare("INSERT INTO sheets(code, tasks, version) VALUES (?, ?, ?)").run("K7QM4X", JSON.stringify([{ text: "a" }, { text: "b", tid: "tab12cd34", answer: { type: "photo" } }, { text: "c" }]), 4);
+  db.prepare("INSERT INTO sheets(code, tasks) VALUES (?, ?)").run("BAD222", "kein json");
+  const row = db.prepare(SHEET_LAYOUT_SQL).get("K7QM4X");
+  assert.deepEqual([row.version, row.n, JSON.parse(row.tids), JSON.parse(row.photo)], [4, 3, ["n1", "tab12cd34", "n3"], [1]]);
+  const bad = db.prepare(SHEET_LAYOUT_SQL).get("BAD222");
+  assert.deepEqual([bad.n, bad.tids, bad.photo], [0, "[]", "[]"]);
+  assert.equal(db.prepare(SHEET_LAYOUT_SQL).get("ZZZ999"), undefined);
 });

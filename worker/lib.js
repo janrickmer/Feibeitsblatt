@@ -132,6 +132,9 @@ export const LIMITS = {
   solutionText: 4000, sachlage: 3000, terms: 8, term: 80, termText: 600,
   // Feibeitsblatt als Finale eines Escape-Rooms: Name des Raums (die Kennung prüft ESCAPE_ID_RE)
   escapeName: 80,
+  // Live-Bearbeiten veröffentlichter Blätter (Wunsch der Lehrkraft vom 07.12.2026): so lange gilt die Sperre „wird bearbeitet“ ohne
+  // Lebenszeichen des Blatt-Editors (er meldet sich alle 30 s); währenddessen kein KI-Feedback und keine Abgabe
+  editLockMs: 2 * 60e3,
 };
 
 export class InputError extends Error {
@@ -315,6 +318,85 @@ export function validateSheetInput(body, now = Date.now()) {
   if (tasks.filter((t) => t.answer && t.answer.type === "photo").length > LIMITS.photoTasks)
     throw new InputError("Höchstens " + LIMITS.photoTasks + " Aufgaben mit der Antwortart Foto je Feibeitsblatt.");
   return { title, tasks, escape: validateEscapeSpec(body.escape) };
+}
+
+/* ---------- Live-Bearbeiten veröffentlichter Blätter (Wunsch der Lehrkraft vom 07.12.2026) ----------
+ * Jede Aufgabe trägt eine feste Kennung (tid), damit Antworten, Zwischenstände, Abgaben, Bilder, Dateien, Checkliste und Lösungsteil nach
+ * einer Änderung (Aufgaben umgestellt, ergänzt, gelöscht) bei „ihrer“ Aufgabe bleiben. Ältere Blätter und neu angelegte tragen keine:
+ * dort gilt die Stelle („n1“ … „n30“) – genau so, wie ältere Zwischenstände und Abgaben ihre Antworten ablegen. Erst das Veröffentlichen
+ * einer Änderung schreibt die Kennungen fest; neue Aufgaben bekommen dann eine zufällige („t“ + 8 Hex). */
+export const TID_RE = /^[a-z0-9]{1,16}$/;
+export const EDIT_TOKEN_RE = /^[0-9a-f]{32}$/;
+export function tidsOf(tasks) {
+  const seen = new Set();
+  return (Array.isArray(tasks) ? tasks : []).map((t, i) => {
+    let id = t && typeof t.tid === "string" && TID_RE.test(t.tid) ? t.tid : "n" + (i + 1);
+    if (seen.has(id)) id = "n" + (i + 1);   // doppelt (nie gespeichert): wie ohne Kennung
+    seen.add(id);
+    return id;
+  });
+}
+const newTid = (rand) => "t" + toHex(rand(4));
+// Was eine Aufgabe inhaltlich ausmacht (Aufgabenstellung als reiner Text, Material als reiner Text, Antwortart, Vorschläge für die
+// Checkliste) – ändert sich das, muss die Lehrkraft Checkliste und Musterlösung dieser Aufgabe neu bestätigen. Formatierung, Bilder,
+// Videos, Dateien und Infokästen zählen nicht.
+const answerKey = (a) => (isObj(a) && a.type === "map" && Array.isArray(a.items) ? { ...a, items: a.items.map((it) => { const { checks, ...rest } = isObj(it) ? it : {}; return rest; }) } : a || null);
+export const taskFingerprint = (t) => JSON.stringify([String((t && t.text) || "").trim(), materialText(t && t.material), String((t && t.solution) || "").trim(), answerKey(t && t.answer)]);
+/* PUT /api/teacher/sheets/:code – eine Änderung veröffentlichen: {token, version, title, tasks:[{tid?, …wie beim Anlegen, images:[ids],
+   files:[ids]}]}. Geprüft wie beim Anlegen (validateSheetInput, das Escape-Room-Feld zählt hier nicht – es bleibt, wie es ist); tid nur,
+   wenn es sie im bisherigen Blatt gibt (sonst neue Aufgabe), images/files = die Bilder bzw. PDF-Dateien der Aufgabe in ihrer Reihenfolge
+   (schon gespeichert oder für diese Änderung hochgeladen – das prüft der Server gegen D1). */
+export function validateSheetEdit(body, oldTids, now = Date.now(), rand = (n) => crypto.getRandomValues(new Uint8Array(n))) {
+  if (!isObj(body)) throw new InputError("Ungültige Anfrage.");
+  const token = typeof body.token === "string" ? body.token.toLowerCase() : "";
+  if (!EDIT_TOKEN_RE.test(token)) throw new InputError("Ungültige Kennung der Bearbeitung.", "bad_request");
+  if (!Number.isSafeInteger(body.version) || body.version < 1) throw new InputError("Ungültiger Stand des Feibeitsblattes.", "bad_request");
+  const { title, tasks } = validateSheetInput({ ...body, escape: null }, now);
+  const known = new Set(oldTids), used = new Set();
+  const media = body.tasks.map((t, i) => {
+    const n = i + 1, ids = (v, max, what) => {
+      if (v == null) return [];
+      if (!Array.isArray(v) || v.length > max || !v.every((x) => typeof x === "string" && IMAGE_ID_RE.test(x.toLowerCase())))
+        throw new InputError("Aufgabe " + n + ": Die " + what + " haben ein ungültiges Format.");
+      return v.map((x) => x.toLowerCase());
+    };
+    return { images: ids(t.images, LIMITS.imagesPerTask + LIMITS.cardsPerTask, "Bilder"), files: ids(t.files, LIMITS.filesPerTask, "PDF-Dateien") };
+  });
+  const all = media.flatMap((m) => [...m.images, ...m.files]);
+  if (new Set(all).size !== all.length) throw new InputError("Ein Bild oder eine PDF-Datei steht bei mehreren Aufgaben.");
+  tasks.forEach((t, i) => {
+    const raw = body.tasks[i].tid;
+    let id = typeof raw === "string" && TID_RE.test(raw) && known.has(raw) && !used.has(raw) ? raw : "";
+    while (!id) { id = newTid(rand); if (known.has(id) || used.has(id)) id = ""; }   // neue Aufgabe: frische Kennung
+    used.add(id); t.tid = id;
+  });
+  return { token, version: body.version, title, tasks, media };
+}
+/* Nach dem Veröffentlichen: gespeicherte Checkliste bzw. Lösungsteil (JSON {v, ai, …, tasks:[{n, …}], stale?}) an die neue Reihenfolge
+   anpassen. from[j] = bisherige Stelle (0-basiert) der Aufgabe j bzw. -1 (neu); stale = Nummern (1-basiert, neue Reihenfolge) der
+   geänderten Aufgaben – sie gelten bis zum erneuten Bestätigen nicht (kein KI-Feedback, nicht in der Lösungs-PDF). Leere Aufgabe: blank. */
+export function remapTaskRecord(text, from, staleNew, blank) {
+  if (typeof text !== "string" || !text) return null;
+  let o; try { o = JSON.parse(text); } catch { return null; }
+  if (!isObj(o) || !Array.isArray(o.tasks)) return null;
+  const byN = new Map(o.tasks.filter(isObj).map((t) => [t.n, t]));
+  const oldStale = new Set(Array.isArray(o.stale) ? o.stale : []);
+  const stale = new Set(staleNew);
+  const tasks = from.map((k, j) => {
+    const t = k >= 0 ? byN.get(k + 1) : null;
+    if (k >= 0 && oldStale.has(k + 1)) stale.add(j + 1);
+    return { ...(t || blank), n: j + 1 };
+  });
+  const out = { ...o, tasks };
+  delete out.stale;
+  const st = [...stale].filter((n) => n >= 1 && n <= from.length).sort((a, b) => a - b);
+  if (st.length) out.stale = st;
+  return JSON.stringify(out);
+}
+// stale aus einer gespeicherten Checkliste bzw. einem Lösungsteil: 1-basierte Nummern, aufsteigend, ohne Doppelte
+function staleOf(raw, taskCount) {
+  const s = isObj(raw) && Array.isArray(raw.stale) ? raw.stale : [];
+  return [...new Set(s.filter((n) => Number.isInteger(n) && n >= 1 && n <= taskCount))].sort((a, b) => a - b);
 }
 
 /* ---------- Feibeitsblatt als Finale eines Escape-Rooms ----------
@@ -814,7 +896,10 @@ const IMAGE_HEAD_BYTES = 144 * 1024;
 export function validateImageUpload(body) {
   if (!isObj(body)) throw new InputError("Ungültige Anfrage.");
   const task = body.task;
-  if (typeof task !== "number" || !Number.isInteger(task) || task < 1 || task > LIMITS.tasks) throw new InputError("Ungültige Aufgabennummer für das Bild.");
+  // task 0 = während einer Bearbeitung hochgeladen (Live-Bearbeiten): erst das Veröffentlichen ordnet das Bild einer Aufgabe zu; edit =
+  // Kennung dieser Bearbeitung (nur sie darf so hochladen)
+  if (typeof task !== "number" || !Number.isInteger(task) || task < 0 || task > LIMITS.tasks) throw new InputError("Ungültige Aufgabennummer für das Bild.");
+  const edit = task === 0 ? editOf(body) : null;
   const mode = String(body.mode || "").trim().toLowerCase();
   if (!IMAGE_MODES.includes(mode)) throw new InputError("Ungültige Anzeigeart für das Bild (thumb, inline oder card).");
   let id = null;
@@ -830,7 +915,12 @@ export function validateImageUpload(body) {
   for (let i = 0; i < n; i++) head[i] = bin.charCodeAt(i);
   const info = imageInfo(head);
   if (!info) throw new InputError("Das Bild konnte nicht gelesen werden (erlaubt sind JPG, PNG und WebP).", "bad_image");
-  return { task, mode, data, bytes, info, id, alt };
+  return { task, mode, data, bytes, info, id, alt, edit };
+}
+function editOf(body) {
+  const t = typeof body.edit === "string" ? body.edit.toLowerCase() : "";
+  if (!EDIT_TOKEN_RE.test(t)) throw new InputError("Ungültige Kennung der Bearbeitung.");
+  return t;
 }
 /* ---------- PDF-Dateien zu Aufgaben (gestückelt, Base64 je Teil wie bei Bildern) ---------- */
 export const FILE_ID_RE = IMAGE_ID_RE;
@@ -851,7 +941,8 @@ export function cleanFileName(name) {
 export function validateFileUpload(body) {
   if (!isObj(body)) throw new InputError("Ungültige Anfrage.");
   const task = body.task;
-  if (typeof task !== "number" || !Number.isInteger(task) || task < 1 || task > LIMITS.tasks) throw new InputError("Ungültige Aufgabennummer für die Datei.");
+  if (typeof task !== "number" || !Number.isInteger(task) || task < 0 || task > LIMITS.tasks) throw new InputError("Ungültige Aufgabennummer für die Datei.");
+  const edit = task === 0 ? editOf(body) : null;   // task 0 = während einer Bearbeitung hochgeladen (siehe validateImageUpload)
   const id = String(body.id == null ? "" : body.id).toLowerCase();
   if (!FILE_ID_RE.test(id)) throw new InputError("Ungültige Datei-Kennung.");
   const bytes = body.bytes;
@@ -867,7 +958,7 @@ export function validateFileUpload(body) {
   const expect = n < chunks - 1 ? LIMITS.fileChunk : bytes - n * LIMITS.fileChunk;
   if (bin.length !== expect) throw new InputError("Teil " + (n + 1) + " der Datei hat nicht die erwartete Größe.", "bad_file");
   if (n === 0 && !bin.startsWith("%PDF-")) throw new InputError("Das ist keine PDF-Datei (erlaubt sind nur PDF-Dateien).", "bad_file");
-  return { task, id, name, bytes, chunks, n, data };
+  return { task, id, name, bytes, chunks, n, data, edit };
 }
 // Datei-Metadaten aus D1-Zeilen (nur Teil 0, nur vollständige Dateien) für eine Aufgabe – ohne Dateidaten
 export function filesForTask(rows, task) {
@@ -996,9 +1087,14 @@ export function validateChecklist(raw, taskCount) {
 // jeder andere Wert entfällt still (ältere Seiten schicken keinen)
 const byClaude = (raw) => (raw.ai === true && raw.by === "claude" ? { by: "claude" } : {});
 // Gespeicherte Checkliste (JSON-Text aus draft bzw. final) erneut prüfen → {v:1, ai, by?, grade?, tasks} oder null (fehlt oder unlesbar)
+// stale = Nummern der Aufgaben, die die Lehrkraft seit dem Bestätigen geändert hat (Live-Bearbeiten): ihre Punkte gelten bis zum erneuten
+// Bestätigen nicht (ckPoints in index.js) – die Lehrkraft sieht sie im Editor als Ausgangspunkt
 export function checklistOut(text, taskCount) {
   if (typeof text !== "string" || !text) return null;
-  try { const c = validateChecklist(JSON.parse(text), taskCount); return { v: 1, ai: c.ai, ...(c.by ? { by: c.by } : {}), ...(c.grade ? { grade: c.grade } : {}), tasks: c.tasks }; } catch { return null; }
+  try {
+    const raw = JSON.parse(text), c = validateChecklist(raw, taskCount), stale = staleOf(raw, taskCount);
+    return { v: 1, ai: c.ai, ...(c.by ? { by: c.by } : {}), ...(c.grade ? { grade: c.grade } : {}), tasks: c.tasks, ...(stale.length ? { stale } : {}) };
+  } catch { return null; }
 }
 
 /* ---------- Lösungsteil der Lösungs-PDF (Tabelle sheet_solutions, Spalten draft/final; Wunsch der Lehrkraft vom 02.12.2026) ----------
@@ -1047,7 +1143,7 @@ export function validateSolutionPart(raw, taskCount) {
 // Gespeicherter Lösungsteil (JSON-Text) erneut prüfen → {v:1, ai, tasks, sachlage, terms} oder null
 export function solutionOut(text, taskCount) {
   if (typeof text !== "string" || !text) return null;
-  try { return { v: 1, ...validateSolutionPart(JSON.parse(text), taskCount) }; } catch { return null; }
+  try { const raw = JSON.parse(text), stale = staleOf(raw, taskCount); return { v: 1, ...validateSolutionPart(raw, taskCount), ...(stale.length ? { stale } : {}) }; } catch { return null; }
 }
 // Hat ein Lösungsteil Inhalt (eine Musterlösung, Sachlage oder einen Fachbegriff)?
 export const solutionFilled = (s) => !!s && (s.tasks.some((t) => t.text) || !!s.sachlage || s.terms.length > 0);

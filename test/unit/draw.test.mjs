@@ -115,7 +115,7 @@ test("draw: Zeichenfläche im Widget der Foto-Aufgabe – Pointer Events (linke 
 });
 
 test("draw: Zustand im Zwischenstand (drawings), in der Abgabe (drawn), in der Live-Gruppenarbeit (d) und im Abgabe-Dialog", () => {
-  const rec = body("function draftRecord() {", "\n}\n");
+  const rec = body("function draftRecord(keepTyping) {", "\n}\n");
   assert.match(rec, /const drawings = S\.tas\.map\(\(t\) => \(t && t\._kind === "photo" && t\.drawState\) \|\| null\);/);
   assert.match(rec, /\.\.\.\(drawings\.some\(Boolean\) \? \{ drawings \} : \{\}\)/);
   assert.match(body("function saveDraft() {", "\n}\n"), /delete lean\.photos; delete lean\.drawings;/);

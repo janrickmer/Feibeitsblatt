@@ -31,7 +31,7 @@ export function fakeRoomCtx() {
         if (typeof k === "string") { data.set(k, structuredClone(v)); ctx.writes++; }
         else for (const [a, b] of Object.entries(k)) { data.set(a, structuredClone(b)); ctx.writes++; }
       },
-      async delete(k) { return data.delete(k); },
+      async delete(k) { if (Array.isArray(k)) { if (k.length > 128) throw new Error("höchstens 128 Schlüssel"); return k.filter((x) => data.delete(x)).length; } return data.delete(k); },
       async deleteAll() { data.clear(); },
       async list({ prefix = "" } = {}) { return new Map([...data].filter(([k]) => k.startsWith(prefix)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, structuredClone(v)])); },
       async setAlarm(t) { ctx.alarm = t; },
@@ -50,8 +50,8 @@ class TestRoom extends LiveRoom {
 export function makeRoom(env) { const ctx = fakeRoomCtx(); return { ctx, room: new TestRoom(ctx, env || {}) }; }
 
 // Verbindung eines Geräts: send() liefert die Nachricht wie die Laufzeit an webSocketMessage, close() an webSocketClose
-export async function connect(room, ctx) {
-  const res = await room.fetch(new Request("https://live/ws", { headers: { Upgrade: "websocket" } }));
+export async function connect(room, ctx, path = "/ws") {
+  const res = await room.fetch(new Request("https://live" + path, { headers: { Upgrade: "websocket" } }));
   const client = res.webSocket, server = client.peer;
   const dev = {
     res, client, server, got: client.got,

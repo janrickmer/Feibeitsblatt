@@ -169,7 +169,9 @@ test("sheets: create, list, public view never contains solutions; KI-Feedback er
     aiRecipients: [{ id: "custom:127.0.0.1:" + mock.port, label: "127.0.0.1:" + mock.port + " (Betreiber und Sitz: vom Betreiber dieser Seite zu prüfen)", transfer: "vom Betreiber dieser Seite beim Anbieter zu prüfen" }],
     // die Neuinstallation (Setup ohne Blätter) löscht nach 30 Tagen (updatedAt/auto bleiben intern); keine Wartezeit auf eine finale
     // KI-Rückmeldung mehr (finalWaitSec entfällt)
-    privacy: { retentionDays: 30 }, escape: null });
+    privacy: { retentionDays: 30 }, escape: null,
+    // Live-Bearbeiten: Stand, Kennungen der Aufgaben (ohne gespeicherte die Stelle), nicht gerade in Bearbeitung
+    version: 1, tids: ["n1", "n2"], editing: false });
   // frisch angelegt: ohne bestätigte Checkliste kein KI-Feedback – auch nicht zu einer Aufgabe mit Vorschlägen für die Checkliste
   r = await call("GET", "/api/sheet/" + code.slice(0, 3).toLowerCase() + "-" + code.slice(3));
   assert.deepEqual(r.json.sheet, want([]));
@@ -373,7 +375,7 @@ test("YouTube-Videos: nur Kennung, Startzeit und Titel gespeichert (nur wenn vor
     r = await call("GET", "/api/teacher/sheets/" + c, { auth });
     assert.deepEqual(r.json.sheet.tasks.map((t) => t.videos), want);
     // keine neue Spalte (Videos stehen im tasks-JSON)
-    assert.deepEqual(d1.db.prepare("PRAGMA table_info(sheets)").all().map((x) => x.name), ["code", "title", "tasks", "created_at", "escape_id", "escape_name"]);
+    assert.deepEqual(d1.db.prepare("PRAGMA table_info(sheets)").all().map((x) => x.name), ["code", "title", "tasks", "created_at", "escape_id", "escape_name", "version", "edit_until", "edit_token"]);
   } finally {
     await call("DELETE", "/api/teacher/sheets/" + c, { auth });
     Math.random = rnd;
@@ -1047,7 +1049,7 @@ test("Lückentext: KI-Feedback immer (ohne Checkliste) – Eindeutiges entscheid
     assert.equal(/Paris|Lutetia|Seine|Synonyme/.test(r.text), false, r.text);
     // Checkliste: nur die Textaufgabe kann Punkte haben (ckTasks); KI-Feedback gibt es schon (Lückentext)
     r = await call("GET", "/api/teacher/sheets/" + c + "/checklist", { auth });
-    assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: true, aiReady: true, ckTasks: [3] });
+    assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: true, aiReady: true, ckTasks: [3], version: 1 });
     // eindeutig: Wort der Lehrkraft (ohne Groß-/Kleinschreibung) bzw. ein weiteres richtiges → erfüllt; ein anderer Baustein → nicht
     // erfüllt – keine KI, nichts gezählt, aiGenerated false (auch ohne eingerichteten KI-Dienst)
     const aiRow = d1.db.prepare("SELECT value FROM settings WHERE key='ai'").get().value;
@@ -1550,7 +1552,7 @@ test("Lösungen nach der Abgabe (POST /api/solution): nur zur eigenen, gerade an
       solution: { ai: true, tasks: [{ n: 1, text: "Pflanzen brauchen Licht.\nSie bilden Sauerstoff." }, { n: 2, text: "" }, { n: 3, text: "" }, { n: 4, text: "Eine begründete Meinung." }],
         sachlage: "Die Lage.", terms: [{ t: "Photosynthese", d: "Aufbau von Zucker mit Licht." }] },
       gaps: [null, ["Paris"], null, null],
-      maps: [null, null, [{ label: "Kaffee", countries: ["Brasilien", "Vietnam"] }, { label: "Tee", countries: ["Indien"] }], null] };
+      maps: [null, null, [{ label: "Kaffee", countries: ["Brasilien", "Vietnam"] }, { label: "Tee", countries: ["Indien"] }], null], tids: ["n1", "n2", "n3", "n4"] };
     assert.deepEqual(r.json, want);
     assert.equal(r.queries, 3, "ein Batch (Blatt mit Checkliste und Lösungsteil, eigene Abgabe) und das Abschließen");
     const fin = row().final_at;
@@ -1587,7 +1589,7 @@ test("Lösungen nach der Abgabe (POST /api/solution): nur zur eigenen, gerade an
     const at2 = r.json.receivedAt;
     r = await sol({ code: c2, attempt: "2222333344445555", receivedAt: at2 });
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual(r.json, { ok: true, checklist: { ai: false, tasks: [{ n: 1, points: ["Du schreibst frei."] }] }, solution: null, gaps: [null], maps: [null] });
+    assert.deepEqual(r.json, { ok: true, checklist: { ai: false, tasks: [{ n: 1, points: ["Du schreibst frei."] }] }, solution: null, gaps: [null], maps: [null], tids: ["n1"] });
     assert.equal(row(c2, "2222333344445555").final_at, null);
     r = await submit(c2, {}, "final", "2222333344445555");
     assert.equal(r.status, 200, r.text); assert.equal(r.json.replaced, "final");
@@ -2046,15 +2048,16 @@ test("schema upgrade: old submissions/sheets tables without the later columns ge
     d1.db.prepare("INSERT INTO sheets(code, title, tasks, created_at) VALUES (?, ?, ?, ?)").run("AXT2KM", "Altes Blatt", JSON.stringify(tasks), 1);
     d1.queries = 0;
     await ensureColumns(d1);
-    assert.ok(d1.queries <= 12, "D1-Abfragen: " + d1.queries);   // drei PRAGMAs (ein Batch), acht ALTERs (ein Batch), Index
+    assert.ok(d1.queries <= 15, "D1-Abfragen: " + d1.queries);   // drei PRAGMAs (ein Batch), elf ALTERs (ein Batch), Index
     await ensureColumns(d1);   // zweimal: nichts doppelt
     const cols = d1.db.prepare("PRAGMA table_info(submissions)").all().map((c) => c.name);
     assert.deepEqual(cols, ["id", "sheet_code", "received_at", "envelope", "stage", "attempt", "final_at", "final_env"]);
     const row = d1.db.prepare("SELECT stage, attempt, final_at, final_env FROM submissions").get();
     assert.deepEqual({ ...row }, { stage: "final", attempt: null, final_at: null, final_env: null });   // alte Zeilen gelten als Abgaben, nicht abgeschlossen
     assert.ok(d1.db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_submissions_attempt'").get());
-    assert.deepEqual(d1.db.prepare("PRAGMA table_info(sheets)").all().map((c) => c.name), ["code", "title", "tasks", "created_at", "escape_id", "escape_name"]);
-    assert.deepEqual({ ...d1.db.prepare("SELECT escape_id, escape_name FROM sheets").get() }, { escape_id: null, escape_name: null });   // alte Blätter: normale Blätter
+    assert.deepEqual(d1.db.prepare("PRAGMA table_info(sheets)").all().map((c) => c.name), ["code", "title", "tasks", "created_at", "escape_id", "escape_name", "version", "edit_until", "edit_token"]);
+    assert.deepEqual({ ...d1.db.prepare("SELECT escape_id, escape_name, version, edit_until, edit_token FROM sheets").get() },
+      { escape_id: null, escape_name: null, version: 1, edit_until: null, edit_token: null });   // alte Blätter: normale Blätter, Stand 1, nicht gesperrt
     assert.deepEqual(d1.db.prepare("PRAGMA table_info(ai_usage)").all().map((c) => c.name), ["day", "provider", "requests", "neurons", "tokens", "req_limits"]);
     assert.deepEqual({ ...d1.db.prepare("SELECT requests, neurons, tokens, req_limits FROM ai_usage").get() }, { requests: 3, neurons: 12.5, tokens: 0, req_limits: null });
     const r = await call("GET", "/api/teacher/sheets/AXT2KM", { auth });
@@ -2067,7 +2070,7 @@ test("schema upgrade: old submissions/sheets tables without the later columns ge
       return realBatch(list);
     };
     try { await ensureColumns(d1); } finally { d1.batch = realBatch; }
-    assert.deepEqual(d1.db.prepare("PRAGMA table_info(sheets)").all().map((c) => c.name).slice(-2), ["escape_id", "escape_name"]);
+    assert.deepEqual(d1.db.prepare("PRAGMA table_info(sheets)").all().map((c) => c.name).slice(-2), ["edit_token", "escape_name"]);
   } finally {
     d1.db.exec("DROP TABLE submissions; ALTER TABLE submissions_new RENAME TO submissions");
     d1.db.exec("DROP TABLE sheets; ALTER TABLE sheets_new RENAME TO sheets");
@@ -2497,7 +2500,7 @@ test("Checkliste: nur mit Anmeldung; die KI schlägt einmal vor (Text-, Tabellen
     assert.equal(r.status, 404); assert.equal(r.json.code, "not_found");
     r = await call("GET", path, { auth });
     // aiFeedback: mit der bestätigten Checkliste (noch keine); ckTasks: Aufgaben, die Punkte haben können (nie die Weltkarte)
-    assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: false, aiReady: true, ckTasks: [1, 2, 3] });
+    assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: false, aiReady: true, ckTasks: [1, 2, 3], version: 1 });
     // öffentlich vor dem Speichern: 404 no_checklist – zählt nicht als unbekannter Code (das Blatt gibt es)
     r = await pub();
     assert.equal(r.status, 404); assert.deepEqual([r.json.code, r.json.error], ["no_checklist", "Zu diesem Feibeitsblatt gibt es noch keine Checkliste."]);
@@ -2625,7 +2628,7 @@ test("Checkliste: ohne Text-, Tabellen- oder Foto-Aufgabe leerer Entwurf ohne KI
   try {
     mock.reset();
     r = await call("GET", "/api/teacher/sheets/" + c0 + "/checklist", { auth });
-    assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: true, aiReady: true, ckTasks: [] });   // KI-Feedback gibt es (Lückentext), Punkte nicht
+    assert.deepEqual(r.json, { ok: true, checklist: null, aiFeedback: true, aiReady: true, ckTasks: [], version: 1 });   // KI-Feedback gibt es (Lückentext), Punkte nicht
     const empty = { v: 1, ai: false, tasks: [{ n: 1, points: [] }, { n: 2, points: [] }] };
     r = await call("POST", "/api/teacher/sheets/" + c0 + "/checklist", { auth });
     assert.deepEqual(r.json, { ok: true, draft: empty, final: null, generated: false, noAi: true });
@@ -2903,7 +2906,7 @@ test("scheduled (Cron 17 2 * * *): Löschfrist und Aufräumen in einem Batch auf
     d1.db.prepare("INSERT OR REPLACE INTO ai_skip(provider,model,until,reason) VALUES('cron','alt',?, 'x'),('cron','neu',?, 'x')").run(now - 1000, now + 600e3);
     d1.queries = 0;
     await worker.scheduled({ cron: "17 2 * * *", scheduledTime: now }, ENV, { waitUntil() {} });
-    assert.ok(d1.queries <= 6, "D1-Abfragen: " + d1.queries);   // Schema steht schon: ein Batch mit fünf Anweisungen
+    assert.ok(d1.queries <= 8, "D1-Abfragen: " + d1.queries);   // Schema steht schon: ein Batch mit sieben Anweisungen (dazu liegen gebliebene Teile eines Live-Bearbeitens)
     assert.deepEqual(idsOf(c), [keep]); assert.notEqual(keep, gone);
     assert.equal(settingsRow("privacy").school, undefined); assert.equal(settingsRow("privacy").retentionDays, 30);   // Schulangaben weg, Frist bleibt
     assert.deepEqual(d1.db.prepare("SELECT bucket FROM rate_limits WHERE bucket LIKE 'cron:%'").all().map((x) => x.bucket), ["cron:neu"]);
@@ -2978,6 +2981,136 @@ test("einzelne Einträge löschen (Löschwunsch einer Person): nur die genannten
   } finally {
     await call("DELETE", "/api/teacher/sheets/" + c, { auth });
     await call("DELETE", "/api/teacher/sheets/" + other, { auth });
+  }
+});
+
+test("Live-Bearbeiten: Sperre mit Lebenszeichen (fremde Bearbeitung 409, abgelaufene oder mit force übernehmbar), winzige öffentliche Abfrage des Stands, KI-Feedback und Abgabe gesperrt bzw. mit altem Stand abgelehnt; Veröffentlichen ordnet Bilder, PDF-Dateien, Checkliste und Lösungsteil nach den Kennungen neu und verlangt bei neuen und geänderten Aufgaben neue Bestätigung", async (t) => {
+  const realRandom = Math.random; Math.random = () => 0.5;   // ohne das 2-%-Aufräumen
+  t.after(() => { Math.random = realRandom; });
+  const eTasks = [{ text: "Erkläre A.", solution: "- Licht" }, { text: "Erkläre B.", solution: "- Wasser" }, { text: "Erkläre C." }];
+  let r = await call("POST", "/api/teacher/sheets", { auth, body: { title: "Live ändern", tasks: eTasks } });
+  assert.equal(r.status, 200, r.text);
+  const c = r.json.code, ip = "203.0.113.190", rec = ["custom:127.0.0.1:" + mock.port];
+  const T1 = "a".repeat(32), T2 = "b".repeat(32);
+  const edit = (body, method = "POST") => call(method, "/api/teacher/sheets/" + c + "/edit", { auth, body });
+  const ver = () => call("GET", "/api/sheet/" + c + "/v", { ip });
+  const publish = (body) => call("PUT", "/api/teacher/sheets/" + c, { auth, body });
+  const png = makePng(4, 4).toString("base64");
+  try {
+    await confirmChecklist(c, [["Du nennst das Licht."], ["Du nennst das Wasser."], ["Du nennst die Sonne."]], { ai: false, grade: 8 });
+    r = await call("PUT", "/api/teacher/sheets/" + c + "/solution", { auth, body: { ai: false, tasks: [{ n: 1, text: "Licht." }, { n: 2, text: "Wasser." }, { n: 3, text: "Sonne." }], sachlage: "", terms: [] } });
+    assert.equal(r.status, 200, r.text);
+    r = await call("POST", "/api/teacher/sheets/" + c + "/images", { auth, body: { id: "00000000000000e1", task: 1, mode: "thumb", data: png } });
+    assert.equal(r.status, 200, r.text);
+    // Stand: öffentlich, winzig, ohne Inhalte; unbekannter Code 404
+    r = await ver();
+    assert.deepEqual(r.json, { ok: true, v: 1, editing: false }); assert.equal(r.queries, 1);
+    assert.equal((await call("GET", "/api/sheet/ZZZ999/v", { ip })).status, 404);
+    r = await call("GET", "/api/sheet/" + c, { ip });
+    assert.deepEqual([r.json.sheet.version, r.json.sheet.tids, r.json.sheet.editing], [1, ["n1", "n2", "n3"], false]);
+    // Bearbeitung beginnen: nur angemeldet, Kennung 32 Hex
+    assert.equal((await call("POST", "/api/teacher/sheets/" + c + "/edit", { body: { token: T1 } })).status, 401);
+    assert.equal((await edit({ token: "zz" })).status, 400);
+    r = await edit({ token: T1 });
+    assert.equal(r.status, 200, r.text); assert.equal(r.json.version, 1); assert.ok(r.json.until > Date.now());
+    assert.deepEqual((await ver()).json, { ok: true, v: 1, editing: true });
+    // während der Bearbeitung: kein KI-Feedback, keine Abgabe (nichts gezählt); ein Erstversuch geht weiter
+    r = await call("POST", "/api/feedback", { body: { code: c, answers: ["Licht", "", ""], recipients: rec, only: [1], v: 2, sv: 1 }, ip });
+    assert.deepEqual([r.status, r.json.code, r.json.error], [409, "sheet_editing", "Deine Lehrkraft ändert gerade dieses Feibeitsblatt. KI-Feedback und Abgeben gehen erst wieder, wenn sie damit fertig ist – du kannst so lange weiterschreiben."]);
+    const env = (stage) => makeEnvelope(T.publicKey, { v: 1, stage, sheetCode: c, person: { vorname: "Le", nachname: "Be", geburtsdatum: "--05-05", klasse: "8a" }, answers: [{ first: "a", final: stage === "first" ? null : "b" }, { first: "", final: "" }, { first: "", final: "" }] });
+    r = await call("POST", "/api/submit", { body: { code: c, envelope: await env("final"), attempt: "1111222233334444", sv: 1 }, ip });
+    assert.deepEqual([r.status, r.json.code], [409, "sheet_editing"]);
+    r = await call("POST", "/api/submit", { body: { code: c, envelope: await env("first"), stage: "first", attempt: "1111222233334444" }, ip });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM submissions WHERE sheet_code=? AND stage='final'").get(c).n, 0);
+    // eine zweite Bearbeitung (anderes Fenster): 409 edit_busy; Lebenszeichen der ersten verlängert; abgelaufen bzw. mit force übernehmbar
+    r = await edit({ token: T2 });
+    assert.deepEqual([r.status, r.json.code], [409, "edit_busy"]); assert.ok(r.json.until > Date.now());
+    assert.equal((await edit({ token: T1 })).status, 200);
+    // Bild während der Bearbeitung (task 0): nur mit der eigenen Kennung
+    r = await call("POST", "/api/teacher/sheets/" + c + "/images", { auth, body: { id: "00000000000000e2", task: 0, mode: "inline", data: png, edit: T2 } });
+    assert.deepEqual([r.status, r.json.code], [409, "edit_lost"]);
+    r = await call("POST", "/api/teacher/sheets/" + c + "/images", { auth, body: { id: "00000000000000e2", task: 0, mode: "inline", data: png, edit: T1 } });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(d1.db.prepare("SELECT task FROM sheet_images WHERE id='00000000000000e2'").get().task, 0);
+    r = await call("GET", "/api/sheet/" + c, { ip });   // noch nicht veröffentlicht: unsichtbar
+    assert.deepEqual(r.json.sheet.tasks.map((x) => x.images.map((i) => i.id)), [["00000000000000e1"], [], []]);
+    // Veröffentlichen: Aufgabe C nach vorn, A geändert (mit dem neuen Bild), B gelöscht, neue Aufgabe D hinten
+    const pub = { token: T1, version: 1, title: "Live geändert", tasks: [
+      { tid: "n3", text: "Erkläre C." },
+      { tid: "n1", text: "Erkläre A genauer.", solution: "- Licht", images: ["00000000000000e2", "00000000000000e1"] },
+      { tid: "zzz", text: "Erkläre D." }] };
+    assert.equal((await publish({ ...pub, token: T2 })).json.code, "edit_lost");
+    assert.equal((await publish({ ...pub, version: 2 })).json.code, "edit_changed");
+    r = await publish({ ...pub, tasks: [{ ...pub.tasks[0], images: ["00000000000000ff"] }, pub.tasks[1], pub.tasks[2]] });
+    assert.deepEqual([r.status, r.json.code], [400, "media_missing"]);
+    r = await publish(pub);
+    assert.equal(r.status, 200, r.text);
+    const tidD = r.json.tids[2];
+    assert.match(tidD, /^t[0-9a-f]{8}$/);
+    assert.deepEqual({ ...r.json, tids: null }, { ok: true, version: 2, title: "Live geändert", taskCount: 3, tids: null, added: [3], changed: [2], removed: [2],
+      ckStale: [2, 3], solStale: [2, 3], videoCount: 0, boxCount: 0 });
+    assert.deepEqual((await ver()).json, { ok: true, v: 2, editing: false });
+    // ein altes Fenster (Lebenszeichen bzw. wieder übernehmen mit dem alten Stand) belegt das Blatt nach dem Veröffentlichen nie wieder
+    for (const b of [{ token: T2, version: 1 }, { token: T2, version: 1, force: true }]) {
+      r = await edit(b);
+      assert.deepEqual([r.status, r.json.code, r.json.v], [409, "edit_changed", 2]);
+    }
+    assert.deepEqual((await ver()).json, { ok: true, v: 2, editing: false });
+    assert.equal((await edit({ token: T2, version: 0 })).status, 400);
+    assert.equal((await edit({ token: T2, version: "2" })).status, 400);
+    r = await call("GET", "/api/sheet/" + c, { ip });
+    assert.deepEqual(r.json.sheet.tasks.map((x) => x.text), ["Erkläre C.", "Erkläre A genauer.", "Erkläre D."]);
+    assert.deepEqual(r.json.sheet.tasks.map((x) => x.images.map((i) => i.id)), [[], ["00000000000000e2", "00000000000000e1"], []]);
+    assert.deepEqual([r.json.sheet.version, r.json.sheet.tids], [2, ["n3", "n1", tidD]]);
+    assert.deepEqual(r.json.sheet.aiTasks, [1]);   // nur C hat eine gültige Checkliste: A ist neu zu bestätigen, D hat keine
+    // Checkliste und Lösungsteil folgen den Aufgaben; neue und geänderte gelten erst nach dem Bestätigen
+    r = await call("GET", "/api/teacher/sheets/" + c + "/checklist", { auth });
+    assert.deepEqual(r.json.checklist.final.tasks.map((x) => x.points), [["Du nennst die Sonne."], ["Du nennst das Licht."], []]);
+    assert.deepEqual([r.json.checklist.final.stale, r.json.version], [[2, 3], 2]);
+    r = await call("GET", "/api/teacher/sheets/" + c + "/solution", { auth });
+    assert.deepEqual(r.json.solution.final.tasks.map((x) => x.text), ["Sonne.", "Licht.", ""]);
+    assert.deepEqual(r.json.solution.final.stale, [2, 3]);
+    r = await call("GET", "/api/teacher/sheets", { auth });
+    const li = r.json.sheets.find((x) => x.code === c);
+    assert.deepEqual([li.ckOpen, li.editing], [2, false]);
+    // Bestätigen mit altem Stand → 409; mit dem neuen gilt alles wieder
+    r = await call("PUT", "/api/teacher/sheets/" + c + "/checklist", { auth, body: { ai: false, sheetVersion: 1, tasks: [{ n: 1, points: ["x"] }] } });
+    assert.deepEqual([r.status, r.json.code], [409, "edit_changed"]);
+    await confirmChecklist(c, [["Du nennst die Sonne."], ["Du nennst das Licht genauer."], ["Du nennst D."]], { sheetVersion: 2 });
+    r = await call("GET", "/api/teacher/sheets/" + c + "/checklist", { auth });
+    assert.equal(r.json.checklist.final.stale, undefined);
+    // KI-Feedback und Abgabe: alter Stand bzw. ältere Seite ohne Stand → 409 sheet_changed (nichts gezählt); mit dem neuen Stand geht es
+    for (const sv of [1, undefined]) {
+      r = await call("POST", "/api/feedback", { body: { code: c, answers: ["Sonne", "", ""], recipients: rec, only: [1], v: 2, sv }, ip });
+      assert.deepEqual([r.status, r.json.code, r.json.v], [409, "sheet_changed", 2]);
+    }
+    r = await call("POST", "/api/feedback", { body: { code: c, answers: ["Die Sonne", "", ""], recipients: rec, only: [1], v: 2, sv: 2 }, ip });
+    assert.equal(r.status, 200, r.text); assert.equal(r.json.results[0].kind, "list");
+    r = await call("POST", "/api/submit", { body: { code: c, envelope: await env("final"), attempt: "1111222233334444", sv: 1 }, ip });
+    assert.deepEqual([r.status, r.json.code], [409, "sheet_changed"]);
+    r = await call("POST", "/api/submit", { body: { code: c, envelope: await env("final"), attempt: "1111222233334444", sv: 2 }, ip });
+    assert.equal(r.status, 200, r.text);
+    // Abbrechen: gibt frei, löscht nur ungenutzte Uploads der eigenen Bearbeitung
+    assert.equal((await edit({ token: T2 })).status, 200);
+    r = await call("POST", "/api/teacher/sheets/" + c + "/images", { auth, body: { id: "00000000000000e3", task: 0, mode: "thumb", data: png, edit: T2 } });
+    assert.equal(r.status, 200, r.text);
+    r = await edit({ token: T1 }, "DELETE"); assert.deepEqual(r.json, { ok: true, released: false });
+    r = await edit({ token: T2 }, "DELETE"); assert.deepEqual(r.json, { ok: true, released: true });
+    assert.equal(d1.db.prepare("SELECT COUNT(*) AS n FROM sheet_images WHERE id='00000000000000e3'").get().n, 0);
+    assert.deepEqual(d1.db.prepare("SELECT id FROM sheet_images WHERE sheet_code=? ORDER BY task, pos").all(c).map((x) => x.id), ["00000000000000e2", "00000000000000e1"]);
+    // abgelaufene Sperre: eine neue Bearbeitung übernimmt sie (und räumt nie veröffentlichte Uploads der alten ab); force übernimmt eine laufende
+    assert.equal((await edit({ token: T1 })).status, 200);
+    d1.db.prepare("UPDATE sheets SET edit_until=? WHERE code=?").run(Date.now() - 1, c);
+    assert.deepEqual((await ver()).json.editing, false);
+    assert.equal((await edit({ token: T2 })).status, 200);
+    assert.equal((await edit({ token: T1 })).json.code, "edit_busy");
+    assert.equal((await edit({ token: T1, version: 2 })).json.code, "edit_busy");   // derselbe Stand, aber belegt: kein edit_changed
+    assert.equal((await edit({ token: T1, force: true, version: 2 })).status, 200);
+    assert.equal((await edit({ token: T1, version: 2 })).status, 200);   // Lebenszeichen mit dem Stand
+    assert.equal((await publish({ ...pub, token: T2, version: 2 })).json.code, "edit_lost");
+  } finally {
+    await call("DELETE", "/api/teacher/sheets/" + c, { auth });
   }
 });
 

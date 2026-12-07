@@ -310,6 +310,19 @@
     flex:1 1 auto; min-height:0; overflow:auto; display:flex; flex-direction:column; align-items:center; padding:34px 20px 60px;
     -webkit-overflow-scrolling:touch; overscroll-behavior:contain; scrollbar-gutter:stable;
   }
+  /* Live-Bearbeiten (SHEETV): die Lehrkraft ändert das Blatt gerade – über der Schreibfläche (nicht über ihr), orange wie der Ablauf-Kasten */
+  .svlock{margin:0; padding:9px 20px; background:var(--orange-bg); border-bottom:1.5px solid var(--orange); color:var(--orange-ink);
+    font-family:var(--sans); font-size:14.5px; font-weight:700; line-height:1.45; text-align:center}
+  .svlock-near{margin:0 0 10px; color:var(--orange-ink); font-family:var(--sans); font-size:14px; font-weight:700; line-height:1.45}
+  .sv-badge{display:inline-block; margin:0 0 0 .6em; padding:1px 8px; border-radius:999px; background:var(--orange-bg); border:1px solid var(--orange);
+    color:var(--orange-ink); font-family:var(--sans); font-size:12.5px; font-weight:700; line-height:1.5; vertical-align:middle}
+  .svorphans{margin:0 0 1.78em; padding:14px 16px; background:var(--soft); border:1px solid var(--line); border-left:4px solid var(--orange); border-radius:8px;
+    font-family:var(--sans); font-size:14.5px; line-height:1.5}
+  .svorphans h2{margin:0 0 6px; font-family:var(--sans); font-size:16px}
+  .svorphans p{margin:0 0 10px}
+  .svorphans label{display:block; margin:10px 0 4px; font-weight:700}
+  .svorphans textarea{display:block; width:100%; min-height:5em; padding:8px 10px; font:inherit; color:var(--ink); background:var(--paper2);
+    border:1px solid var(--line); border-radius:6px; resize:vertical}
   .taskhint{
     width:100%; max-width:760px; margin:0 0 14px; color:var(--red); font-family:var(--sans);
     font-size:14.5px; font-weight:700; line-height:1.45; text-align:center;
@@ -1121,6 +1134,12 @@
   /* Übersicht: Checkliste bzw. Lösungsteil fehlt */
   .ckmiss{display:inline-block; padding:0 7px; border:1px solid var(--orange); border-radius:999px; background:var(--orange-bg);
     font-family:var(--sans); font-size:11.5px; font-weight:600; line-height:1.6; color:var(--orange-ink); white-space:nowrap; vertical-align:1px}
+  /* Live-Bearbeiten: Kennzeichen in der Liste, Hinweis zu Abgaben einer früheren Fassung, neu zu bestätigende Aufgaben im Checklisten-Editor */
+  .editbadge{display:inline-block; padding:0 7px; border:1px solid var(--red); border-radius:999px; background:var(--paper2);
+    font-family:var(--sans); font-size:11.5px; font-weight:700; line-height:1.6; color:var(--red); white-space:nowrap; vertical-align:1px}
+  .dsv p{margin:0 0 6px}
+  .dsv .dsv-old{white-space:pre-wrap; overflow-wrap:anywhere}
+  .ckstale{margin:4px 0 6px; color:var(--orange-ink); font-weight:700}
 
   /* ---------- Bestätigungsdialog ---------- */
   .modal{position:fixed; inset:0; background:rgba(34,31,26,.45); display:none; z-index:30; overflow:auto; padding:30px 16px}
@@ -1380,6 +1399,7 @@
       <button type="button" class="linkbtn" id="ed-cancel">Abbrechen und Zwischenstand von diesem Gerät löschen</button>
     </div>
   </div>
+  <p class="svlock hidden" id="sv-lock" role="status"></p>
   <div class="paperwrap" id="paperwrap">
     <p class="taskhint hidden" id="ed-hint" role="status"></p>
     <div class="sheet" id="sheet">
@@ -1388,6 +1408,9 @@
         <p class="sheet-meta" id="sheet-meta"></p>
         <p class="notebox hidden" id="draft-code" role="status"></p>
         <p class="notebox hidden" id="esc-updated" role="status"></p>
+        <p class="notebox hidden" id="sv-note" role="status"></p>
+        <!-- frühere Antworten (Live-Bearbeiten, Block SHEETV): direkt unter dem Hinweis – der Ablauf-Kasten bleibt zwischen Kopf und Aufgaben -->
+        <section class="svorphans hidden" id="sv-orphans" aria-labelledby="sv-orphans-h"></section>
       </header>
       <section class="steps" id="ed-steps" aria-labelledby="ed-steps-h">
         <h2 class="steps-h" id="ed-steps-h">So gehst du vor</h2>
@@ -1410,6 +1433,7 @@
         <div id="privfull-ed"></div>
         <div class="moodle-hint hidden" id="revise-hint" role="status" tabindex="-1"></div>
         <div class="submitrow">
+          <p class="svlock-near hidden" id="sv-lock2"></p>
           <button type="button" class="btn" id="submit-btn" aria-describedby="submit-hint">Abgeben</button>
           <p class="fhint" id="submit-hint"></p>
           <p class="status" id="submit-status" aria-live="polite"></p>
@@ -1606,6 +1630,7 @@
         </details>
         <div class="row">
           <button type="button" class="btn ghost small" id="t-refresh">Aktualisieren</button>
+          <button type="button" class="btn ghost small" id="t-live-edit">Live bearbeiten</button>
           <button type="button" class="btn ghost small" id="t-template">Als Vorlage für ein neues Feibeitsblatt verwenden</button>
           <button type="button" class="btn ghost small" id="t-export">Als PDF-Datei herunterladen</button>
           <button type="button" class="btn ghost small" id="t-analog">Notfall-Feibeitsblatt (analog) als PDF herunterladen</button>
@@ -1613,7 +1638,7 @@
           <a class="btn ghost small" id="t-ck-claude" target="_blank" rel="noopener">Mit Claude überarbeiten<span class="sr-only"> (öffnet Unterricks in neuem Tab)</span></a>
         </div>
         <p class="status" id="t-export-status" aria-live="polite"></p>
-        <p class="fhint">„Als PDF-Datei herunterladen“ sichert das Feibeitsblatt vollständig: Die Datei zeigt Aufgaben, Material und Bilder und enthält im Hintergrund auch Ihre Vorschläge für die Checkliste und die PDF-Dateien (keine Abgaben). Mit „Feibeitsblatt aus PDF-Datei laden“ (oben) verwenden Sie es später wieder, etwa in einer Parallelklasse: Es bekommt dann einen neuen Code, und seine Abgaben erscheinen getrennt.<span id="t-analog-hint"> „Notfall-Feibeitsblatt (analog) als PDF herunterladen“ erstellt ein Arbeitsblatt zum Ausdrucken mit Schreiblinien und einem QR-Code, der zur Checkliste zum Abhaken führt – zu der Checkliste, die Sie beim Anlegen bestätigt haben.</span> „Checkliste und Lösungsteil bearbeiten“ ändert die Checkliste (Grundlage des KI-Feedbacks) und den Lösungsteil (Musterlösungen, Informationen zur Sachlage, Fachbegriffe) – beides steht nach der Abgabe in der Lösungs-PDF der Schüler:innen. „Mit Claude überarbeiten“ öffnet Unterricks mit diesem Feibeitsblatt in einem neuen Tab: Dort schreibt Claude (in claude.ai, mit dem Unterricks-Connector) Checkliste und Musterlösungen neu oder ändert sie nach Ihren Wünschen; Sie prüfen und bestätigen sie in Unterricks.</p>
+        <p class="fhint">„Live bearbeiten“ ändert dieses Feibeitsblatt, während Ihre Schüler:innen damit arbeiten – Titel, Aufgaben, Material, Infokästen, Videos, Bilder, PDF-Dateien und Antwortarten; auch Aufgaben hinzufügen, entfernen oder verschieben. Solange Sie bearbeiten, können die Schüler:innen weiterschreiben, aber kein KI-Feedback anfordern und nicht abgeben. Nach „Änderungen veröffentlichen“ sehen sie die neue Fassung nach spätestens etwa 30 Sekunden; ihre Antworten bleiben bei ihren Aufgaben. Checkliste und Musterlösung neuer oder inhaltlich geänderter Aufgaben bestätigen Sie danach neu – bis dahin gibt es zu diesen Aufgaben kein KI-Feedback. „Als PDF-Datei herunterladen“ sichert das Feibeitsblatt vollständig: Die Datei zeigt Aufgaben, Material und Bilder und enthält im Hintergrund auch Ihre Vorschläge für die Checkliste und die PDF-Dateien (keine Abgaben). Mit „Feibeitsblatt aus PDF-Datei laden“ (oben) verwenden Sie es später wieder, etwa in einer Parallelklasse: Es bekommt dann einen neuen Code, und seine Abgaben erscheinen getrennt.<span id="t-analog-hint"> „Notfall-Feibeitsblatt (analog) als PDF herunterladen“ erstellt ein Arbeitsblatt zum Ausdrucken mit Schreiblinien und einem QR-Code, der zur Checkliste zum Abhaken führt – zu der Checkliste, die Sie beim Anlegen bestätigt haben.</span> „Checkliste und Lösungsteil bearbeiten“ ändert die Checkliste (Grundlage des KI-Feedbacks) und den Lösungsteil (Musterlösungen, Informationen zur Sachlage, Fachbegriffe) – beides steht nach der Abgabe in der Lösungs-PDF der Schüler:innen. „Mit Claude überarbeiten“ öffnet Unterricks mit diesem Feibeitsblatt in einem neuen Tab: Dort schreibt Claude (in claude.ai, mit dem Unterricks-Connector) Checkliste und Musterlösungen neu oder ändert sie nach Ihren Wünschen; Sie prüfen und bestätigen sie in Unterricks.</p>
 
         <div class="subhead">
           <h3>Abgaben</h3>
@@ -1650,11 +1675,12 @@
     <!-- Neues Feibeitsblatt -->
     <div id="tv-builder" class="hidden">
       <button type="button" class="backlink" id="b-back">← zurück zur Übersicht</button>
-      <h1>Neues Feibeitsblatt</h1>
+      <h1 id="b-h1">Neues Feibeitsblatt</h1>
       <p class="sub">So sehen Ihre Schüler:innen das neue Feibeitsblatt. Mit dem Stift neben einem Element – Titel, Aufgabenstellung, Material, Videos, PDF-Dateien, Bilder, Antwortfeld oder Infokasten – bearbeiten Sie es an Ort und Stelle; „Fertig“ zeigt es wieder so, wie es die Schüler:innen sehen. Was gestrichelt umrandet ist, sehen nur Sie: die Knöpfe zum Ergänzen einer Aufgabe und unter jeder Aufgabe Ihre Vorschläge für die Checkliste – was eine gute Antwort enthalten soll (siehe Hinweis unten). Nach „Code generieren“ schreibt Claude daraus die Checkliste und die Musterlösungen – über Unterricks, in claude.ai –; Sie prüfen und bestätigen beides. Beim KI-Feedback vergleicht eine KI die Antworten der Schüler:innen mit der bestätigten Checkliste: Erfüllte Punkte sehen sie grün, fehlende rot. Je Aufgabe sind bis zu fünf Bilder möglich (JPG, PNG, WebP) – je Bild „Miniatur rechts“ (Klick vergrößert) oder „Groß zwischen Aufgabe und Antwortfeld“, mit einer kurzen Bildbeschreibung, die Schüler:innen vorgelesen wird, die das Bild nicht sehen können –, dazu Material als Text (fett, kursiv, unterstrichen, Links; Schüler:innen öffnen Links immer in einem neuen Tab), bis zu drei PDF-Dateien (je höchstens 6 MB) und unter dem Material bis zu drei YouTube-Videos: Schüler:innen sehen zuerst nur einen Platzhalter und laden ein Video erst mit einem Klick (mit Hinweis zum Datenschutz); auf dem analogen Arbeitsblatt steht stattdessen ein QR-Code mit dem Link.</p>
       <div id="b-form">
         <p class="note hidden" id="b-import" style="margin:0 0 14px"></p>
-        <section class="bset" aria-labelledby="b-set-h">
+        <div class="moodle-hint hidden" id="b-edit-note" style="margin:0 0 14px"></div>
+        <section class="bset" id="b-set" aria-labelledby="b-set-h">
           <h2 class="pvh" id="b-set-h">Einstellungen (nicht auf dem Feibeitsblatt)</h2>
         <div class="field" style="max-width:640px">
           <label for="b-grade">Jahrgangsstufe der Lerngruppe</label>
@@ -1701,8 +1727,10 @@
           <p class="fhint" id="b-add-box-hint">Infokästen stehen zwischen den Aufgaben (oder am Ende) – für Hinweise, Einleitungen oder Überleitungen, mit einem Titel in großer, fetter Schrift. Unter „Stelle“ wählen Sie, vor welcher Aufgabe ein Infokasten steht. Höchstens 20 je Feibeitsblatt.</p>
         </div>
         <p class="err" id="b-err" aria-live="polite"></p>
+        <p class="status" id="b-pub-status" aria-live="polite"></p>
         <div class="row">
           <button type="button" class="btn" id="b-gen">Code generieren</button>
+          <button type="button" class="btn ghost hidden" id="b-edit-cancel">Bearbeitung abbrechen</button>
         </div>
       </div>
       <div class="pbox resultbox hidden" id="b-result">
@@ -2631,10 +2659,11 @@ async function liveOpen(subtle, key, text) {
   const pt = await subtle.decrypt({ name: "AES-GCM", iv: all.slice(0, 12) }, key, all.slice(12));
   return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(pt));
 }
-// Adresse der Live-Verbindung: bei api === "" dieselbe Herkunft wie die Seite (ws: bzw. wss:), sonst die Worker-Adresse (https → wss)
-function liveWsUrl(api, loc, code6, room) {
+// Adresse der Live-Verbindung: bei api === "" dieselbe Herkunft wie die Seite (ws: bzw. wss:), sonst die Worker-Adresse (https → wss);
+// sv = Stand des Blattes auf diesem Gerät (ab 2: kennt das Gerät einen neueren als der Raum, passt dieser sich vor der Begrüßung an)
+function liveWsUrl(api, loc, code6, room, sv) {
   const base = api ? String(api).replace(/^http/i, "ws").replace(/\/+$/, "") : (loc.protocol === "https:" ? "wss://" : "ws://") + loc.host;
-  return base + "/api/live/ws?code=" + encodeURIComponent(code6) + "&room=" + encodeURIComponent(room);
+  return base + "/api/live/ws?code=" + encodeURIComponent(code6) + "&room=" + encodeURIComponent(room) + (Number.isSafeInteger(sv) && sv > 1 ? "&sv=" + sv : "");
 }
 const liveRetryMs = (n) => Math.min(LIVE_RETRY_MAX_MS, 1000 * Math.pow(2, Math.max(0, Math.min(10, n | 0))));   // 1 s, 2 s, 4 s, 8 s, 15 s, 15 s …
 /* Sperren und Zusagen anderer Geräte: {by, until} mit until auf der Uhr dieses Geräts (der Raum nennt nur die Restdauer ms – die Uhren
@@ -4872,7 +4901,9 @@ async function fetchSheet(code) {
     // 1-basierte Nummern der Aufgaben mit KI-Feedback (nur Ja/Nein) – Buttons „KI-Feedback nur zu dieser Aufgabe“; älterer Worker: null
     aiTasks: fbtCleanAiTasks(sh.aiTasks, sh.tasks.map((t) => cleanAnswer(t && t.answer).type)),
     privacy: cleanPrivacy(sh.privacy),   // Löschfrist für den Datenschutzhinweis (null = keine gespeichert)
-    escape: cleanEscapeSpec(sh.escape)   // Finale eines Escape-Rooms {id, name} (nur über den Raum zu öffnen) – sonst null
+    escape: cleanEscapeSpec(sh.escape),   // Finale eines Escape-Rooms {id, name} (nur über den Raum zu öffnen) – sonst null
+    // Live-Bearbeiten (Block SHEETV): Stand des Blattes, feste Kennung je Aufgabe (ältere Worker: nach der Stelle), gerade in Bearbeitung?
+    version: svVersion(sh.version), tids: svTids(sh.tids, sh.tasks.length), editing: sh.editing === true
   } };
 }
 function useSheet(x) { S.code = x.code; S.pub = x.pub; S.sheet = x.sheet; }
@@ -5775,7 +5806,8 @@ async function openLoadedDraft(d, run, src) {
   const x = await fetchSheet(d.code);
   if (run !== ESC.run) return;
   useSheet(x);
-  if (S.sheet.tasks.length !== d.answers.length) { resetStudent(); err.textContent = "Der Zwischenstand passt nicht zu diesem Feibeitsblatt (andere Anzahl Aufgaben). Bitte frag deine Lehrkraft."; return; }
+  // Hat die Lehrkraft das Blatt inzwischen geändert (andere Zahl oder Reihenfolge der Aufgaben), ordnet openEditor die Antworten über die
+  // Kennungen der Aufgaben zu (Block SHEETV); was zu keiner Aufgabe mehr passt, steht unter „Frühere Antworten“
   // Finale eines Escape-Rooms: nur mit den Daten aus dem Raum (im Zwischenstand); bei anderen Blättern zählen mitgebrachte Daten nicht
   if (S.sheet.escape) { if (!escFromHull(d.escape, S.sheet, S.code, d.person)) { resetStudent(); err.textContent = ESC_NEED; showResume(); return; } }
   else d.escape = null;
@@ -6196,6 +6228,16 @@ async function openEditor(fromPerson) {
   const importFrom = S.importFrom, importCode = S.importCode; S.importFrom = ""; S.importCode = null;
   let d = imported;
   if (!d) { const raw = await draftRaw(S.code, p, key); if (raw) { try { d = JSON.parse(raw); } catch (e) { d = null; } } }
+  // Hat die Lehrkraft das Blatt geändert, seit dieser Stand gespeichert wurde? Antworten, erste Fassung und KI-Feedback über die Kennungen
+  // der Aufgaben den jetzigen zuordnen; was zu keiner Aufgabe mehr passt, bleibt als „frühere Antwort“ (Block SHEETV)
+  const update = importFrom === "update";
+  let svMoved = false;
+  S.svOrphans = [];
+  if (!update) { S.svMarks = null; const svn = $("sv-note"); svn.classList.add("hidden"); svn.textContent = ""; }
+  if (d && d.v === 1 && Array.isArray(d.answers)) {
+    try { const rm = svRemapDraft(d, sh.tids, sh.answers.map(svSpec), MAX_ANSWER, PHOTO_TEXT); d = rm.d; S.svOrphans = rm.orphans; svMoved = rm.moved; }
+    catch (e) { /* bleibt wie gespeichert */ }
+  }
   const pending = escPendingFor(sh, S.code), arrived = !!pending;
   S.escPending = null;
   let esc = null, escReplaced = false;
@@ -6216,7 +6258,8 @@ async function openEditor(fromPerson) {
   S.attempt = ""; S.firstSent = false; S.firstSentSig = ""; S.feedbackAts = null; S.checked = null;
   S.saveCode = ""; S.savedOnlineAt = 0; S.savedOnlineUntil = 0;
   stopFeedbackRun();   // eine evtl. noch laufende Feedback-Anfrage einer früheren Bearbeitung darf hier nichts mehr schreiben
-  S.ltConsent = false; S.ltDeclined = false;   // Selbstauskunft zu LanguageTool gilt nur, solange dieses Blatt geöffnet ist
+  // Selbstauskunft zu LanguageTool gilt nur, solange dieses Blatt geöffnet ist (auch über eine neue Fassung des Blattes hinweg)
+  if (!update) { S.ltConsent = false; S.ltDeclined = false; }
   S.draftKey = key;
   $("who-lbl").textContent = isGroup(p) ? "Gruppe" : "Verfasser:in";
   $("who-name").textContent = personLabel(p);
@@ -6289,7 +6332,7 @@ async function openEditor(fromPerson) {
   else if (okDraft) {
     const texts = d.answers.map((a) => String(a || "").slice(0, MAX_ANSWER));
     let ty = null;
-    try { ty = ttCleanDraft(d.typing, texts, S.first); } catch (e) { ty = null; }
+    try { ty = ttCleanDraft(d.typing, texts, S.first, update || undefined); } catch (e) { ty = null; }   // neue Fassung: Tippzeiten aus dem Arbeitsspeicher
     S.tas.forEach((t, i) => {
       try { ttRestore(t, texts[i], ty && ty.answers[i]); }
       catch (e) { try { ttRestore(t, "", null); } catch (x) { /* egal */ } }
@@ -6303,19 +6346,22 @@ async function openEditor(fromPerson) {
   // nur im Arbeitsspeicher erneut sichern – scheitert es, sagt die Statuszeile das (statt „übernommen“/„wiederhergestellt“)
   const quotaOver = quotaExpired();   // Stand von einem früheren Tag: das Tageskontingent ist inzwischen erneuert
   // arrived: aus einem Escape-Room angekommen – die Daten aus dem Raum sofort sichern (bis hierher nur im Arbeitsspeicher)
-  const saveFailed = (imported || pendingLost || held || quotaOver || ttChanged || arrived || adopted) && !saveDraft();
+  const saveFailed = (imported || pendingLost || held || quotaOver || ttChanged || arrived || adopted || svMoved) && !saveDraft();
   S.tas.forEach(updateCounter);
   renderFeedbackState();
   const photosLost = S.importPhotosLost; S.importPhotosLost = 0;
-  setSaveState(saveFailed ? SAVE_FAILED : imported ? (importFrom === "code" ? DC_LOADED : importFrom === "pdf-text" ? pdfTextLoaded(photosLost) : "Zwischenstand aus der PDF-Datei übernommen") : restored ? "Zwischenstand von diesem Gerät wiederhergestellt" : "Zwischenstand wird auf diesem Gerät gespeichert", saveFailed);
+  setSaveState(saveFailed ? SAVE_FAILED : update ? "Zwischenstand auf diesem Gerät gespeichert" : imported ? (importFrom === "code" ? DC_LOADED : importFrom === "pdf-text" ? pdfTextLoaded(photosLost) : "Zwischenstand aus der PDF-Datei übernommen") : restored ? "Zwischenstand von diesem Gerät wiederhergestellt" : "Zwischenstand wird auf diesem Gerät gespeichert", saveFailed);
   // Erstversuch nachholen, falls die Übermittlung damals scheiterte – bzw. ohne Tippzeiten ersetzen (Widerspruch, S.ttResend)
   if (S.feedback && (!S.firstSent || S.ttResend || fbtSig(S.feedback) !== S.firstSentSig)) sendFirstAttempt();
   setStatus($("fb-status"), "", ""); setStatus($("submit-status"), "", "");
+  renderOrphans();
   show("screen-editor");
-  $("paperwrap").scrollTop = 0;
+  if (!update) $("paperwrap").scrollTop = 0;   // neue Fassung: svUpdate stellt Ausschnitt und Fokus selbst wieder her
   renderDraftCode();   // online gesicherter Stand: der Zwischenstand-Code bleibt im Kopf des Blattes sichtbar (erst einblenden, dann füllen)
   growAll();
-  setTimeout(() => { if (S.tas[0]) S.tas[0].focus({ preventScroll: true }); }, 60);
+  if (!update) setTimeout(() => { if (S.tas[0]) S.tas[0].focus({ preventScroll: true }); }, 60);
+  svStart();   // nach einer neuen Fassung des Blattes fragen (alle SV_POLL_MS, nur sichtbar und vor der Abgabe)
+  if (!update) svLock(sh.editing);   // die Lehrkraft ändert das Blatt gerade: KI-Feedback und Abgeben gesperrt
   // erst einblenden, dann füllen: so sagt ein Screenreader die Statusmeldung an
   if (escReplaced) liveFill(upd, upd, `Die Daten aus dem Escape-Room „${sh.escape.name}“ in deinem Zwischenstand wurden durch die gerade mitgebrachten ersetzt` +
     (esc.rec.completedAt ? ` (Escape-Room abgeschlossen am ${escWhen(esc.rec.completedAt)}).` : "."), () => S.escape === esc && screen === "screen-editor");
@@ -6338,6 +6384,212 @@ function renderDraftCode() {
   if (!box.classList.contains("hidden")) { fill(); return; }
   box.classList.remove("hidden"); box.textContent = "";
   setTimeout(() => { if (box._seq === seq && !box.classList.contains("hidden")) fill(); }, 80);
+}
+
+/* ---------- Live-Bearbeiten: neue Fassung des Blattes (Block SHEETV) ----------
+ * Solange der Schreibbereich offen, der Tab sichtbar und noch nicht abgegeben ist, fragt die Seite alle SV_POLL_MS nach dem Stand des Blattes
+ * (GET /api/sheet/:code/v – winzig, ohne Inhalte) und sofort, wenn der Tab wieder sichtbar wird. Ändert die Lehrkraft das Blatt gerade
+ * (editing), sind KI-Feedback und Abgeben gesperrt (der Server lehnt beides dann ohnehin ab – 409 sheet_editing); weiterschreiben geht immer.
+ * Gibt es einen neueren Stand, lädt die Seite das Blatt neu und baut den Schreibbereich mit dem Zwischenstand neu auf – Antworten, erste
+ * Fassung und KI-Feedback über die Kennungen der Aufgaben zugeordnet (openEditor mit S.importFrom "update"), Ausschnitt und Fokus bleiben;
+ * in der Live-Gruppenarbeit über den Raum (svLiveRebuild). */
+const SV = { timer: 0, busy: false, run: 0, gone: false, updating: false };
+function svStart() { SV.gone = false; svSchedule(SV_POLL_MS); }
+function svStop() { clearTimeout(SV.timer); SV.timer = 0; SV.run++; svLock(false); svLockHide(); }
+const svWanted = () => screen === "screen-editor" && !!S.sheet && !S.submitted && !SV.gone && document.visibilityState !== "hidden";
+function svSchedule(ms) { clearTimeout(SV.timer); SV.timer = setTimeout(svTick, ms); }
+async function svTick() {
+  clearTimeout(SV.timer); SV.timer = 0;
+  if (!svWanted()) return;   // weiter beim Zurückkehren in den Tab (visibilitychange) bzw. beim nächsten Öffnen
+  if (SV.busy) { svSchedule(SV_POLL_MS); return; }
+  const run = SV.run, code = S.code;
+  SV.busy = true;
+  try {
+    const r = await api("GET", "/api/sheet/" + encodeURIComponent(code) + "/v", { timeout: 15000 });
+    if (run === SV.run && S.code === code) svSeen(svVersion(r.v), r.editing === true);
+  } catch (e) {
+    // das Blatt gibt es nicht mehr: nicht weiter fragen (jede Anfrage zählte als unbekannter Code)
+    if (run === SV.run && e instanceof ApiError && e.status === 404) svGoneUi();
+  } finally {
+    SV.busy = false;
+    if (run === SV.run && !SV.gone) svSchedule(SV_POLL_MS);
+  }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && svWanted() && !SV.busy) svTick(); });
+// Stand gesehen (Abfrage, Antwort des Servers): neuere Fassung laden; Sperre anzeigen
+function svSeen(v, editing) {
+  if (!S.sheet || S.submitted) return;
+  if (v > S.sheet.version) {
+    if (S.live) { S.live.svWant = Math.max(S.live.svWant || 0, v); liveRedial(S.live); }   // der Raum passt sich beim Neuverbinden an
+    else svUpdate();
+  }
+  svLock(editing);
+}
+function svLock(on) {
+  on = !!on && !S.submitted && screen === "screen-editor";
+  if (!!S.sheetEditing === on) return;
+  S.sheetEditing = on;
+  const b = $("sv-lock"), b2 = $("sv-lock2");
+  if (on) { liveFill(b, b, SV_EDITING, () => S.sheetEditing); b2.textContent = SV_EDITING; b2.classList.remove("hidden"); }
+  else svLockHide();
+  if (S.sheet && S.tas && S.tas.length && screen === "screen-editor") renderFeedbackState();
+}
+function svLockHide() { const b = $("sv-lock"), b2 = $("sv-lock2"); b.classList.add("hidden"); b.textContent = ""; b2.classList.add("hidden"); b2.textContent = ""; }
+function svGoneUi() {
+  SV.gone = true; clearTimeout(SV.timer); SV.timer = 0;
+  if (screen !== "screen-editor" || S.submitted) return;
+  const n = $("sv-note"); liveFill(n, n, SV_GONE);
+}
+// Fingerabdruck je Aufgabe: alles, was Schüler:innen sehen (Aufgabenstellung, Material, Bilder, Dateien, Videos, Antwortart)
+function svPrints(sh) {
+  return sh.tasks.map((t, i) => JSON.stringify([t, sh.textFmt[i], sh.material[i], (sh.images[i] || []).map((m) => [m.id, m.mode, m.alt]),
+    (sh.cards[i] || []).map((m) => m.id), (sh.files[i] || []).map((f) => [f.id, f.name]), sh.videos[i], sh.answers[i]]));
+}
+// Was ist neu bzw. geändert (für Hinweis und Markierungen)? Nummern in der neuen Reihenfolge
+function svInfoOf(oldSh, newSh) {
+  const df = svDiff(oldSh.tids, svPrints(oldSh), newSh.tids, svPrints(newSh));
+  const num = (t) => newSh.tids.indexOf(t) + 1;
+  const marks = {};
+  df.added.forEach((t) => { marks[t] = SV_BADGE_NEW; }); df.changed.forEach((t) => { marks[t] = SV_BADGE_CHANGED; });
+  const renumbered = newSh.tids.some((t, j) => oldSh.tids.indexOf(t) >= 0 && oldSh.tids.indexOf(t) !== j);
+  return { added: df.added.map(num), changed: df.changed.map(num), removed: df.removed, renumbered, marks };
+}
+function svBadge(i) {
+  const t = S.sheet && S.sheet.tids ? S.sheet.tids[i] : "", m = t && S.svMarks ? S.svMarks[t] : "";
+  return m ? h("span", { class: "sv-badge", text: m }) : null;
+}
+// Ausschnitt und Fokus über die Kennung der Aufgabe merken bzw. nach dem Neuaufbau wiederherstellen
+function svKeepView() {
+  const pw = $("paperwrap"), top = pw.getBoundingClientRect().top, ae = document.activeElement, tids = S.sheet.tids;
+  let anchor = null, focus = null;
+  S.tas.forEach((t, i) => {
+    const sec = $("t-" + (i + 1)); if (!sec) return;
+    const r = sec.getBoundingClientRect();
+    if (!anchor && r.bottom > top + 8) anchor = { tid: tids[i], off: r.top - top };
+    const el = t.el || t;
+    if (ae && el && el.contains && el.contains(ae)) focus = { tid: tids[i], text: ae.tagName === "TEXTAREA" && ae.classList.contains("answer"), a: ae.selectionStart, b: ae.selectionEnd };
+  });
+  return { anchor, focus, scroll: pw.scrollTop };
+}
+function svRestoreView(k) {
+  const pw = $("paperwrap"), tids = S.sheet.tids;
+  const j = k.anchor ? tids.indexOf(k.anchor.tid) : -1, sec = j >= 0 ? $("t-" + (j + 1)) : null;
+  if (sec) pw.scrollTop += sec.getBoundingClientRect().top - pw.getBoundingClientRect().top - k.anchor.off; else pw.scrollTop = k.scroll;
+  const f = k.focus ? tids.indexOf(k.focus.tid) : -1;
+  if (f >= 0 && S.tas[f]) {
+    try {
+      S.tas[f].focus({ preventScroll: true });
+      if (k.focus.text && S.tas[f].setSelectionRange && Number.isInteger(k.focus.a)) S.tas[f].setSelectionRange(k.focus.a, k.focus.b);
+    } catch (e) { /* egal */ }
+  }
+}
+function svNote(info, lostBefore) {
+  const n = $("sv-note"), lost = Math.max(0, (S.svOrphans || []).length - lostBefore);
+  liveFill(n, n, svNoteText({ added: info.added, changed: info.changed, removed: info.removed, renumbered: info.renumbered, lost }), () => screen === "screen-editor");
+}
+// 409 vom Server: die Lehrkraft ändert das Blatt gerade (sheet_editing) bzw. diese Seite kennt eine ältere Fassung (sheet_changed)
+const svBlockedErr = (e) => e.code === "sheet_editing" || e.code === "sheet_changed";
+function svAfterErr(e) {
+  if (e.code === "sheet_editing") { svLock(true); return; }
+  const v = e.data && Number.isSafeInteger(e.data.v) ? e.data.v : (S.sheet ? S.sheet.version + 1 : 2);
+  setTimeout(() => svSeen(v, false), 0);
+}
+// Neue Fassung laden und den Schreibbereich damit neu aufbauen (Einzelarbeit, Gruppe ohne Live-Verbindung)
+async function svUpdate() {
+  if (SV.updating || !S.sheet || S.submitted || S.live) return;
+  if (S.busyFeedback || S.submitting || dlgResolve) { svSchedule(3000); return; }   // erst, wenn Anfrage, Abgabe bzw. Dialog vorbei sind
+  SV.updating = true;
+  const run = SV.run, code = S.code, old = S.sheet;
+  let tas0 = null;
+  try {
+    const x = await fetchSheet(code);
+    if (run !== SV.run || S.code !== code || S.sheet !== old || screen !== "screen-editor" || S.submitted || S.live) return;
+    if (S.busyFeedback || S.submitting || dlgResolve) { svSchedule(3000); return; }
+    if (x.sheet.version <= old.version) { svLock(x.sheet.editing); return; }
+    try { await flushDrawings(); } catch (e) { /* die Zeichnung wie zuletzt gesichert */ }
+    if (run !== SV.run || S.sheet !== old || screen !== "screen-editor" || S.submitted || S.busyFeedback || S.submitting || dlgResolve) return;
+    const info = svInfoOf(old, x.sheet), keep = svKeepView(), lostBefore = (S.svOrphans || []).length;
+    // bis zum Neuaufbau nimmt kein Feld mehr etwas an – sonst ginge ein Tastendruck zwischen dem Merken und dem Neuaufbau verloren
+    tas0 = S.tas; tas0.forEach((t) => { try { t.readOnly = true; } catch (e) { /* egal */ } });
+    const d = draftRecord(true);   // samt Tippzeiten aus dem Arbeitsspeicher (bleiben dort; gespeichert werden sie nicht)
+    useSheet(x);
+    S.svMarks = Object.assign({}, S.svMarks || {}, info.marks);
+    S.importDraft = d; S.importFrom = "update"; S.importCode = null;
+    S.sheetEditing = false; svLockHide();   // der Neuaufbau zeigt die Knöpfe frei; gleich danach gilt der Stand des Servers (svLock)
+    await openEditor();
+    if (screen !== "screen-editor" || S.sheet !== x.sheet) return;
+    svRestoreView(keep);
+    svLock(x.sheet.editing);
+    svNote(info, lostBefore);
+  } catch (e) {
+    if (tas0 && S.tas === tas0) tas0.forEach((t) => { try { t.readOnly = false; } catch (e2) { /* egal */ } });   // nicht neu aufgebaut: wieder frei
+    if (run === SV.run && screen === "screen-editor" && !S.submitted) { const n = $("sv-note"); liveFill(n, n, SV_UPDATE_FAIL); svSchedule(10000); }
+  } finally { SV.updating = false; }
+}
+/* Live-Gruppenarbeit: der Raum passt seine Werte beim Veröffentlichen bzw. beim Verbinden mit einem neueren Stand selbst an und begrüßt mit
+   seinem Stand (sv). Weicht er vom geladenen Blatt ab, wird hier das Blatt neu geladen und der Schreibbereich aus dem Raum neu gebaut;
+   eigene, noch nicht gespeicherte Eingaben setzt die Seite danach (über die Kennung der Aufgabe) wieder ein. */
+function liveRedial(L) {
+  if (!L || L.closed) return;
+  if (L.ws) { try { L.ws.close(1000); } catch (e) { /* onclose folgt */ } } else liveKick();
+}
+async function svLiveRebuild(L) {
+  if (S.live !== L || L.closed || L.svBusy) return;
+  L.svBusy = true;
+  const old = S.sheet, code = S.code;
+  try {
+    // eigene, noch nicht (sicher) gespeicherte Eingaben merken – nach Kennung der Aufgabe
+    const pend = {};
+    if (L.editor) S.tas.forEach((t, i) => { if (liveMineBusy(L, i)) pend[old.tids[i]] = liveLocal(i); });
+    if (L.sv < old.version) { L.svWant = old.version; liveRedial(L); return; }   // der Raum kennt den neuen Stand noch nicht: mit Stand verbinden
+    let x;
+    try { x = await fetchSheet(code); } catch (e) { x = null; }
+    if (S.live !== L || L.closed || S.sheet !== old) return;
+    if (!x || x.sheet.version !== L.sv || x.sheet.tasks.length !== L.tasks) {   // gerade nicht ladbar bzw. inzwischen schon wieder geändert
+      const n = $("sv-note"); if (screen === "screen-editor") liveFill(n, n, SV_UPDATE_FAIL);
+      setTimeout(() => { if (S.live === L && !L.closed) liveRedial(L); }, 5000);
+      return;
+    }
+    const wasEditor = L.editor && screen === "screen-editor";
+    const info = svInfoOf(old, x.sheet), keep = wasEditor ? svKeepView() : null;
+    useSheet(x);
+    S.svMarks = Object.assign({}, S.svMarks || {}, info.marks);
+    for (const m of Object.values(L.mine)) liveMineStop(m);
+    L.mine = {};
+    if (L.sub) { liveShowDone(L); return; }
+    if (!wasEditor) return;
+    liveOpenEditor();
+    S.tas.forEach((t, j) => {
+      const v = pend[S.sheet.tids[j]];
+      if (!v || liveSig(v) === liveSig(L.val["a" + j] || LIVE_EMPTY)) return;
+      liveApply(j, v);
+      liveInput(j, t._kind !== "photo" && t._kind !== "map");
+    });
+    svRestoreView(keep);
+    svNote(info, 0);
+  } finally { L.svBusy = false; }
+}
+// Frühere Antworten (Aufgabe entfernt oder Antwortart geändert): zum Kopieren, nicht abgegeben; „ausblenden“ löscht sie
+function renderOrphans() {
+  const box = $("sv-orphans"), list = S.svOrphans || [];
+  box.textContent = "";
+  box.classList.toggle("hidden", !list.length);
+  if (!list.length) return;
+  box.appendChild(h("h2", { id: "sv-orphans-h", text: SV_ORPHANS_H }));
+  box.appendChild(h("p", { text: SV_ORPHANS_INTRO }));
+  list.forEach((o, k) => {
+    box.appendChild(h("label", { for: "svo-" + (k + 1), text: svOrphanLabel(o) }));
+    const ta = h("textarea", { id: "svo-" + (k + 1), readonly: "readonly", rows: "4", spellcheck: "false" });
+    ta.value = o.t;
+    box.appendChild(ta);
+  });
+  const drop = h("button", { type: "button", class: "btn ghost small", id: "sv-orphans-drop", text: SV_ORPHANS_DROP });
+  drop.addEventListener("click", async () => {
+    if (!(await askConfirm(SV_ORPHANS_ASK))) return;
+    S.svOrphans = []; renderOrphans(); saveDraft();
+    if (S.tas[0]) S.tas[0].focus({ preventScroll: true });
+  });
+  box.appendChild(drop);
 }
 
 /* Button „KI-Feedback nur zu dieser Aufgabe“ samt Statuszeile und Warteanzeige („Nicht länger warten“) an der Aufgabe n (FBTASK) */
@@ -6401,6 +6653,7 @@ function buildTasks() {
     const sec = h("section", { class: "task" + (thumbs.length ? " has-thumbs" : "") + (isText ? "" : " task-" + spec.type), id: "t-" + n, "aria-labelledby": "l-" + n }, [
       h("div", { class: "task-q" }, [
         isText ? h("label", { class: "task-label", for: "a-" + n, id: "l-" + n, text: "Aufgabe " + n }) : h("span", { class: "task-label", id: "l-" + n, text: "Aufgabe " + n }),
+        svBadge(i),   // nach einer neuen Fassung des Blattes: „neu“ bzw. „geändert“ (Block SHEETV)
         taskTextDom("div", { class: "task-text", id: "q-" + n }, text, S.sheet.textFmt && S.sheet.textFmt[i])
       ]),
       thumbs.length ? h("div", { class: "task-thumbs" }, thumbs) : null,
@@ -7434,12 +7687,12 @@ function answerChanged(el) {
 let saveTimer = 0;
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveDraft, 400); }
 /* Zwischenstand als Datensatz (für localStorage und die PDF-Datei) */
-function draftRecord() {
+function draftRecord(keepTyping) {
   const now = answersNow();   // Text und Tippzeiten im selben Moment
   // Tippzeiten im selben Datensatz wie der Text (nie ein eigener Schlüssel): an answers bzw. first ausgerichtet; ohne TT_KEEP_IN_DRAFT keine
   let typing = null;
   // nach einem Widerspruch keine – der Datensatz merkt sich den Widerspruch (ttOptOut) und einen noch zu ersetzenden Erstversuch (ttResend)
-  try { typing = S.ttOptOut ? null : ttDraftOut(now.typing, S.first ? S.first.map((_, i) => (S.firstTyping && S.firstTyping[i]) || null) : null); } catch (e) { typing = null; }
+  try { typing = S.ttOptOut ? null : ttDraftOut(now.typing, S.first ? S.first.map((_, i) => (S.firstTyping && S.firstTyping[i]) || null) : null, keepTyping === true || undefined); } catch (e) { typing = null; }
   // Fotos (Antwortart Foto) an answers ausgerichtet (data:-URL | null) – nur, wenn es mindestens eines gibt
   const photos = S.tas.map((t) => (t && t._kind === "photo" && t.photo) || null);
   // Zeichnungen (Block DRAW): Zustand je Aufgabe ("open" | "saved"; null = Foto bzw. nichts) – das Bild selbst steht in photos
@@ -7454,7 +7707,9 @@ function draftRecord() {
     ...(typing ? { typing } : {}), ...(S.ttOptOut ? { ttOptOut: true } : {}), ...(S.ttResend ? { ttResend: true } : {}),
     ...(S.escape ? { escape: S.escape.hull } : {}),   // Escape-Room-Finale: die Hülle unverändert (die Prüfsumme lässt sich so jederzeit neu rechnen)
     // Online gesicherter Zwischenstand (DRAFTCODE): der Zwischenstand-Code dieser Bearbeitung, nach dem ersten gelungenen Sichern mit Zeitpunkt und Frist
-    ...dcOut(S.saveCode, S.savedOnlineAt, S.savedOnlineUntil) };
+    ...dcOut(S.saveCode, S.savedOnlineAt, S.savedOnlineUntil),
+    // Live-Bearbeiten (SHEETV): zu welchen Aufgaben (Kennung, Antwortart) und welchem Stand des Blattes die Antworten gehören; frühere Antworten
+    tids: S.sheet.tids, specs: S.sheet.answers.map(svSpec), sv: S.sheet.version, ...(S.svOrphans && S.svOrphans.length ? { orphans: S.svOrphans } : {}) };
 }
 const SAVE_FAILED = "Zwischenstand konnte auf diesem Gerät nicht gespeichert werden";
 const SAVE_NO_PHOTOS = "Zwischenstand ohne Foto gespeichert – der Speicher dieses Geräts ist voll (das Foto bleibt nur, bis du die Seite schließt oder neu lädst)";
@@ -7976,7 +8231,12 @@ function cleanDraft(o) {
     // Widerspruch gegen die Tippzeit-Messung bleibt gemerkt (dann keine Tippzeiten); ein noch zu ersetzender Erstversuch nur mit Feedback
     ttOptOut: fl.optOut, ttResend: fl.resend && !!feedback,
     typing: fl.optOut ? null : (() => { try { return ttCleanDraft(o.typing, answers, first); } catch (e) { return null; } })(),   // nur, was genau zu den gekappten Texten passt
-    escape: escHull(o.escape)   // Daten aus einem Escape-Room (Form und Größe; ob sie zum Blatt passen, klärt openEditor)
+    escape: escHull(o.escape),   // Daten aus einem Escape-Room (Form und Größe; ob sie zum Blatt passen, klärt openEditor)
+    // Live-Bearbeiten (SHEETV): Kennungen und Antwortarten der Aufgaben, zu denen die Antworten gehören (ältere Dateien: nach der Stelle),
+    // frühere Antworten zu inzwischen geänderten Aufgaben
+    tids: Array.isArray(o.tids) && o.tids.length === answers.length ? svTids(o.tids, answers.length) : null,
+    specs: Array.isArray(o.specs) && o.specs.length === answers.length && o.specs.every((x) => typeof x === "string" && x.length <= 60000) ? o.specs.slice() : null,
+    orphans: svCleanOrphans(o.orphans, MAX_ANSWER)
   };
 }
 function downloadBlob(blob, name) {
@@ -9906,6 +10166,140 @@ const FBT_FIRST_NONE = "(noch nicht übermittelt – kommt erst mit der Abgabe)"
 const fbtMeta = (nums, when, differ) => `KI-Feedback ${fbtTo(nums)}${differ ? ", zuerst am " : " am "}${when}`;
 /* FBTASK:END */
 
+/* SHEETV:BEGIN – Live-Bearbeiten veröffentlichter Blätter (Wunsch der Lehrkraft vom 07.12.2026), reine Funktionen ohne Abhängigkeiten
+ * (test/unit/sheetv.test.mjs liest diesen Block). Jede Aufgabe hat eine feste Kennung (tid; ältere Blätter und Stände: nach der Stelle
+ * "n1", "n2" …), jedes Blatt einen Stand (version). Ändert die Lehrkraft ein veröffentlichtes Blatt, ordnet diese Seite Zwischenstand,
+ * erste Fassung und KI-Feedback über die Kennungen den neuen Aufgaben zu; passt eine Antwort nicht mehr (Aufgabe entfernt oder Antwortart
+ * geändert), bleibt sie als „frühere Antwort“ zum Kopieren stehen – abgegeben wird sie nicht. Die Seite fragt alle SV_POLL_MS nach dem
+ * Stand (winzige Anfrage ohne Inhalte), solange der Tab sichtbar und noch nicht abgegeben ist, und sofort beim Zurückkehren in den Tab. */
+const SV_POLL_MS = 30000;
+const SV_TID_RE = /^[a-z0-9]{1,16}$/;
+const SV_ORPHANS_MAX = 10;
+// Kennungen je Aufgabe: eine gültige Liste der Länge n ohne Doppelte – sonst nach der Stelle (so bildet sie auch der Server)
+function svTids(list, n) {
+  const pos = Array.from({ length: Math.max(0, n | 0) }, (_, i) => "n" + (i + 1));
+  if (!Array.isArray(list) || list.length !== pos.length) return pos;
+  const seen = new Set();
+  for (const t of list) { if (typeof t !== "string" || !SV_TID_RE.test(t) || seen.has(t)) return pos; seen.add(t); }
+  return list.slice();
+}
+const svVersion = (v) => (Number.isSafeInteger(v) && v >= 1 ? v : 1);
+/* Passt eine gespeicherte Antwort noch zur Aufgabe? Vergleichswert der Antwortart: Textfeld und Foto immer; Tabelle bei gleichen Spalten
+   (Zeilen und Vorgaben ordnet die Tabelle selbst zu); Lückentext bei gleichem Text und gleicher Art; Weltkarte bei gleichen Karten */
+function svSpec(a) {
+  if (!a || typeof a !== "object") return "text";
+  if (a.type === "table") return "table|" + JSON.stringify(Array.isArray(a.columns) ? a.columns : []);
+  if (a.type === "gap") return "gap|" + String(a.mode || "") + "|" + JSON.stringify(Array.isArray(a.parts) ? a.parts : []);
+  if (a.type === "map") return "map|" + JSON.stringify((Array.isArray(a.items) ? a.items : []).map((x) => [x && x.id, x && x.label]));
+  return a.type === "photo" ? "photo" : "text";
+}
+// frühere Antworten (fremde Daten): [{n, t}] – n = Nummer der Aufgabe, zu der sie gehörte, t = Text (gekappt)
+function svCleanOrphans(raw, max) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const o of raw.slice(0, SV_ORPHANS_MAX)) {
+    if (!o || typeof o !== "object") continue;
+    const t = typeof o.t === "string" ? o.t.slice(0, max) : "";
+    if (t.trim()) out.push({ n: Number.isInteger(o.n) && o.n >= 1 && o.n <= 99 ? o.n : 0, t });
+  }
+  return out;
+}
+/* Zwischenstand (geparst, Form von draftRecord) → an die Aufgaben des jetzigen Blattes ausgerichtet: tids/specs = Kennungen und
+   Vergleichswerte der jetzigen Aufgaben. Ohne eigene Kennungen gilt der Stand als einer nach der Stelle (ältere Stände: Stand 1).
+   → {d, orphans, moved} (moved: die Zuordnung hat sich geändert). Fehlt eine Antwort, bleibt das Feld leer; je Aufgabe wandern erste
+   Fassung, KI-Feedback, Zeitpunkt, Text der letzten Prüfung, Foto, Zeichnung und Tippzeiten mit. skip = Textform ohne Inhalt (Foto). */
+function svRemapDraft(d, tids, specs, max, skip) {
+  if (!d || typeof d !== "object" || !Array.isArray(d.answers) || !Array.isArray(tids)) return { d, orphans: [], moved: false };
+  const n = tids.length, oldN = d.answers.length, oldTids = svTids(d.tids, oldN);
+  const oldSpecs = Array.isArray(d.specs) && d.specs.length === oldN ? d.specs : null;
+  const from = tids.map((t, j) => {
+    const o = oldTids.indexOf(t);
+    return o >= 0 && (!oldSpecs || typeof oldSpecs[o] !== "string" || !Array.isArray(specs) || oldSpecs[o] === specs[j]) ? o : -1;
+  });
+  const kept = from.filter((o) => o >= 0);
+  const orphans = svCleanOrphans(d.orphans, max);
+  d.answers.forEach((a, o) => {
+    const t = String(a == null ? "" : a);
+    if (!kept.includes(o) && t.trim() && t !== skip && orphans.length < SV_ORPHANS_MAX) orphans.push({ n: o + 1, t: t.slice(0, max) });
+  });
+  const moved = n !== oldN || from.some((o, j) => o !== j);
+  const out = Object.assign({}, d, { tids: tids.slice(), ...(Array.isArray(specs) ? { specs: specs.slice() } : {}) });
+  if (orphans.length) out.orphans = orphans; else delete out.orphans;
+  if (!moved) return { d: out, orphans, moved };
+  const pick = (arr, empty) => (Array.isArray(arr) && arr.length === oldN ? from.map((o) => (o >= 0 ? arr[o] : empty)) : arr);
+  out.answers = pick(d.answers, "");
+  for (const k of ["photos", "drawings", "first", "feedback", "feedbackAts", "checked"]) if (Array.isArray(d[k])) out[k] = pick(d[k], null);
+  if (d.typing && typeof d.typing === "object") out.typing = Object.assign({}, d.typing, { answers: pick(d.typing.answers, null), first: pick(d.typing.first, null) });
+  if (typeof d.firstSentSig === "string") {   // „1,3“ (Aufgaben im gesendeten Erstversuch) → neue Nummern
+    const had = new Set(d.firstSentSig.split(",").map(Number));
+    out.firstSentSig = from.map((o, j) => (o >= 0 && had.has(o + 1) ? j + 1 : 0)).filter(Boolean).join(",");
+  }
+  return { d: out, orphans, moved };
+}
+/* Was hat sich für die Schüler:innen sichtbar geändert? Je Aufgabe ein Fingerabdruck aus allem, was sie sehen (Aufgabenstellung, Material,
+   Bilder, Dateien, Videos, Antwortart) – vorher/nachher als Listen von Strings, je mit Kennungen. → {added, changed: Kennungen, removed: Zahl} */
+function svDiff(oldTids, oldPrints, newTids, newPrints) {
+  const at = new Map(oldTids.map((t, i) => [t, i])), added = [], changed = [];
+  newTids.forEach((t, j) => { if (!at.has(t)) added.push(t); else if (oldPrints[at.get(t)] !== newPrints[j]) changed.push(t); });
+  const keep = new Set(newTids);
+  return { added, changed, removed: oldTids.filter((t) => !keep.has(t)).length };
+}
+/* Lehrkraft-Ansicht: eine Abgabe bzw. ein Erstversuch (entschlüsselt, schon gekappt) → an die Aufgaben des jetzigen Blattes ausgerichtet.
+   Ohne eigene Kennungen gilt die Nutzlast als eine nach der Stelle (ältere Abgaben: Stand 1). Je Aufgabe wandern Antwort, KI-Feedback,
+   Zeitpunkt, Tippzeiten und eine finale KI-Rückmeldung älterer Abgaben mit; nicht leere Antworten zu Aufgaben, die es nicht mehr gibt, stehen
+   in svGone ({n: frühere Nummer, a: Antwort}), Aufgaben, die es bei der Abgabe noch nicht gab, in svAdded (neue Nummern). Unverändert → p selbst. */
+function svAlignPayload(p, tids) {
+  if (!p || typeof p !== "object" || !Array.isArray(p.answers) || !Array.isArray(tids)) return p;
+  const oldN = p.answers.length, oldTids = svTids(p.tids, oldN);
+  const from = tids.map((t) => oldTids.indexOf(t));
+  if (oldN === tids.length && from.every((o, j) => o === j)) return p;
+  const pick = (arr, empty) => (Array.isArray(arr) ? from.map((o) => (o >= 0 && o < arr.length ? arr[o] : empty)) : arr);
+  const kept = new Set(from.filter((o) => o >= 0));
+  const out = Object.assign({}, p, {
+    answers: from.map((o) => (o >= 0 ? p.answers[o] : { first: "", final: "" })),
+    svAdded: from.flatMap((o, j) => (o < 0 ? [j + 1] : [])),
+    svGone: p.answers.flatMap((a, o) => (kept.has(o) || !a || !(String(a.first || "").trim() || String(a.final || "").trim() || a.photo) ? [] : [{ n: o + 1, a }])) });
+  for (const k of ["feedback", "feedbackAts"]) if (Array.isArray(p[k])) out[k] = pick(p[k], null);
+  if (p.typing && Array.isArray(p.typing.list)) out.typing = Object.assign({}, p.typing, { list: pick(p.typing.list, null) });
+  if (p.feedback2 && Array.isArray(p.feedback2.results)) out.feedback2 = Object.assign({}, p.feedback2, { results: pick(p.feedback2.results, null) });
+  return out;
+}
+/* Lösungen nach der Abgabe (POST /api/solution) → an die Aufgaben der Abgabe ausgerichtet: hat die Lehrkraft das Blatt seit der Abgabe
+   geändert, nennt der Server die Kennungen seiner Reihenfolge (tids). Aufgaben, die es nicht mehr gibt, bekommen keine Lösungen. */
+function svAlignSol(r, subTids) {
+  if (!r || typeof r !== "object" || !Array.isArray(r.tids) || !Array.isArray(subTids)) return r;
+  const idx = subTids.map((t) => r.tids.indexOf(t));
+  if (idx.length === r.tids.length && idx.every((o, j) => o === j)) return r;
+  const pick = (a) => (Array.isArray(a) ? idx.map((o) => (o >= 0 && o < a.length ? a[o] : null)) : a);
+  const out = Object.assign({}, r, { gaps: pick(r.gaps), maps: pick(r.maps) });
+  if (r.checklist && typeof r.checklist === "object") out.checklist = Object.assign({}, r.checklist, { tasks: pick(r.checklist.tasks) });
+  if (r.solution && typeof r.solution === "object") out.solution = Object.assign({}, r.solution, { tasks: pick(r.solution.tasks) });
+  return out;
+}
+const svList = (a) => (a.length === 1 ? String(a[0]) : a.slice(0, -1).join(", ") + " und " + a[a.length - 1]);
+/* Texte für Schüler:innen (du-Form; keine Wörter zur Tippzeit-Messung) */
+const SV_EDITING = "Deine Lehrkraft ändert gerade dieses Feibeitsblatt. KI-Feedback und Abgeben gehen erst wieder, wenn sie damit fertig ist – du kannst so lange weiterschreiben.";
+const SV_BADGE_NEW = "neu", SV_BADGE_CHANGED = "geändert";
+// Hinweis nach dem Aktualisieren: added/changed = Nummern (neue Reihenfolge), removed = Zahl, lost = Zahl der früheren Antworten
+function svNoteText(o) {
+  const parts = ["Deine Lehrkraft hat dieses Feibeitsblatt gerade geändert."];
+  if (o.added.length) parts.push((o.added.length === 1 ? "Neu ist Aufgabe " : "Neu sind die Aufgaben ") + svList(o.added) + ".");
+  if (o.changed.length) parts.push((o.changed.length === 1 ? "Geändert wurde Aufgabe " : "Geändert wurden die Aufgaben ") + svList(o.changed) + ".");
+  if (o.removed) parts.push(o.removed === 1 ? "Eine Aufgabe wurde entfernt." : o.removed + " Aufgaben wurden entfernt.");
+  if (o.renumbered) parts.push("Die Nummern der Aufgaben haben sich geändert.");
+  parts.push(o.lost ? "Deine übrigen Antworten stehen bei ihren Aufgaben. " + (o.lost === 1 ? "Eine Antwort passt" : o.lost + " Antworten passen") +
+    " zu keiner Aufgabe mehr – du findest sie oben unter „Frühere Antworten“." : "Deine Antworten stehen weiter bei ihren Aufgaben.");
+  return parts.join(" ");
+}
+const SV_ORPHANS_H = "Frühere Antworten";
+const SV_ORPHANS_INTRO = "Deine Lehrkraft hat das Feibeitsblatt geändert. Diese Antworten gehören zu Aufgaben, die es so nicht mehr gibt – sie werden nicht abgegeben. Kopiere, was du noch brauchst, in die passenden Felder.";
+const svOrphanLabel = (o) => (o.n ? "Deine Antwort zur früheren Aufgabe " + o.n : "Deine frühere Antwort");
+const SV_ORPHANS_DROP = "Frühere Antworten ausblenden";
+const SV_ORPHANS_ASK = { title: "Frühere Antworten ausblenden?", text: "Diese Antworten werden auch aus deinem Zwischenstand auf diesem Gerät gelöscht und lassen sich nicht wiederherstellen.", ok: "Ausblenden", cancel: "Abbrechen", danger: true, safeFirst: true };
+const SV_UPDATE_FAIL = "Deine Lehrkraft hat das Feibeitsblatt geändert, die neue Fassung ließ sich aber gerade nicht laden. Diese Seite versucht es gleich noch einmal – du kannst weiterschreiben.";
+const SV_GONE = "Dieses Feibeitsblatt gibt es nicht mehr – deine Lehrkraft hat es gelöscht. Abgeben ist nicht mehr möglich; sichere deine Antworten bei Bedarf als PDF-Datei.";
+/* SHEETV:END */
+
 /* ---------- KI-Feedback ---------- */
 // Format je Aufgabe: seit dem 02.12.2026 der Datensatz der Prüfung gegen die Checkliste (Block CHECK, {v:2, …}); ältere Zwischenstände,
 // Erstversuche und Abgaben tragen {covered, missing, note?} (covered = „gut“, missing = „tipps“ – historische Namen). Ein unbrauchbarer
@@ -9970,7 +10364,8 @@ function fbUi(target) {
 // Zustand der Feedback-Buttons: immer nur eine Anfrage gleichzeitig (alle gesperrt, solange eine läuft oder abgegeben wird)
 function syncFbButtons() {
   const has = !!S.feedback, open = fbOpenNums(), done = has && !open.length, fbBtn = $("fb-btn");
-  const off = !!S.live && liveBlocked();   // Live-Gruppenarbeit: nicht verbunden bzw. ein anderes Gerät gibt gerade ab
+  // Live-Gruppenarbeit: nicht verbunden bzw. ein anderes Gerät gibt gerade ab; die Lehrkraft ändert das Blatt gerade (SHEETV)
+  const off = (!!S.live && liveBlocked()) || !!S.sheetEditing;
   fbBtn.disabled = done || S.busyFeedback || S.submitting || off;
   fbBtn.textContent = done ? CK_ALL_DONE : has ? CK_ALL_AGAIN : CK_ALL_FIRST;
   const kinds = kindsNow();
@@ -10035,7 +10430,7 @@ function renderCheckBox(box, i) {
   c0.appendChild(h("p", { class: "ck-note", text: ckNote(f) }));
   if (c.hint) c0.appendChild(markAi(h("div", { class: "ck-hint", id: "ckh-" + n, tabindex: "-1" }, [h("p", { class: "ck-hint-head", text: CK_HINT_HEAD }), h("p", { class: "ck-hint-text", text: c.hint.text })]), "feedback-hint", true));
   else {
-    const off = S.busyFeedback || S.submitting || (!!S.live && liveBlocked());
+    const off = S.busyFeedback || S.submitting || (!!S.live && liveBlocked()) || !!S.sheetEditing;
     const btn = h("button", { type: "button", class: "btn ghost small ck-hint-btn", id: "ckb-" + n, text: CK_HINT_BTN, "aria-label": CK_HINT_BTN + " – Aufgabe " + n, "aria-describedby": "cks-" + n });
     btn.disabled = off;
     btn.addEventListener("click", () => requestHint(i));
@@ -10051,7 +10446,7 @@ function renderFeedbackState() {
   const fbBtn = $("fb-btn"), sub = $("submit-btn"), noAi = fbBlockedNow(), aiSheet = S.sheet.aiFeedback || has;
   fbBtn.classList.toggle("hidden", !aiSheet);
   syncFbButtons();   // Button unten und die Buttons je Aufgabe
-  sub.disabled = S.submitted || (!!S.live && liveBlocked());
+  sub.disabled = S.submitted || (!!S.live && liveBlocked()) || !!S.sheetEditing;   // die Lehrkraft ändert das Blatt gerade (SHEETV)
   $("fin-text").textContent = !aiSheet ? "Zu diesem Feibeitsblatt gibt es kein KI-Feedback. Wenn du alle Aufgaben bearbeitet hast, gib ab." : ckFinText(has, FB_VOLUNTARY);
   $("submit-hint").textContent = (has
     ? "Abgegeben werden beide Fassungen: deine Antworten vom ersten KI-Feedback und deine überarbeiteten Antworten. Alles wird verschlüsselt; nur deine Lehrkraft kann es lesen. "
@@ -10221,7 +10616,7 @@ async function requestFeedback(target) {
     let r;
     try {
       const recipients = (S.sheet.aiRecipients || []).map((x) => x.id);
-      r = await api("POST", "/api/feedback", { body: { code: S.code, answers, recipients, only: targets, v: 2, tries: ckTries(targets) }, timeout: 150000, signal: S.fbAbort.signal });
+      r = await api("POST", "/api/feedback", { body: { code: S.code, answers, recipients, only: targets, v: 2, tries: ckTries(targets), sv: S.sheet.version }, timeout: 150000, signal: S.fbAbort.signal });
     } catch (e) {
       clearTimeout(slow);
       if (run !== S.fbRun || (e instanceof ApiError && e.code === "aborted")) return;
@@ -10255,6 +10650,15 @@ async function requestFeedback(target) {
           ? "dieser Versuch wurde nicht gesendet; frühere automatische Versuche hat der bisherige KI-Dienst möglicherweise schon erhalten."
           : "es wurde nichts gesendet.") + (one ? " Lies bitte den Datenschutzhinweis unten auf dem Feibeitsblatt noch einmal und fordere das Feedback dann erneut an."
           : " Lies bitte den Datenschutzhinweis unter dem Button noch einmal und fordere das Feedback dann erneut an."), "bad");
+        return;
+      }
+      // die Lehrkraft ändert das Blatt gerade bzw. hat es geändert: nichts ging an die KI, nichts gezählt – kein Fehlversuch
+      if (e instanceof ApiError && svBlockedErr(e)) {
+        unlock();
+        if (busySeen) S.fbFails++;
+        renderFeedbackState(); saveDraft();
+        setStatus(st, errMsg(e, "s"), "bad");
+        svAfterErr(e);
         return;
       }
       const msg = e.code === "bad_result" ? "Die Antwort der KI war unvollständig. Bitte versuche es noch einmal."
@@ -10323,7 +10727,7 @@ async function requestHint(i) {
   try {
     const recipients = (S.sheet.aiRecipients || []).map((x) => x.id);
     const r = await api("POST", "/api/feedback", { body: { code: S.code, answers: S.tas.map((_, k) => (k === i ? text : "")), recipients, only: [i + 1], v: 2, mode: "hint",
-      hint: { ok: last.ok.slice() }, tries: S.tas.map((_, k) => (k === i ? ckUsed(rec) : 0)) }, timeout: 120000, signal: S.fbAbort.signal });
+      hint: { ok: last.ok.slice() }, tries: S.tas.map((_, k) => (k === i ? ckUsed(rec) : 0)), sv: S.sheet.version }, timeout: 120000, signal: S.fbAbort.signal });
     if (run !== S.fbRun) return;
     if (!r || typeof r.hint !== "string" || !r.hint.trim()) throw new ApiError("bad_result");
     // die Prüfung kann inzwischen eine neuere sein (Live-Gruppenarbeit): nur ablegen, wenn es noch dieselbe ist
@@ -10343,6 +10747,7 @@ async function requestHint(i) {
       : e instanceof ApiError && e.code === "bad_result" ? "Die Antwort der KI war unvollständig. Bitte versuche es noch einmal."
       : e instanceof ApiError && e.code === "ai_quota" ? MSG.ai_quota.s : errMsg(e, "s");
     setStatus(st, msg, "bad");
+    if (e instanceof ApiError && svBlockedErr(e)) svAfterErr(e);
     const b = $("ckb-" + (i + 1)); if (b && document.activeElement === document.body) { try { b.focus({ preventScroll: true }); } catch (x) { /* egal */ } }
   }
 }
@@ -10365,7 +10770,7 @@ async function sendFirstAttempt() {
   let again = false;
   try {
     const payload = {
-      v: 1, stage: "first", sheetCode: S.code, sheetTitle: S.sheet.title,
+      v: 1, stage: "first", sheetCode: S.code, sheetTitle: S.sheet.title, tids: S.sheet.tids, sv: S.sheet.version,
       person: personOut(S.person),
       answers: S.first.map((a) => ({ first: a, final: null })),   // a = null: zu dieser Aufgabe noch kein KI-Feedback (nichts übermittelt)
       feedback: S.feedback.map(fbOut), feedbackAt: S.feedbackAt, submittedAt: null
@@ -10467,7 +10872,7 @@ function loadSolution(sub) {
   sub.sol = undefined;
   if (!sub.attempt || !sub.serverAt) { sub.sol = null; sub.solP = Promise.resolve(); return sub.solP; }
   sub.solP = api("POST", "/api/solution", { body: { code: sub.code, attempt: sub.attempt, receivedAt: sub.serverAt }, timeout: 20000 })
-    .then((r) => { sub.sol = cleanSolution(r, sub.tasks.length); }).catch(() => { sub.sol = null; })
+    .then((r) => { sub.sol = cleanSolution(svAlignSol(r, sub.tids), sub.tasks.length); }).catch(() => { sub.sol = null; })   // Live-Bearbeiten: nach Kennungen
     .then(() => { if (S.lastSubmission === sub) doneWaitHide(); liveSolPush(sub); });
   return sub.solP;
 }
@@ -10605,6 +11010,7 @@ async function submitAll() {
     const now = answersNow();   // Antworten und Tippzeiten im selben Moment
     const payload = {
       v: 1, stage: "final", sheetCode: S.code, sheetTitle: S.sheet.title,
+      tids: S.sheet.tids, sv: S.sheet.version,   // zu welchen Aufgaben (feste Kennungen) und welcher Fassung des Blattes die Antworten gehören (SHEETV)
       person: personOut(S.person),
       // Antwortart Foto: final = PHOTO_TEXT, dazu photo = das Foto (JPEG als data:-URL) – nur in der Abgabe, nie im Erstversuch.
       // Aufgaben ohne eigenes KI-Feedback: erste Fassung = abgegebene, feedback[i] null
@@ -10632,7 +11038,7 @@ async function submitAll() {
     } catch (e) { payload.typing = { v: 1, omitted: "error" }; }
     if (S.escape) payload.escape = escPayload(S.escape.rec, escCheck(S.escape.hull));   // Ergebnisse aus dem Escape-Room (ohne Personendaten)
     saveDraft();
-    const r = await sendSealed(payload, (envelope) => ({ code: S.code, envelope, stage: "final", attempt: S.attempt || undefined }));
+    const r = await sendSealed(payload, (envelope) => ({ code: S.code, envelope, stage: "final", attempt: S.attempt || undefined, sv: S.sheet.version }));
     S.submitted = true;
     delDraft(S.draftKey); store.del(LAST_KEY);
     // online gesicherter Zwischenstand dieser Bearbeitung: auf dem Server löschen (best effort), der Zwischenstand-Code gilt nicht mehr
@@ -10646,7 +11052,7 @@ async function submitAll() {
     $("done-del").textContent = days ? `Bei deiner Lehrkraft wird deine Abgabe nach ${days} Tagen automatisch gelöscht (am ${fmtD(d.getTime() + days * 864e5)} oder kurz danach). Wenn du deine Lösungen behalten möchtest, lade sie dir herunter.` : "";
     $("done-del").classList.toggle("hidden", !days);
     // Für den Download-Button (#done-pdf) auf der Bestätigungsseite (nur im Arbeitsspeicher, bis die Seite verlassen wird)
-    S.lastSubmission = { code: S.code, title: S.sheet.title, tasks: S.sheet.tasks.slice(), kinds: S.tas.map((t) => t._kind || "text"), gapParts: gapPartsOf(S.sheet.answers),
+    S.lastSubmission = { code: S.code, title: S.sheet.title, tasks: S.sheet.tasks.slice(), tids: S.sheet.tids, kinds: S.tas.map((t) => t._kind || "text"), gapParts: gapPartsOf(S.sheet.answers),
       boxes: S.sheet.boxes || [], person: payload.person,   // boxes: Infokästen der Lehrkraft für die Lösungs-PDF (Block BOX)
       answers: payload.answers.map((a) => Object.assign({ first: a.first, final: a.final }, a.photo ? { photo: a.photo } : null)),   // Fotos für die Lösungs-PDF
       feedback: payload.feedback, feedbackError: payload.feedbackError || "", noAi: payload.noAi || "", receivedAt: d.getTime(),
@@ -10688,6 +11094,8 @@ async function submitAll() {
     // … schon abgegeben und abgeschlossen: beim Raum nachfragen – kennt er die Abgabe, zeigen alle Geräte die Abgabe-Ansicht
     else if (e instanceof ApiError && e.code === "final_locked" && S.live) { setStatus(st, LIVE_FINAL_LOCKED, "bad"); liveSend(S.live, { t: "sub", attempt: S.attempt }); }
     else if (e instanceof ApiError && e.code === "final_locked") setStatus(st, FINAL_LOCKED_TEXT, "bad");
+    // die Lehrkraft ändert das Blatt gerade bzw. hat es geändert (SHEETV): Sperre zeigen bzw. die neue Fassung laden – nichts abgegeben
+    else if (e instanceof ApiError && svBlockedErr(e)) { setStatus(st, errMsg(e, "s"), "bad"); svAfterErr(e); }
     else setStatus(st, (e.code === "crypto" ? "Deine Abgabe konnte nicht verschlüsselt werden." : errMsg(e, "s")) +
       (wait ? " Deine Antworten sind noch da." : " Deine Antworten sind noch da – versuche es gleich noch einmal."), "bad");
     if (S.escape && escMailNow(e)) showSubmitEsc();   // Escape-Room-Finale: Abschluss-PDF für die E-Mail an den Betreiber
@@ -10710,7 +11118,7 @@ $("submit-btn").addEventListener("click", submitAll);
  * gefülltes Blatt soll nicht gleich eine ganze Klasse auf den unverschlüsselten E-Mail-Weg schicken. Bewusst ein Knopf statt eines
  * automatischen Downloads (ein Download ohne Klick nach einem Fehler kann der Browser sperren). Die Datei enthält den aktuellen Stand
  * (Antworten, erste Fassung, KI-Feedback) und den Überblick aus dem Raum – nie Tippzeiten. */
-const ESC_NOT_TECHNICAL = new Set(["bad_envelope", "bad_request", "bad_json", "bad_answers", "too_long", "too_large", "final_locked"]);
+const ESC_NOT_TECHNICAL = new Set(["bad_envelope", "bad_request", "bad_json", "bad_answers", "too_long", "too_large", "final_locked", "sheet_editing", "sheet_changed"]);
 // "now" = E-Mail-Weg sofort, "soft" = erst Warten bzw. Lehrkraft, "" = nie (Prüffehler: kürzen bzw. neu laden hilft)
 function escFailKind(e) {
   if (!(e instanceof ApiError)) return "now";
@@ -10765,6 +11173,10 @@ function clearEditor() {
   $("who-name").textContent = ""; $("ed-title").textContent = ""; $("sheet-title").textContent = "";
   $("ed-steps-list").textContent = ""; $("ed-steps-list")._key = "";
   const dcb = $("draft-code"); dcb._seq = (dcb._seq || 0) + 1; dcb.classList.add("hidden"); dcb.textContent = "";   // Zwischenstand-Code der Bearbeitung
+  // Live-Bearbeiten (SHEETV): Abfrage des Stands, Sperre, Hinweis zur neuen Fassung und frühere Antworten gelten nur für den offenen Schreibbereich
+  svStop();
+  const svn = $("sv-note"); svn.classList.add("hidden"); svn.textContent = "";
+  $("sv-orphans").classList.add("hidden"); $("sv-orphans").textContent = "";
 }
 /* Laufende Feedback-Anfrage samt Warten beenden: späte Antworten werden anhand der Lauf-Kennung verworfen */
 function stopFeedbackRun() {
@@ -10790,7 +11202,7 @@ function resetStudent() {
   $("p-live-fail").classList.add("hidden"); setStatus($("p-live-status"), "", "");
   $("done-group").textContent = DONE_GROUP_TEXT;
   Object.assign(S, { code: "", sheet: null, pub: null, person: null, groupMode: false, draftKey: "", first: null, firstTyping: null, ttOptOut: false, ttResend: false, firstSending: null, ttLastRaw: null, feedback: null, feedbackAt: null, feedbackAts: null, checked: null, fbTarget: null, fbMode: "", fbFails: 0, fbUnavailable: "", fbUnavailableDay: "", fbPending: false, submitted: false, submitting: false, busyFeedback: false, ltCache: new Map(), ltConsent: false, ltDeclined: false, attempt: "", firstSent: false, firstSentSig: "", importDraft: null, lastSubmission: null, escPending: null, escape: null, escSoft: null, live: null, fbHold: null,
-    saveCode: "", savedOnlineAt: 0, savedOnlineUntil: 0, importFrom: "", importCode: null });
+    saveCode: "", savedOnlineAt: 0, savedOnlineUntil: 0, importFrom: "", importCode: null, svMarks: null, svOrphans: [], sheetEditing: false });
   PERSON_FIELDS.forEach((id) => { $(id).value = ""; $(id).classList.remove("invalid"); });
   resetMembers();   // Kürzelfelder der Gruppe: wieder ein leeres Feld beim nächsten Öffnen
   $("p-err").textContent = ""; $("start-err").textContent = ""; setStatus($("start-status"), "", "");
@@ -10863,7 +11275,7 @@ function liveConnect(L) {
     const fin = (r) => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
     const timer = setTimeout(() => { if (got) return; fin("fail"); try { ws.close(); } catch (e) { /* egal */ } liveLost(L, gen, 0, false); }, LIVE_INIT_MS);
     L.open = false;
-    try { ws = new WebSocket(liveWsUrl(API, window.location, L.code, L.room)); }
+    try { ws = new WebSocket(liveWsUrl(API, window.location, L.code, L.room, Math.max(S.sheet ? S.sheet.version : 1, L.svWant || 0))); }
     catch (e) { fin("fail"); liveLost(L, gen, 0, false); return; }
     L.ws = ws;
     ws.onmessage = (e) => {
@@ -11006,6 +11418,7 @@ async function liveOnInit(L, m) {
   L.you = String(m.you || ""); L.own.add(L.you); L.n = Number.isInteger(m.n) ? m.n : 1;
   if (!L.meta) L.meta = liveCleanMeta(await liveOpenVal(L, head.meta), cleanGroup);
   L.tasks = Number.isInteger(head.tasks) ? head.tasks : 0;
+  L.sv = svVersion(head.sv);   // Stand des Blattes, zu dem die Werte des Raums gehören (SHEETV)
   L.sub = liveCleanSub(head.sub);
   const hold = (o) => { const out = {}; if (o && typeof o === "object") for (const k of Object.keys(o)) if (Array.isArray(o[k])) out[k] = liveHold(o[k][0], o[k][1], now); return out; };
   L.locks = hold(m.lk); L.claims = hold(m.cl); L.pv = {};
@@ -11025,6 +11438,8 @@ async function liveOnInit(L, m) {
   clearTimeout(L.graceT); L.graceT = 0; clearTimeout(L.retryT); L.retryT = 0;
   livePingSoon(L);
   if (!L.auto) { L.auto = true; return; }   // erstes Verbinden: der Aufrufer öffnet den Schreibbereich bzw. die Abgabe-Ansicht
+  // Die Lehrkraft hat das Blatt geändert (der Raum hat seine Werte schon den neuen Aufgaben zugeordnet): Blatt neu laden, neu aufbauen
+  if (S.live === L && S.sheet && L.sv !== S.sheet.version && !L.sub) { svLiveRebuild(L); return; }
   liveAfterInit(L);
 }
 // Nach dem Wiederverbinden: eigene offene Eingaben abgleichen, Stand übernehmen, Unterbrochenes fortsetzen
@@ -11601,7 +12016,14 @@ async function liveJoin(word, num, still) {
   if (!still() || S.sheet !== sheet) { liveClose(L); return {}; }
   if (r !== "init") { liveClose(L); return { gone: r === "gone", err: r === "gone" ? LIVE_GONE : r === "full" ? LIVE_FULL : LIVE_JOIN_FAIL }; }
   if (!L.meta) { liveClose(L); return { err: LIVE_JOIN_WRONG }; }
-  if (L.tasks !== sheet.tasks.length) { liveClose(L); return { err: LIVE_OTHER_SHEET }; }
+  // Der Raum kennt eine neuere Fassung des Blattes als die gerade geladene (die Lehrkraft hat es eben geändert): Blatt neu laden
+  if (L.sv > sheet.version) {
+    let x = null;
+    try { x = await fetchSheet(code); } catch (e) { x = null; }
+    if (S.live !== L || !still() || S.sheet !== sheet) { if (S.live === L) liveClose(L); return {}; }
+    if (x && x.sheet.version === L.sv) useSheet(x);
+  }
+  if (L.tasks !== S.sheet.tasks.length || L.sv !== S.sheet.version) { liveClose(L); return { err: LIVE_OTHER_SHEET }; }
   S.person = { gruppe: L.meta.gruppe.slice(), klasse: L.meta.klasse };
   liveRemember(L);
   if (L.sub) liveShowDone(L); else liveOpenEditor();
@@ -11681,6 +12103,7 @@ async function liveOpenEditor() {
   const upd = $("esc-updated"); upd.textContent = ""; upd.classList.add("hidden");
   renderDraftCode();
   L.editor = true; L.mine = {}; L.notes = {};
+  S.svOrphans = []; renderOrphans();   // frühere Antworten gibt es nur bei einem Stand auf diesem Gerät (SHEETV)
   liveEditorLabels(true);
   renderPrivacy();
   buildTasks();
@@ -11700,6 +12123,8 @@ async function liveOpenEditor() {
   // meist sendet das Gerät, das das Feedback bekommen hat, gerade selbst)
   clearTimeout(L.firstT);
   L.firstT = setTimeout(() => { L.firstT = 0; if (S.live === L && L.editor && S.feedback && fbtSig(S.feedback) !== S.firstSentSig) sendFirstAttempt(); }, 20000);
+  svStart();   // nach einer neuen Fassung des Blattes fragen; die Sperre der Lehrkraft zeigt die Abfrage (SHEETV)
+  if (sh.editing) svLock(true);
 }
 // „Gruppenarbeit verlassen“: der gemeinsame Stand bleibt; nur dieses Gerät trennt sich und vergisst Zugangswort und Zahlencode
 async function liveLeave() {
@@ -11950,6 +12375,7 @@ async function logout(force, why) {
   if (force !== true && T.builderDirty && !(await askConfirm({ title: "Abmelden?", text: "Ihre Eingaben für das neue Feibeitsblatt gehen dabei verloren.", ok: "Abmelden", cancel: "Abbrechen" }))) return;
   if (force !== true && pvUnsaved() && !(await askConfirm({ title: "Abmelden?", text: "Ihre Änderungen an den Angaben zum Datenschutz gehen dabei verloren.", ok: "Abmelden", cancel: "Abbrechen" }))) return;
   pvDirty = false; pvLoaded = false; pvPurged = false; ckDirty = false;
+  if (T.edit) editStop(true);   // Live-Bearbeiten: Blatt freigeben (vor dem Löschen des Schlüssels)
   clearTimeout(idleTimer);
   T.importRun = (T.importRun || 0) + 1; T.exportRun = (T.exportRun || 0) + 1;   // laufende Importe/Exporte enden mit der Sitzung
   T.analogRun = (T.analogRun || 0) + 1;                                          // ebenso Vorschlag, Speichern und PDF des analogen Arbeitsblattes
@@ -12062,7 +12488,8 @@ function renderSheets() {
     const esc = cleanEscapeSpec(s.escape);   // Finale eines Escape-Rooms: der Raumname statt des Codes (der Code steht in den Details)
     const miss = ckMissShort(s);   // Checkliste bzw. Lösungsteil fehlt (Hinweis in der Liste)
     const tr = h("tr", { class: "clickable" + (s.code === T.sel ? " selected" : ""), tabindex: "0", "aria-selected": s.code === T.sel ? "true" : "false" }, [
-      h("td", null, [String(s.title || ""), miss ? " " : null, miss ? h("span", { class: "ckmiss", text: miss }) : null]),
+      h("td", null, [String(s.title || ""), miss ? " " : null, miss ? h("span", { class: "ckmiss", text: miss }) : null,
+        s.editing ? " " : null, s.editing ? h("span", { class: "editbadge", text: "wird bearbeitet" }) : null]),
       esc ? h("td", { class: "code esc" }, [h("span", { class: "escbadge", text: "Escape-Room" }), " " + esc.name]) : h("td", { class: "code", text: fmtCode(s.code) }),
       h("td", { class: "nowrap hide-s", text: fmtDT(s.createdAt) }),
       h("td", { class: "num hide-s", text: String(s.taskCount ?? "–") }),
@@ -12108,7 +12535,8 @@ async function selectSheet(code) {
     selEscapeUi(esc);
     selCkWarn(r.sheet);
     $("t-sel-title").textContent = r.sheet.title || "Feibeitsblatt";
-    $("t-sel-meta").textContent = `Erstellt am ${fmtDT(r.sheet.createdAt)} · ${r.sheet.tasks.length} ${r.sheet.tasks.length === 1 ? "Aufgabe" : "Aufgaben"}` + (esc ? ` · Escape-Room „${esc.name}“ (Kennung ${esc.id})` : "");
+    $("t-sel-meta").textContent = `Erstellt am ${fmtDT(r.sheet.createdAt)} · ${r.sheet.tasks.length} ${r.sheet.tasks.length === 1 ? "Aufgabe" : "Aufgaben"}` + (esc ? ` · Escape-Room „${esc.name}“ (Kennung ${esc.id})` : "") +
+      (svVersion(r.sheet.version) > 1 ? ` · live geändert (Fassung ${svVersion(r.sheet.version)})` : "") + (r.sheet.editUntil ? " · wird gerade live bearbeitet" : "");
     const list = $("t-sel-tasks"), gaps = boxGaps(r.sheet.tasks, cleanMaterial);
     let bk = 0;   // Infokästen der Lehrkraft (Block BOX) an ihrer Stelle, mit Nummer und Fläche wie bei den Schüler:innen
     const putBoxes = (g) => (gaps[g] || []).forEach((b) => list.appendChild(h("div", { class: "si si-box" }, [
@@ -12201,6 +12629,10 @@ async function loadSubs() {
           p.feedbackError = cut(p.feedbackError, 100);
           // Daten aus einem Escape-Room (Finale): geprüft und gekappt; ein Fehler kostet nur diese Daten, nie den Eintrag
           try { p.escape = escCleanPayload(p.escape); } catch (e) { p.escape = null; }
+          // Live-Bearbeiten (SHEETV): an die Aufgaben des jetzigen Blattes ausrichten – über die Kennungen der Nutzlast (ältere: nach der
+          // Stelle). Erst nach dem Prüfwert der finalen KI-Rückmeldung (er gehört zur Reihenfolge der Abgabe); ein Fehler kostet nur das Ausrichten
+          p.tids = Array.isArray(p.tids) ? p.tids.slice(0, 30) : null; p.sv = svVersion(p.sv);
+          try { if (T.selSheet && Array.isArray(T.selSheet.tasks)) p = svAlignPayload(p, svTids(T.selSheet.tids, T.selSheet.tasks.length)); } catch (e) { /* wie abgegeben */ }
         }
       } catch (e) { p = null; }
       out.push({ id: s.id, receivedAt: s.receivedAt, stage: s.stage === "first" ? "first" : "final", p });
@@ -12374,6 +12806,22 @@ function photoDetailDom(s, photo, n, drawn) {
   return h("div", { class: "dphoto" }, [view, h("p", { class: "photo-meta", text: (inf.w && inf.h ? `${inf.w} × ${inf.h} Pixel · ` : "") + photoKB(inf.bytes) }), dl]);
 }
 // older: ein in der Liste ausgeblendeter älterer Erstversuch derselben Person (in den Details ihrer Abgabe, ohne eigenen Löschknopf)
+/* Live-Bearbeiten: ein Eintrag zu einer früheren Fassung des Blattes (svAlignPayload) – die Antworten stehen bei ihren Aufgaben, so wie diese
+   heute lauten; Antworten zu inzwischen entfernten Aufgaben stehen hier (nur Text, nie innerHTML) */
+function svDetailDom(p) {
+  const added = p.svAdded || [], gone = p.svGone || [];
+  const head = ["Dieser Eintrag gehört zu einer früheren Fassung des Feibeitsblattes – die Antworten stehen bei ihren Aufgaben, so wie diese heute lauten."];
+  if (added.length) head.push((added.length === 1 ? "Aufgabe " + added[0] + " gab" : "Die Aufgaben " + listNums(added) + " gab") + " es damals noch nicht.");
+  const box = h("div", { class: "moodle-hint dsv", style: "margin:0 0 12px; text-align:left" }, [h("p", { text: head.join(" ") })]);
+  if (gone.length) {
+    box.appendChild(h("p", { text: gone.length === 1 ? "Antwort zu einer Aufgabe, die es heute nicht mehr gibt:" : "Antworten zu Aufgaben, die es heute nicht mehr gibt:" }));
+    gone.forEach((g) => {
+      const a = g.a || {}, fin = typeof a.final === "string" ? a.final : "", first = typeof a.first === "string" ? a.first : "", t = fin.trim() ? fin : first;
+      box.appendChild(h("p", { class: "dsv-old" }, [h("b", { text: `Frühere Aufgabe ${g.n}: ` }), t.trim() ? t : "(leer)"]));
+    });
+  }
+  return box;
+}
 function buildDetail(s, older) {
   const p = s.p, tasks = (T.selSheet && T.selSheet.tasks) || [], isFirst = s.stage === "first";
   const box = h("div", { class: "detbox" + (older ? " older" : "") });
@@ -12409,6 +12857,7 @@ function buildDetail(s, older) {
   }
   const escBox = escDetailDom(s);   // nur bei Blättern für einen Escape-Room
   if (escBox) box.appendChild(escBox);
+  if ((p.svGone && p.svGone.length) || (p.svAdded && p.svAdded.length)) box.appendChild(svDetailDom(p));   // Abgabe zu einer früheren Fassung
   const L1 = "Erste Eingabe (vor dem KI-Feedback)", L2 = "Eingabe nach dem KI-Feedback", L0 = p.noAi === "none" ? "Abgegebene Fassung (ohne KI-Feedback)" : "Abgegebene Fassung (ohne KI-Feedback zum Überarbeiten)";
   const fb2 = isFirst ? null : fb2Of(p);   // finale KI-Rückmeldung (ältere Abgaben: zweite, nur bei geänderten Aufgaben neu)
   for (let i = 0; i < n; i++) {
@@ -13224,6 +13673,7 @@ function renderCkEditor(list, prefill) {
     box.appendChild(h("div", { class: "cktask" }, [
       h("h3", { text: "Aufgabe " + n }),
       h("p", { class: "cktext", text: ckShort(t.text, 160) || "–" }),
+      (CK.stale || []).includes(n) ? h("p", { class: "ckstale", text: "Neu oder inhaltlich geändert (Live-Bearbeiten) – bitte prüfen und neu bestätigen; bis dahin gibt es zu dieser Aufgabe kein KI-Feedback." }) : null,   // Live-Bearbeiten: neu zu bestätigen
       // Ihre Vorschläge zum Vergleich, sobald etwas anderes im Feld steht (Vorschlag, gespeicherte Checkliste)
       list && sugg.length ? h("p", { class: "cksugg", id: "ck-sugg-" + n }, [h("b", { text: "Ihre Vorschläge: " }), sugg.join(" · ")]) : null,
       h("label", { for: "ck-" + n, text: `Punkte der Checkliste zu Aufgabe ${n} – eine Zeile je Punkt` }),
@@ -13261,7 +13711,8 @@ function ckStateText(kind, list) {
       (fin ? " Bis dahin gilt die gespeicherte Checkliste." : "");
   if (kind === "sugg") return `Noch nicht bestätigt – vorausgefüllt mit Ihren Vorschlägen für die Checkliste. Lassen Sie Claude daraus eine konkrete Checkliste schreiben (oben) oder ändern Sie die Punkte selbst; ${valid}`;
   if (kind === "final") return `Gespeicherte Checkliste${when}${CK_BY_CLAUDE(fin) ? " (aus einem Vorschlag von Claude)" : ""} – sie ist die Grundlage des KI-Feedbacks und steht in der Lösungs-PDF der Schüler:innen` +
-    (CK.esc ? "." : "; über den QR-Code ist sie sichtbar.");   // Escape-Room-Finale: kein analoges Arbeitsblatt, kein QR-Code
+    (CK.esc ? "." : "; über den QR-Code ist sie sichtbar.") +   // Escape-Room-Finale: kein analoges Arbeitsblatt, kein QR-Code
+    (CK.stale && CK.stale.length ? ` Neu zu bestätigen (nach dem Live-Bearbeiten neu oder inhaltlich geändert): ${CK.stale.length === 1 ? "Aufgabe" : "Aufgaben"} ${listNums(CK.stale)} – erst mit „${CK_SAVE_LABEL[CK.mode]}“ gibt es zu ${CK.stale.length === 1 ? "ihr" : "ihnen"} wieder KI-Feedback.` : "");
   return "";
 }
 function ckShowOpen() {
@@ -13349,6 +13800,13 @@ async function ckEditorOpen(code, sheet, mode) {
     }
     const r = await TA(ckPath(code));
     if (!analogStillWanted(run)) return;
+    // Live-Bearbeiten: die Nummern der Checkliste gehören zu diesem Stand des Blattes – inzwischen anders veröffentlicht → neu öffnen
+    CK.version = svVersion(r.version);
+    if (sheet.version != null && svVersion(sheet.version) !== CK.version) {
+      setStatus(st, "Das Feibeitsblatt wurde inzwischen live geändert. Bitte gehen Sie zurück zur Übersicht und öffnen Sie die Checkliste dort erneut.", "bad");
+      $("ck-regen").disabled = true;
+      return;
+    }
     CK.aiFeedback = r.aiFeedback !== false; CK.aiReady = r.aiReady !== false;
     if (Array.isArray(r.ckTasks)) CK.ckAble = r.ckTasks.length > 0;   // Aufgaben, die Punkte haben können (Text, Tabelle, Foto)
     $("ck-regen").classList.toggle("hidden", !CK.ckAble || !CK.aiReady);   // ohne nutzbaren KI-Dienst führte der Knopf nur zur nächsten Fehlermeldung
@@ -13359,6 +13817,7 @@ async function ckEditorOpen(code, sheet, mode) {
     w.classList.toggle("hidden", !w.textContent);
     const c = r.checklist;
     CK.final = (c && c.final) || null; CK.updatedAt = (c && c.updatedAt) || null;
+    CK.stale = CK.final && Array.isArray(CK.final.stale) ? CK.final.stale.filter((n) => Number.isInteger(n) && ckEditable((sheet.tasks || [])[n - 1] || {})) : [];
     const list = (c && (c.draft || c.final)) || null;
     if (!CK.grade) { CK.grade = gradeOf(c && c.final && c.final.grade) || gradeOf(c && c.draft && c.draft.grade); $("ck-grade").value = CK.grade ? String(CK.grade) : ""; }
     // Entwurf oder gespeicherte Checkliste: der Editor zeigt sie; sonst – nie ein automatischer Vorschlag einer anderen KI als Claude –
@@ -13432,6 +13891,7 @@ async function ckClaudeBack() {
     }
     if (ckNew) {
       ck.final = c.final; ck.updatedAt = c.updatedAt || Date.now(); ck.ai = !!c.final.ai; ck.by = CK_BY_CLAUDE(c.final) ? "claude" : "";
+      ck.stale = Array.isArray(c.final.stale) ? c.final.stale.filter((n) => Number.isInteger(n) && ckEditable((ck.sheet.tasks || [])[n - 1] || {})) : [];
       if (!ck.grade && gradeOf(c.final.grade)) { ck.grade = gradeOf(c.final.grade); $("ck-grade").value = String(ck.grade); }
       renderCkEditor(c.final); ckDirty = false;
       $("ck-state").textContent = ckStateText("final"); ckShowOpen();
@@ -13440,6 +13900,7 @@ async function ckClaudeBack() {
     }
     if (soNew) {
       so.final = sol.final; so.draft = sol.draft || null; so.updatedAt = sol.updatedAt || Date.now(); so.ai = !!sol.final.ai; so.by = CK_BY_CLAUDE(sol.final) ? "claude" : "";
+      so.stale = Array.isArray(sol.final.stale) ? sol.final.stale.filter((n) => Number.isInteger(n) && soEditable((ck.sheet.tasks || [])[n - 1] || {})) : [];
       renderSoEditor(sol.final); soDirty = false;
       $("so-state").textContent = soStateText("final");
       const ent = T.sheets.find((x) => x.code === ck.code); if (ent) ent.solution = true;
@@ -13543,7 +14004,8 @@ async function ckSave() {
   const ck = CK;
   ckFields(true);   // während des Speicherns nicht tippen: danach baut sich der Editor aus dem Gespeicherten neu auf (Getipptes ginge verloren)
   ck.saving = "put";   // „zurück“ fragt jetzt anders: das Speichern läuft beim Server weiter (ckLeaveQuestion)
-  try { r = await TA(ckPath(code), { method: "PUT", body: Object.assign({ ai: CK.ai && any, tasks: parsed.tasks }, CK.ai && any && CK.by === "claude" ? { by: "claude" } : {}, CK.grade ? { grade: CK.grade } : {}) }); }
+  try { r = await TA(ckPath(code), { method: "PUT", body: Object.assign({ ai: CK.ai && any, tasks: parsed.tasks }, CK.ai && any && CK.by === "claude" ? { by: "claude" } : {}, CK.grade ? { grade: CK.grade } : {},
+    CK.version ? { sheetVersion: CK.version } : {}) }); }   // sheetVersion: inzwischen live anders veröffentlicht → 409 (Punkte nie bei der falschen Aufgabe)
   catch (e) {
     ck.saving = "";
     if (handleAuthError(e) || !analogStillWanted(run)) return;
@@ -13552,6 +14014,7 @@ async function ckSave() {
     return;
   }
   ck.saving = pdfToo ? "pdf" : "";
+  ck.stale = [];   // bestätigt: auch die nach dem Live-Bearbeiten neu zu bestätigenden Aufgaben gelten wieder
   ck.final = r.final || Object.assign({ v: 1, ai: ck.ai && any }, ck.ai && any && ck.by === "claude" ? { by: "claude" } : {}, { tasks: parsed.tasks }); ck.updatedAt = r.updatedAt || Date.now();   // auch nach dem Verlassen (ckCreateNote)
   if (T.ckNote === code) { T.ckNote = ""; setStatus($("t-export-status"), "", ""); }   // der Hinweis „noch nicht bestätigt“ gilt nicht mehr
   if (!analogStillWanted(run)) return;
@@ -13613,7 +14076,8 @@ function soStateText(kind) {
   if (kind === "draft") return (SO && CK_BY_CLAUDE(SO.draft) ? "Vorschlag von Claude" : "Vorschlag der KI des Feibeitsblatts (Notlösung, nicht von Claude)") +
     " – noch nicht bestätigt. Bitte prüfen und ändern Sie ihn; erst mit „Lösungsteil bestätigen“ steht er in der Lösungs-PDF der Schüler:innen." +
     (SO && SO.final ? " Bis dahin gilt der bestätigte Lösungsteil." : "");
-  if (kind === "final") return `Bestätigter Lösungsteil${when}${SO && CK_BY_CLAUDE(SO.final) ? " (aus einem Vorschlag von Claude)" : ""} – die Schüler:innen bekommen ihn nach ihrer Abgabe in ihrer Lösungs-PDF.`;
+  if (kind === "final") return `Bestätigter Lösungsteil${when}${SO && CK_BY_CLAUDE(SO.final) ? " (aus einem Vorschlag von Claude)" : ""} – die Schüler:innen bekommen ihn nach ihrer Abgabe in ihrer Lösungs-PDF.` +
+    (SO && SO.stale && SO.stale.length ? ` Neu zu bestätigen (nach dem Live-Bearbeiten neu oder inhaltlich geändert): ${SO.stale.length === 1 ? "Aufgabe" : "Aufgaben"} ${listNums(SO.stale)} – bis dahin fehlt ${SO.stale.length === 1 ? "ihre Musterlösung" : "ihre Musterlösungen"} in der Lösungs-PDF.` : "");
   return "";
 }
 // Editor: je Aufgabe eine Musterlösung (Lückentext, Weltkarte: ein Hinweis), Sachlage, acht Zeilen für Fachbegriffe
@@ -13623,6 +14087,7 @@ function renderSoEditor(sol) {
   tasks.forEach((t, i) => {
     const n = i + 1, type = cleanAnswer(t.answer).type;
     const head = [h("h3", { text: "Aufgabe " + n }), h("p", { class: "cktext", text: ckShort(t.text, 160) || "–" })];
+    if (soEditable(t) && SO && (SO.stale || []).includes(n)) head.push(h("p", { class: "ckstale", text: "Neu oder inhaltlich geändert (Live-Bearbeiten) – bitte prüfen und neu bestätigen; bis dahin fehlt die Musterlösung in der Lösungs-PDF." }));
     if (!soEditable(t)) { box.appendChild(h("div", { class: "cktask" }, head.concat(h("p", { class: "fhint", text: type === "gap" ? "Lückentext: In der Lösungs-PDF steht der Text mit Ihren Lösungswörtern." : "Weltkarten-Zuordnung: In der Lösungs-PDF stehen die richtigen Zuordnungen." })))); return; }
     const ta = h("textarea", { class: "grow sotext", id: "so-" + n, rows: "4", spellcheck: "true", "aria-describedby": "so-hint-" + n });
     ta.value = sol && Array.isArray(sol.tasks) && sol.tasks[i] ? String(sol.tasks[i].text || "") : "";
@@ -13695,6 +14160,7 @@ async function soOpen(run) {
     if (!analogStillWanted(run)) return;
     const c = r.solution;
     SO.final = (c && c.final) || null; SO.draft = (c && c.draft) || null; SO.updatedAt = (c && c.updatedAt) || null; SO.aiReady = r.aiReady !== false;
+    SO.stale = SO.final && Array.isArray(SO.final.stale) ? SO.final.stale.filter((n) => Number.isInteger(n) && soEditable((CK.sheet.tasks || [])[n - 1] || {})) : [];
     $("so-regen").classList.toggle("hidden", !SO.aiReady);
     const list = SO.draft || SO.final;
     SO.ai = !!(list && list.ai); SO.by = CK_BY_CLAUDE(list) ? "claude" : "";
@@ -13750,7 +14216,8 @@ async function soSave() {
   setStatus(st, "Der Lösungsteil wird gespeichert …", "busy");
   soLock(true); so.saving = "put";
   let r;
-  try { r = await TA(soPath(code), { method: "PUT", body: Object.assign({ ai: so.ai }, so.ai && so.by === "claude" ? { by: "claude" } : {}, { tasks: parsed.tasks, sachlage: parsed.sachlage, terms: parsed.terms }) }); }
+  try { r = await TA(soPath(code), { method: "PUT", body: Object.assign({ ai: so.ai }, so.ai && so.by === "claude" ? { by: "claude" } : {}, { tasks: parsed.tasks, sachlage: parsed.sachlage, terms: parsed.terms },
+    CK.version ? { sheetVersion: CK.version } : {}) }); }
   catch (e) {
     so.saving = "";
     if (handleAuthError(e) || !analogStillWanted(run)) return;
@@ -13758,7 +14225,7 @@ async function soSave() {
     setStatus(st, "Nicht gespeichert – " + errMsg(e, "t"), "bad");
     return;
   }
-  so.saving = ""; so.final = r.final || null; so.draft = null; so.updatedAt = r.updatedAt || Date.now();
+  so.saving = ""; so.final = r.final || null; so.draft = null; so.updatedAt = r.updatedAt || Date.now(); so.stale = [];
   const ent = T.sheets.find((x) => x.code === code); if (ent) ent.solution = true;   // Übersicht: „Lösungsteil fehlt“ gilt nicht mehr
   if (T.selSheet && T.sel === code) T.selSheet.solution = true;
   if (!analogStillWanted(run)) return;
@@ -14303,8 +14770,16 @@ async function makeAnalogPdf(o) {
 
 /* ---------- Neues Feibeitsblatt ---------- */
 // escape: {id, name} – Feibeitsblatt für einen Escape-Room (aus „Als Vorlage“ oder einer Sicherung), sonst ein normales Blatt
-function openBuilder(title, rows, escape) {
+function openBuilder(title, rows, escape, edit) {
+  if (!edit && T.edit) editStop(true);   // eine liegen gebliebene Bearbeitung freigeben (sollte nicht vorkommen)
   teacherView("tv-builder");
+  // Live-Bearbeiten (edit): Überschrift, Knöpfe und Hinweis; Einstellungen (Jahrgangsstufe, Escape-Room) gelten nur beim Anlegen
+  $("b-h1").textContent = edit ? "Feibeitsblatt live bearbeiten" : "Neues Feibeitsblatt";
+  $("b-set").classList.toggle("hidden", !!edit);
+  $("b-gen").textContent = edit ? "Änderungen veröffentlichen" : "Code generieren";
+  $("b-edit-cancel").classList.toggle("hidden", !edit);
+  editNote(edit ? "" : null);
+  setStatus($("b-pub-status"), "", "");
   $("b-form").classList.remove("hidden"); $("b-result").classList.add("hidden"); $("b-ck").classList.add("hidden");
   $("b-err").textContent = ""; $("b-import").classList.add("hidden"); $("b-import").textContent = ""; $("b-import")._esc = null; $("b-import")._base = "";
   setStatus($("t-import-status"), "", "");   // eine alte Meldung zu einer abgelehnten Datei gilt nicht mehr
@@ -14321,7 +14796,7 @@ function openBuilder(title, rows, escape) {
   });
   $("b-rows").textContent = "";
   const init = rows && rows.length ? rows : [{}, {}, {}];
-  init.forEach((r) => (r.box ? addBoxRow(r.box) : addRow(r.text, r.solution, r.images, r.material, r.files, r.answer, r.textFmt, r.videos)));
+  init.forEach((r) => (r.box ? addBoxRow(r.box) : addRow(r.text, r.solution, r.images, r.material, r.files, r.answer, r.textFmt, r.videos, r.tid)));
   if (!taskRowsOf().length) addRow("", "");   // nur Infokästen: mindestens eine Aufgaben-Zeile
   titleSec.setOpen(!$("b-title").value.trim());   // leer: gleich zum Eintragen offen, sonst wie bei den Schüler:innen
   T.builderDirty = false;
@@ -14405,7 +14880,7 @@ function renderImages(tr) {
     del.addEventListener("click", () => { URL.revokeObjectURL(im.url); tr._images.splice(k, 1); renderImages(tr); T.builderDirty = true; tr._imgAdd.focus(); });
     list.appendChild(h("div", { class: "bimg" }, [
       h("img", { src: im.url, alt: `Bild ${k + 1}`, width: im.w, height: im.h }),
-      h("div", { class: "bimg-ctl" }, [sel, alt, h("span", { class: "bimg-meta", text: `${im.w} × ${im.h} px · ${fmtKB(im.blob.size)}` })]),
+      h("div", { class: "bimg-ctl" }, [sel, alt, h("span", { class: "bimg-meta", text: `${im.w} × ${im.h} px` + (im.blob ? ` · ${fmtKB(im.blob.size)}` : "") })]),
       del
     ]));
   });
@@ -14816,7 +15291,7 @@ function bFileView(files) {
     h("span", { class: "bp-file-meta", text: `PDF, ${fmtKB(f.size)} · ${FILE_OPEN}` })])))]);
 }
 const bImg = (im, k, n) => h("img", { src: im.url, alt: im.alt || `Bild ${k + 1} zu Aufgabe ${n}`, width: im.w, height: im.h });
-function addRow(text, solution, images, material, files, answer, textFmt, videos) {
+function addRow(text, solution, images, material, files, answer, textFmt, videos, tid) {
   const tb = $("b-rows");
   const dirty = () => { T.builderDirty = true; };
   // Aufgabenstellung: formatierbar wie das Material (fett/kursiv/unterstrichen, Links); gesendet wird der reine Text und – nur
@@ -14852,6 +15327,7 @@ function addRow(text, solution, images, material, files, answer, textFmt, videos
   const noSol = h("p", { class: "fhint nosol hidden" });
   const tr = h("tr", { class: "btask" });
   tr._l1 = l1; tr._l2 = l2;
+  tr._tid = typeof tid === "string" ? tid : "";   // Live-Bearbeiten: feste Kennung einer veröffentlichten Aufgabe ("" = neue Aufgabe)
   // Abschnitte: Ansicht wie bei den Schüler:innen + Eingabefelder hinter dem Stift
   const fmtHint = "Fett, kursiv, unterstrichen und Links; Links öffnen sich bei den Schüler:innen in einem neuen Tab.";
   const secQ = bSec("bsec-q bq", [q.bar, qEd, h("p", { class: "fhint", text: fmtHint + " Die KI bekommt nur den reinen Text." })], (v) => {
@@ -15152,12 +15628,240 @@ async function leaveBuilderResult() {
 }
 async function leaveBuilder() {
   if (!$("b-result").classList.contains("hidden")) return leaveBuilderResult();
+  if (T.edit) return editCancel();   // Live-Bearbeiten: abbrechen (gibt das Blatt frei)
   if (!(await ckCreateLeaveOk())) return;
   if (T.builderDirty && !(await askConfirm({ title: "Eingaben verwerfen?", text: "Das neue Feibeitsblatt ist noch nicht gespeichert. Wenn Sie jetzt zur Übersicht gehen, gehen Ihre Eingaben verloren.", ok: "Verwerfen", cancel: "Weiter bearbeiten", danger: true }))) return;
   T.builderDirty = false;
   teacherView("tv-overview"); loadSheets(true);
 }
 $("b-back").addEventListener("click", leaveBuilder);
+
+/* ---------- Live-Bearbeiten eines veröffentlichten Blattes (Lehrkraft; Wunsch der Lehrkraft vom 07.12.2026) ----------
+ * „Live bearbeiten“ belegt das Blatt beim Server (POST …/edit mit einer zufälligen Kennung T.edit.token) und öffnet den Blatt-Editor mit dem
+ * veröffentlichten Stand (Aufgaben mit ihren festen Kennungen, Bilder und PDF-Dateien mit ihren Kennungen). Solange die Bearbeitung läuft,
+ * gibt es zu diesem Blatt kein KI-Feedback und keine Abgabe; der Editor meldet sich alle EDIT_BEAT_MS (sonst gibt der Server das Blatt nach
+ * zwei Minuten frei). „Änderungen veröffentlichen“ lädt neue Bilder und PDF-Dateien hoch (Aufgabe 0) und schreibt die neue Fassung (PUT);
+ * „Bearbeitung abbrechen“ und das Verlassen der Seite geben das Blatt frei (DELETE …/edit). Checkliste und Musterlösung neuer oder inhaltlich
+ * geänderter Aufgaben bestätigt die Lehrkraft danach neu (stale beim Server). */
+const EDIT_BEAT_MS = 30000;
+const editPath = (code) => "/api/teacher/sheets/" + encodeURIComponent(code) + "/edit";
+// Kennung beim Veröffentlichen: ein veröffentlichtes, unverändertes Bild (Anzeigeart, Beschreibung) bzw. eine veröffentlichte PDF-Datei behält
+// seine; neu oder geändert → eine neue (einmal je Stand – ein zweiter Klick lädt nichts doppelt hoch)
+function editMediaId(m, mode) {
+  const key = mode === "file" ? "file" : mode + "|" + (mode === "card" ? "" : String(m.alt || ""));
+  if (m.id && (m.key0 === key || (mode !== "file" && !m.blob))) return { id: m.id, keep: true };   // ohne geladene Datei: unverändert behalten
+  if (!m.upId || m.upKey !== key) { m.upId = hexOf(crypto.getRandomValues(new Uint8Array(8))); m.upKey = key; m.upDone = false; }
+  return { id: m.upId, keep: false };
+}
+// Alle neuen Bilder und Dateien gelten wieder als nicht hochgeladen (der Server hat sie verworfen: Bearbeitung übernommen, Datei fehlte)
+function editForgetUploads() {
+  taskRowsOf().forEach((tr) => {
+    (tr._images || []).concat(tr._files || [], ((tr._ans && tr._ans.items) || []).map((it) => it.img).filter(Boolean)).forEach((m) => { m.upDone = false; m.part = 0; });
+  });
+}
+// Hinweis über dem Editor: null = verborgen, "" = der übliche Satz zur Bearbeitung, sonst ein Text (bad: als Warnung, mit Knopf)
+function editNote(text, bad, btn) {
+  const box = $("b-edit-note"), ed = T.edit;
+  box.textContent = ""; box.classList.toggle("aiwarn", !!bad);
+  if (text === null || !ed) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  box.appendChild(h("p", { style: "margin:0", text: text || `Sie bearbeiten das veröffentlichte Feibeitsblatt „${ed.title || "Feibeitsblatt"}“ (Code ${fmtCode(ed.code)}). ` +
+    "Solange Sie bearbeiten, können Ihre Schüler:innen weiterschreiben, aber kein KI-Feedback anfordern und nicht abgeben. Nach „Änderungen veröffentlichen“ " +
+    "sehen sie die neue Fassung nach spätestens etwa 30 Sekunden; ihre Antworten bleiben bei ihren Aufgaben. Wird eine Aufgabe entfernt oder ihre Antwortart " +
+    "geändert, sehen sie ihre bisherige Antwort als „frühere Antwort“ zum Kopieren. Checkliste und Musterlösung neuer oder inhaltlich geänderter Aufgaben " +
+    "bestätigen Sie nach dem Veröffentlichen neu – bis dahin gibt es zu ihnen kein KI-Feedback. „Bearbeitung abbrechen“ verwirft Ihre Änderungen." }));
+  if (btn) box.appendChild(btn);
+}
+function editBeatSoon(ms) { const ed = T.edit; if (!ed) return; clearTimeout(ed.timer); ed.timer = setTimeout(() => editBeat(ed), ms); }
+// Lebenszeichen (dieselbe Kennung verlängert die Sperre); nie während des Veröffentlichens – sonst belegte ein verspätetes das Blatt danach neu
+function editBeat(ed) {
+  if (T.edit !== ed || ed.lost) return;
+  if (ed.publishing) { editBeatSoon(5000); return; }
+  ed.beating = (async () => {
+    try {
+      await TA(editPath(ed.code), { method: "POST", body: { token: ed.token, version: ed.version }, timeout: 20000 });
+      ed.beatAt = Date.now();
+    } catch (e) {
+      if (T.edit !== ed || handleAuthError(e)) return;
+      if (e instanceof ApiError && (e.code === "edit_busy" || e.code === "edit_changed" || e.status === 404)) { editLost(ed, e.status === 404); return; }
+    }
+    if (T.edit === ed && !ed.lost) editBeatSoon(EDIT_BEAT_MS);
+  })();
+  return ed.beating;
+}
+document.addEventListener("visibilitychange", () => {
+  const ed = T.edit;
+  if (ed && document.visibilityState === "visible" && !ed.lost && Date.now() - (ed.beatAt || 0) > 10000) editBeat(ed);
+});
+// Die Bearbeitung ist hier nicht mehr gültig (anderswo übernommen bzw. Blatt gelöscht): nichts mehr senden, die Lehrkraft entscheidet
+function editLost(ed, gone) {
+  ed.lost = true; clearTimeout(ed.timer);
+  if (gone) { editNote("Dieses Feibeitsblatt gibt es nicht mehr – es wurde gelöscht. Ihre Änderungen sind nicht veröffentlicht.", true); return; }
+  const again = h("button", { type: "button", class: "btn ghost small", style: "margin-top:8px", text: "Bearbeitung hier wieder übernehmen" });
+  again.addEventListener("click", () => editRetake(ed, again));
+  editNote("Die Bearbeitung wurde in einem anderen Fenster oder auf einem anderen Gerät übernommen (oder war zu lange unterbrochen). Ihre Änderungen hier sind nicht veröffentlicht. " +
+    "Übernehmen Sie die Bearbeitung wieder, gehen dort nicht veröffentlichte Änderungen verloren.", true, again);
+}
+async function editRetake(ed, btn) {
+  if (T.edit !== ed) return;
+  busy(btn, true, "Wird übernommen …");
+  try {
+    // mit dem Stand: ist inzwischen eine neue Fassung veröffentlicht, belegt der Server das Blatt nicht (409 edit_changed)
+    const r = await TA(editPath(ed.code), { method: "POST", body: { token: ed.token, force: true, version: ed.version } });
+    if (T.edit !== ed) return;
+    if (svVersion(r.version) !== ed.version) { editRelease(ed); editNote(EDIT_CHANGED_NOTE, true); return; }
+    ed.lost = false; ed.beatAt = Date.now();
+    editForgetUploads();   // die andere Bearbeitung hat die hier hochgeladenen Dateien verworfen
+    editNote("");
+    editBeatSoon(EDIT_BEAT_MS);
+    focusSoon("b-gen", 30);
+  } catch (e) {
+    if (T.edit !== ed || handleAuthError(e)) return;
+    if (e instanceof ApiError && e.code === "edit_changed") { editNote(EDIT_CHANGED_NOTE, true); return; }
+    setStatus($("b-pub-status"), "Die Bearbeitung ließ sich nicht wieder übernehmen: " + errMsg(e, "t"), "bad");
+  } finally { busy(btn, false); }
+}
+const EDIT_CHANGED_NOTE = "Inzwischen wurde eine neue Fassung dieses Feibeitsblattes veröffentlicht. Ihre Änderungen hier passen nicht mehr dazu – bitte brechen Sie ab und öffnen Sie „Live bearbeiten“ erneut.";
+// Blatt freigeben: wartet ein laufendes Lebenszeichen ab (sonst belegte es das Blatt danach neu); keepalive auch beim Schließen der Seite
+function editRelease(ed) {
+  const key = T.authKey, send = () => {
+    try {
+      fetch(API + editPath(ed.code), { method: "DELETE", keepalive: true, credentials: "omit", cache: "no-store",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + key }, body: JSON.stringify({ token: ed.token }) }).catch(() => {});
+    } catch (e) { /* egal – der Server gibt das Blatt nach zwei Minuten ohne Lebenszeichen selbst frei */ }
+  };
+  if (!key) return;
+  if (ed.beating) ed.beating.then(send, send); else send();
+}
+// Bearbeitung beenden: release = beim Server freigeben (nicht nach dem Veröffentlichen – das gibt selbst frei)
+function editStop(release) {
+  const ed = T.edit;
+  if (!ed) return;
+  T.edit = null; clearTimeout(ed.timer); ed.lost = true;
+  if (release) editRelease(ed);
+}
+window.addEventListener("pagehide", () => { if (T.edit) editStop(true); });
+async function editCancel() {
+  const ed = T.edit;
+  if (!ed || ed.publishing) return;
+  if (T.builderDirty && !(await askConfirm({ title: "Änderungen verwerfen?", text: "Ihre Änderungen sind noch nicht veröffentlicht. Brechen Sie die Bearbeitung ab, gehen sie verloren – Ihre Schüler:innen arbeiten mit der bisherigen Fassung weiter.", ok: "Verwerfen", cancel: "Weiter bearbeiten", danger: true }))) return;
+  if (T.edit !== ed || ed.publishing) return;
+  T.builderDirty = false;
+  editStop(true);
+  teacherView("tv-overview");
+  const left = T.overviewLeft || 0;
+  await loadSheets(true);
+  if (T.sel === ed.code && T.sheets.some((x) => x.code === ed.code) && (T.overviewLeft || 0) === left) selectSheet(ed.code);
+}
+$("b-edit-cancel").addEventListener("click", editCancel);
+// „Live bearbeiten“ in den Blattdetails: Blatt belegen (ggf. nach Rückfrage übernehmen), veröffentlichten Stand laden, Editor öffnen
+async function startLiveEdit() {
+  if (!T.sel || !T.selSheet || T.edit) return;
+  const code = T.sel, btn = $("t-live-edit"), st = $("t-export-status");
+  const ed = { code, token: hexOf(crypto.getRandomValues(new Uint8Array(16))), version: 1, title: "", timer: 0, beatAt: 0, lost: false, publishing: false, beating: null };
+  let held = false;
+  busy(btn, true, "Wird geöffnet …");
+  setStatus(st, "", "");
+  try {
+    try { await TA(editPath(code), { method: "POST", body: { token: ed.token } }); }
+    catch (e) {
+      if (!(e instanceof ApiError) || e.code !== "edit_busy") throw e;
+      const until = e.data && Number.isFinite(e.data.until) ? e.data.until : 0;
+      if (!(await askConfirm({ title: "Wird gerade bearbeitet", text: "Dieses Feibeitsblatt wird gerade in einem anderen Fenster oder auf einem anderen Gerät live bearbeitet" +
+        (until ? ` (meldet sich dieses Fenster nicht mehr, endet die Sperre spätestens um ${fmtClock(until)})` : "") +
+        ". Übernehmen Sie die Bearbeitung hier, gehen dort nicht veröffentlichte Änderungen verloren.", ok: "Hier übernehmen", cancel: "Abbrechen", danger: true, safeFirst: true }))) return;
+      if (T.sel !== code || !T.authKey) return;
+      await TA(editPath(code), { method: "POST", body: { token: ed.token, force: true } });
+    }
+    held = true; ed.beatAt = Date.now();
+    // den veröffentlichten Stand frisch laden (Kennungen der Aufgaben, Bilder und Dateien) – solange belegt, ändert ihn niemand sonst
+    const g = await TA("/api/teacher/sheets/" + encodeURIComponent(code));
+    if (T.sel !== code || !T.authKey || $("tv-overview").classList.contains("hidden")) { editRelease(ed); held = false; return; }
+    const sheet = g.sheet, tids = svTids(sheet.tids, sheet.tasks.length);
+    ed.version = svVersion(sheet.version); ed.title = String(sheet.title || "");
+    let lost = 0;
+    setStatus(st, "Bilder werden geladen …", "busy");
+    const rows = await Promise.all(sheet.tasks.map(async (t, i) => {
+      const images = [], cards = new Map(), spec = cleanAnswer(t.answer, true);
+      const used = new Set(spec.type === "map" ? spec.items.map((it) => it.image).filter(Boolean) : []);
+      for (const m of cleanImages(t.images).concat(cleanImages(t.images, true).filter((c) => used.has(c.id)))) {
+        let blob = null;
+        try { blob = dataUrlToBlob(await loadImage(code, m.id)); } catch (e) { blob = null; }
+        if (!blob) lost++;   // bleibt trotzdem erhalten (nur ohne Vorschau)
+        const im = { blob, mime: blob ? blob.type : "", w: m.w, h: m.h, mode: m.mode, alt: m.alt || "", url: blob ? URL.createObjectURL(blob) : "",
+          id: m.id, key0: m.mode + "|" + (m.mode === "card" ? "" : m.alt || "") };
+        if (m.mode === "card") cards.set(m.id, im); else images.push(im);
+      }
+      const files = cleanFiles(t.files).map((f) => ({ blob: null, name: f.name, size: f.bytes, id: f.id, key0: "file" }));   // bleiben auf dem Server
+      return { tid: tids[i], text: String(t.text || ""), textFmt: cleanMaterial(t.textFmt), solution: String(t.solution || ""), images, material: cleanMaterial(t.material), files,
+        answer: builderAnswer(spec, cards), videos: cleanVideos(t.videos) };
+    }));
+    if (T.sel !== code || !T.authKey) { editRelease(ed); held = false; return; }
+    setStatus(st, "", "");
+    T.edit = ed;
+    openBuilder(sheet.title, boxRows(rows, boxGaps(sheet.tasks, cleanMaterial)), null, true);
+    if (lost) $("b-err").textContent = `${lost === 1 ? "Ein Bild ließ sich gerade nicht laden – es bleibt" : lost + " Bilder ließen sich gerade nicht laden – sie bleiben"} trotzdem auf dem Feibeitsblatt (hier nur ohne Vorschau).`;
+    editBeatSoon(EDIT_BEAT_MS);
+  } catch (e) {
+    if (held && T.edit !== ed) editRelease(ed);
+    if (handleAuthError(e)) return;
+    setStatus(st, "„Live bearbeiten“ ging gerade nicht: " + errMsg(e, "t"), "bad");
+  } finally { busy(btn, false); }
+}
+$("t-live-edit").addEventListener("click", startLiveEdit);
+// „Änderungen veröffentlichen“ (b-gen im Bearbeitungsmodus): erst neue Bilder und PDF-Dateien hochladen, dann die neue Fassung schreiben
+async function editPublish(btn, title, tasks, uploads, videoCount, boxCount) {
+  const ed = T.edit, err = $("b-err"), st = $("b-pub-status");
+  if (!ed) return;
+  if (ed.lost) { err.textContent = "Diese Bearbeitung ist nicht mehr gültig – siehe Hinweis oben."; $("b-edit-note").scrollIntoView({ block: "nearest" }); return; }
+  ed.publishing = true;
+  busy(btn, true, "Wird veröffentlicht …"); $("b-edit-cancel").disabled = true; $("b-back").disabled = true;
+  const code = ed.code;
+  try {
+    if (ed.beating) await ed.beating.catch(() => {});   // ein laufendes Lebenszeichen zuerst (sonst belegte es das Blatt nach dem Veröffentlichen neu)
+    const todo = uploads.filter((u) => !(u.src || u.im || u.f).upDone);
+    for (const [k, u] of todo.entries()) {
+      if (T.edit !== ed || !T.authKey) return;
+      const what = `${u.kind === "file" ? "PDF-Datei" : "Bild"} ${k + 1} von ${todo.length}`;
+      setStatus(st, what + " wird hochgeladen …", "busy");
+      await uploadOne(u, code, { edit: ed.token }, (n, chunks) => setStatus(st, `${what} wird hochgeladen … (Teil ${n} von ${chunks})`, "busy"), () => T.edit === ed && !!T.authKey);
+      (u.src || u.im || u.f).upDone = true;
+    }
+    if (T.edit !== ed || !T.authKey) return;
+    setStatus(st, "Die Änderungen werden veröffentlicht …", "busy");
+    const r = await TA("/api/teacher/sheets/" + encodeURIComponent(code), { method: "PUT", timeout: 60000, body: { token: ed.token, version: ed.version, title, tasks } });
+    if (T.edit !== ed) return;
+    editStop(false);   // der Server hat das Blatt schon freigegeben
+    T.builderDirty = false;
+    setStatus(st, "", "");
+    // Was die Lehrkraft jetzt wissen muss: veröffentlicht, wann die Schüler:innen es sehen, was neu zu bestätigen ist
+    const types = tasks.map((t) => (t.answer && t.answer.type) || "text");
+    const ckRedo = (Array.isArray(r.ckStale) ? r.ckStale : []).filter((n) => ["text", "table", "photo"].includes(types[n - 1]));
+    const soRedo = (Array.isArray(r.solStale) ? r.solStale : []).filter((n) => !["gap", "map"].includes(types[n - 1]));
+    const redo = [...new Set(ckRedo.concat(soRedo))].sort((a, b) => a - b);
+    const parts = [`Änderungen veröffentlicht (Fassung ${svVersion(r.version)}). Ihre Schüler:innen sehen die neue Fassung nach spätestens etwa 30 Sekunden – wer den Tab gerade nicht offen hat, sobald er ihn wieder öffnet.`];
+    if (redo.length) parts.push(`Bitte bestätigen Sie Checkliste und Musterlösung ${redo.length === 1 ? "der Aufgabe" : "der Aufgaben"} ${listNums(redo)} neu (neu oder inhaltlich geändert) – unter „Checkliste und Lösungsteil bearbeiten“ oder „Mit Claude überarbeiten“. Bis dahin gibt es zu ${redo.length === 1 ? "ihr" : "ihnen"} kein KI-Feedback, und in der Lösungs-PDF fehlen sie.`);
+    if (videoCount > 0 && !(Number.isInteger(r.videoCount) && r.videoCount >= videoCount)) parts.push("Die Videos wurden vom Server nicht gespeichert – bitte die Seite neu laden.");
+    if (boxCount > 0 && !(Number.isInteger(r.boxCount) && r.boxCount >= boxCount)) parts.push("Die Infokästen wurden vom Server nicht gespeichert – bitte die Seite neu laden.");
+    teacherView("tv-overview");
+    const left = T.overviewLeft || 0;
+    await loadSheets(true);
+    if ((T.overviewLeft || 0) !== left) return;
+    if (T.sheets.some((x) => x.code === code)) await selectSheet(code);
+    if ((T.overviewLeft || 0) !== left || T.sel !== code) return;
+    setStatus($("t-export-status"), parts.join(" "), redo.length ? "" : "ok");
+    focusSoon(redo.length ? "t-ck-edit" : "t-live-edit", 30);
+  } catch (e) {
+    if (T.edit !== ed || handleAuthError(e)) return;
+    setStatus(st, "", "");
+    if (e instanceof ApiError && e.code === "edit_lost") { editLost(ed, false); err.textContent = "Nicht veröffentlicht – " + errMsg(e, "t"); }
+    else if (e instanceof ApiError && e.code === "media_missing") { editForgetUploads(); err.textContent = "Nicht veröffentlicht – " + errMsg(e, "t") + " Klicken Sie noch einmal auf „Änderungen veröffentlichen“ – neue Bilder und PDF-Dateien werden dann erneut hochgeladen."; }
+    else err.textContent = "Nicht veröffentlicht – " + errMsg(e, "t");
+  } finally {
+    ed.publishing = false;
+    busy(btn, false); $("b-edit-cancel").disabled = false; $("b-back").disabled = false;
+  }
+}
 $("b-gen").addEventListener("click", async () => {
   const err = $("b-err"), btn = $("b-gen");
   err.textContent = "";
@@ -15187,6 +15891,7 @@ $("b-gen").addEventListener("click", async () => {
     if (!text && !bad) { bad = q; err.textContent = `Zeile ${i + 1}: Bitte eine Aufgabenstellung eintragen.`; q.classList.add("invalid"); }
     // Antwortart prüfen (dieselben Grenzen wie der Server)
     let answer = null;
+    const cardIds = [];   // Live-Bearbeiten: Kennungen der Kartenbilder dieser Aufgabe
     const fail = (node, msg) => { if (!bad) { bad = node || tr._ansSel; err.textContent = `Zeile ${i + 1}: ${msg}`; } };
     if (ans.type === "table") {
       const columns = splitColumns(tr._colsIn.value);
@@ -15220,7 +15925,11 @@ $("b-gen").addEventListener("click", async () => {
       answer = { type: "map", map: "world", items: items.map((it, k) => {
         const o = { id: ids[k], label: oneLine(it.label, ANS_LIMITS.label) };
         const hn = oneLine(it.hint, ANS_LIMITS.hint); if (hn) o.hint = hn;
-        if (it.img) { o.image = hexOf(crypto.getRandomValues(new Uint8Array(8))); cardUps.push({ it, id: o.image, k }); }
+        if (it.img) {   // Live-Bearbeiten: ein veröffentlichtes, unverändertes Kartenbild behält seine Kennung und wird nicht neu hochgeladen
+          const r = T.edit ? editMediaId(it.img, "card") : { id: hexOf(crypto.getRandomValues(new Uint8Array(8))), keep: false };
+          o.image = r.id; cardIds.push(r.id);
+          if (!r.keep) cardUps.push({ it, id: o.image, k });
+        }
         o.countries = it.countries.map((c) => ({ id: c.id, name: c.name }));
         return o;
       }) };
@@ -15240,22 +15949,34 @@ $("b-gen").addEventListener("click", async () => {
     if (answer) task.answer = answer;
     if (pending.length) { task.before = pending; pending = []; }   // Infokästen davor (auch die vor leeren, weggelassenen Zeilen)
     tasks.push(task);
-    imgs.forEach((im, k) => uploads.push({ kind: "image", task: tasks.length, im, id: hexOf(crypto.getRandomValues(new Uint8Array(8))), label: `Aufgabe ${tasks.length}, Bild ${k + 1}` }));
-    cardUps.splice(0).forEach((c) => uploads.push({ kind: "image", task: tasks.length, im: Object.assign({}, c.it.img, { mode: "card", alt: "" }), id: c.id, label: `Aufgabe ${tasks.length}, Bild zu Karte ${c.k + 1}` }));
-    pdfs.forEach((f, k) => uploads.push({ kind: "file", task: tasks.length, f, id: hexOf(crypto.getRandomValues(new Uint8Array(8))), label: `Aufgabe ${tasks.length}, PDF-Datei ${k + 1}` }));
+    // Live-Bearbeiten: neue Bilder und PDF-Dateien gehen vor dem Veröffentlichen mit Aufgabe 0 an den Server (erst das Veröffentlichen ordnet
+    // sie zu), veröffentlichte unveränderte behalten ihre Kennung; die Aufgabe nennt alle ihre Kennungen und ihre eigene (tid)
+    const up = T.edit ? 0 : tasks.length, imgIds = [], fileIds = [];
+    imgs.forEach((im, k) => {
+      const r = T.edit ? editMediaId(im, im.mode) : { id: hexOf(crypto.getRandomValues(new Uint8Array(8))), keep: false };
+      imgIds.push(r.id);
+      if (!r.keep) uploads.push({ kind: "image", task: up, im, id: r.id, label: `Aufgabe ${tasks.length}, Bild ${k + 1}` });
+    });
+    cardUps.splice(0).forEach((c) => uploads.push({ kind: "image", task: up, im: Object.assign({}, c.it.img, { mode: "card", alt: "" }), src: c.it.img, id: c.id, label: `Aufgabe ${tasks.length}, Bild zu Karte ${c.k + 1}` }));
+    pdfs.forEach((f, k) => {
+      const r = T.edit ? editMediaId(f, "file") : { id: hexOf(crypto.getRandomValues(new Uint8Array(8))), keep: false };
+      fileIds.push(r.id);
+      if (!r.keep) uploads.push({ kind: "file", task: up, f, id: r.id, label: `Aufgabe ${tasks.length}, PDF-Datei ${k + 1}` });
+    });
+    if (T.edit) { if (tr._tid) task.tid = tr._tid; task.images = imgIds.concat(cardIds); task.files = fileIds; }
   });
   if (bad) { bReveal(bad); return; }
   if (pending.length && tasks.length) tasks[tasks.length - 1].after = pending;   // Infokästen nach der letzten Aufgabe
   if (boxN > BOX_LIMITS.perSheet) { err.textContent = `Höchstens ${BOX_LIMITS.perSheet} Infokästen je Feibeitsblatt.`; return; }
   if (checks > ANS_LIMITS.checks) { err.textContent = `Die Weltkarten-Aufgaben haben zusammen zu viele richtige Länder (${checks}, höchstens ${ANS_LIMITS.checks} je Feibeitsblatt).`; return; }
-  const imgTotal = uploads.reduce((n, u) => n + (u.kind === "image" ? u.im.blob.size : 0), 0), fileTotal = uploads.reduce((n, u) => n + (u.kind === "file" ? u.f.size : 0), 0);
+  const imgTotal = uploads.reduce((n, u) => n + (u.kind === "image" && u.im.blob ? u.im.blob.size : 0), 0), fileTotal = uploads.reduce((n, u) => n + (u.kind === "file" ? u.f.size : 0), 0);
   if (imgTotal > IMG_SHEET_BYTES) { err.textContent = `Die Bilder sind zusammen zu groß (${fmtKB(imgTotal)}, höchstens ${fmtKB(IMG_SHEET_BYTES)} je Feibeitsblatt). Bitte einige Bilder entfernen.`; return; }
   if (fileTotal > FILE_SHEET_BYTES) { err.textContent = `Die PDF-Dateien sind zusammen zu groß (${fmtKB(fileTotal)}, höchstens ${fmtKB(FILE_SHEET_BYTES)} je Feibeitsblatt). Bitte einige Dateien entfernen.`; return; }
   if (!tasks.length) { err.textContent = "Bitte tragen Sie mindestens eine Aufgabenstellung ein."; bReveal($("b-rows").querySelector(".bq-edit")); return; }
   if (tasks.length > 30) { err.textContent = "Ein Feibeitsblatt kann höchstens 30 Aufgaben haben."; return; }
   // Feibeitsblatt für einen Escape-Room: Name (einzeilig, 1–80 Zeichen) und Kennung (wie ESCAPE_ROOM.id) – dieselben Regeln wie der Server
   let escape = null;
-  if ($("b-esc").checked) {
+  if ($("b-esc").checked && !T.edit) {
     const nameIn = $("b-esc-name"), idIn = $("b-esc-id"), name = escLine(nameIn.value, ESC_NAME_MAX + 1), id = idIn.value.trim().toLowerCase();
     const escErr = (node, msg) => { err.textContent = "Escape-Room: " + msg; node.classList.add("invalid"); node.focus(); };
     if (!name) { escErr(nameIn, "Bitte den Namen des Escape-Rooms eintragen."); return; }
@@ -15265,10 +15986,11 @@ $("b-gen").addEventListener("click", async () => {
   }
   // Jahrgangsstufe: Pflicht – danach richtet die KI die Sprache von Checkliste, Lösungsteil und Hinweisen aus (gespeichert mit der Checkliste)
   const grade = gradeOf($("b-grade").value);
-  if (!grade) { err.textContent = "Bitte wählen Sie die Jahrgangsstufe der Lerngruppe – danach richtet die KI die Sprache ihrer Vorschläge und Hinweise aus."; $("b-grade").classList.add("invalid"); $("b-grade").focus(); return; }
+  if (!grade && !T.edit) { err.textContent = "Bitte wählen Sie die Jahrgangsstufe der Lerngruppe – danach richtet die KI die Sprache ihrer Vorschläge und Hinweise aus."; $("b-grade").classList.add("invalid"); $("b-grade").focus(); return; }
   const title = $("b-title").value.trim().slice(0, 200);
   const videoCount = tasks.reduce((k, t) => k + (t.videos ? t.videos.length : 0), 0);
   const boxCountSent = tasks.reduce((k, t) => k + (t.before ? t.before.length : 0) + (t.after ? t.after.length : 0), 0);
+  if (T.edit) { await editPublish(btn, title, tasks, uploads, videoCount, boxCountSent); return; }   // Live-Bearbeiten: Änderungen veröffentlichen
   busy(btn, true, "Code wird erzeugt …");
   try {
     const r = await TA("/api/teacher/sheets", { method: "POST", body: escape ? { title, tasks, escape } : { title, tasks } });
@@ -15308,6 +16030,28 @@ $("b-gen").addEventListener("click", async () => {
    vorübergehend fehl (Netz, Server), werden die weiteren Dateien derselben Aufgabe zurückgestellt und „erneut hochladen“
    holt sie nach; endgültige Ablehnungen (zu groß, zu viele, unlesbar) werden gemeldet und nicht wiederholt. Während des
    Laufs bleibt die Seite im Ergebnisbereich; eine Abmeldung beendet den Lauf. */
+/* Ein Bild bzw. eine PDF-Datei hochladen (PDF in Teilen zu je FILE_CHUNK; u.part = nächster Teil bei einer Wiederholung). extra: {edit}
+   beim Live-Bearbeiten (u.task 0). onPart(n, chunks) meldet den Teil, still() = noch gewollt? (sonst false ohne weiteren Teil) */
+async function uploadOne(u, code, extra, onPart, still) {
+  const path = "/api/teacher/sheets/" + encodeURIComponent(code);
+  if (u.kind !== "file") {
+    await TA(path + "/images", { method: "POST", timeout: 120000, body: Object.assign({ id: u.id, task: u.task, mode: u.im.mode, alt: u.im.alt || "", data: await blobToB64(u.im.blob) }, extra) });
+    return true;
+  }
+  const chunks = Math.ceil(u.f.size / FILE_CHUNK);
+  for (let n = u.part || 0; n < chunks; n++) {
+    if (still && !still()) return false;
+    if (chunks > 1 && onPart) onPart(n + 1, chunks);
+    const r = await TA(path + "/files", { method: "POST", timeout: 120000,
+      body: Object.assign({ id: u.id, task: u.task, name: u.f.name, bytes: u.f.size, chunks, n, data: await blobToB64(u.f.blob.slice(n * FILE_CHUNK, Math.min(u.f.size, (n + 1) * FILE_CHUNK))) }, extra) });
+    u.part = n + 1;   // bei einer Wiederholung hier weitermachen
+    if (n === chunks - 1 && !(r.file && r.file.complete === true)) {   // ein Teil fehlt auf dem Server: beim nächsten Versuch alle Teile senden
+      u.part = 0;
+      throw new ApiError("incomplete", "Die Datei ist auf dem Server nicht vollständig angekommen.");
+    }
+  }
+  return true;
+}
 const PERMANENT_CODES = new Set(["too_large", "too_many_images", "too_many_files", "bad_image", "bad_file", "bad_request", "not_found", "storage_full", "db_full"]);
 const uploadNoun = (n, kinds) => (kinds.files && !kinds.images ? (n === 1 ? "PDF-Datei" : "PDF-Dateien") : kinds.files ? (n === 1 ? "Datei" : "Dateien") : (n === 1 ? "Bild" : "Bilder"));
 async function runUploads() {
@@ -15324,23 +16068,9 @@ async function runUploads() {
       const what = u.kind === "file" ? "PDF-Datei" : "Bild";
       setStatus(st, `${what} ${T.doneUploads + 1} von ${total} wird hochgeladen …`, "busy");
       try {
-        if (u.kind === "file") {
-          const chunks = Math.ceil(u.f.size / FILE_CHUNK);
-          for (let n = u.part || 0; n < chunks; n++) {
-            if (run !== T.uploadRun || !T.authKey) return;
-            if (chunks > 1) setStatus(st, `${what} ${T.doneUploads + 1} von ${total} wird hochgeladen … (Teil ${n + 1} von ${chunks})`, "busy");
-            const r = await TA("/api/teacher/sheets/" + encodeURIComponent(u.code) + "/files", { method: "POST", timeout: 120000,
-              body: { id: u.id, task: u.task, name: u.f.name, bytes: u.f.size, chunks, n, data: await blobToB64(u.f.blob.slice(n * FILE_CHUNK, Math.min(u.f.size, (n + 1) * FILE_CHUNK))) } });
-            u.part = n + 1;   // bei einer Wiederholung hier weitermachen
-            if (n === chunks - 1 && !(r.file && r.file.complete === true)) {   // ein Teil fehlt auf dem Server: beim nächsten Versuch alle Teile senden
-              u.part = 0;
-              throw new ApiError("incomplete", "Die Datei ist auf dem Server nicht vollständig angekommen.");
-            }
-          }
-        } else {
-          await TA("/api/teacher/sheets/" + encodeURIComponent(u.code) + "/images", { method: "POST", timeout: 120000,
-            body: { id: u.id, task: u.task, mode: u.im.mode, alt: u.im.alt || "", data: await blobToB64(u.im.blob) } });
-        }
+        const done = await uploadOne(u, u.code, null, (n, chunks) => setStatus(st, `${what} ${T.doneUploads + 1} von ${total} wird hochgeladen … (Teil ${n} von ${chunks})`, "busy"),
+          () => run === T.uploadRun && !!T.authKey);
+        if (!done) return;
         T.doneUploads++;
       } catch (e) {
         if (run !== T.uploadRun || !T.authKey) return;
