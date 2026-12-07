@@ -310,6 +310,19 @@
     flex:1 1 auto; min-height:0; overflow:auto; display:flex; flex-direction:column; align-items:center; padding:34px 20px 60px;
     -webkit-overflow-scrolling:touch; overscroll-behavior:contain; scrollbar-gutter:stable;
   }
+  /* Live-Bearbeiten (SHEETV): die Lehrkraft ändert das Blatt gerade – über der Schreibfläche (nicht über ihr), orange wie der Ablauf-Kasten */
+  .svlock{margin:0; padding:9px 20px; background:var(--orange-bg); border-bottom:1.5px solid var(--orange); color:var(--orange-ink);
+    font-family:var(--sans); font-size:14.5px; font-weight:700; line-height:1.45; text-align:center}
+  .svlock-near{margin:0 0 10px; color:var(--orange-ink); font-family:var(--sans); font-size:14px; font-weight:700; line-height:1.45}
+  .sv-badge{display:inline-block; margin:0 0 0 .6em; padding:1px 8px; border-radius:999px; background:var(--orange-bg); border:1px solid var(--orange);
+    color:var(--orange-ink); font-family:var(--sans); font-size:12.5px; font-weight:700; line-height:1.5; vertical-align:middle}
+  .svorphans{margin:0 0 1.78em; padding:14px 16px; background:var(--soft); border:1px solid var(--line); border-left:4px solid var(--orange); border-radius:8px;
+    font-family:var(--sans); font-size:14.5px; line-height:1.5}
+  .svorphans h2{margin:0 0 6px; font-family:var(--sans); font-size:16px}
+  .svorphans p{margin:0 0 10px}
+  .svorphans label{display:block; margin:10px 0 4px; font-weight:700}
+  .svorphans textarea{display:block; width:100%; min-height:5em; padding:8px 10px; font:inherit; color:var(--ink); background:var(--paper2);
+    border:1px solid var(--line); border-radius:6px; resize:vertical}
   .taskhint{
     width:100%; max-width:760px; margin:0 0 14px; color:var(--red); font-family:var(--sans);
     font-size:14.5px; font-weight:700; line-height:1.45; text-align:center;
@@ -1380,6 +1393,7 @@
       <button type="button" class="linkbtn" id="ed-cancel">Abbrechen und Zwischenstand von diesem Gerät löschen</button>
     </div>
   </div>
+  <p class="svlock hidden" id="sv-lock" role="status"></p>
   <div class="paperwrap" id="paperwrap">
     <p class="taskhint hidden" id="ed-hint" role="status"></p>
     <div class="sheet" id="sheet">
@@ -1388,11 +1402,13 @@
         <p class="sheet-meta" id="sheet-meta"></p>
         <p class="notebox hidden" id="draft-code" role="status"></p>
         <p class="notebox hidden" id="esc-updated" role="status"></p>
+        <p class="notebox hidden" id="sv-note" role="status"></p>
       </header>
       <section class="steps" id="ed-steps" aria-labelledby="ed-steps-h">
         <h2 class="steps-h" id="ed-steps-h">So gehst du vor</h2>
         <ol class="steps-list" id="ed-steps-list"></ol>
       </section>
+      <section class="svorphans hidden" id="sv-orphans" aria-labelledby="sv-orphans-h"></section>
       <div id="tasks"></div>
       <section class="finish" aria-labelledby="fin-h">
         <h2 class="task-label" id="fin-h">Abschluss</h2>
@@ -1410,6 +1426,7 @@
         <div id="privfull-ed"></div>
         <div class="moodle-hint hidden" id="revise-hint" role="status" tabindex="-1"></div>
         <div class="submitrow">
+          <p class="svlock-near hidden" id="sv-lock2"></p>
           <button type="button" class="btn" id="submit-btn" aria-describedby="submit-hint">Abgeben</button>
           <p class="fhint" id="submit-hint"></p>
           <p class="status" id="submit-status" aria-live="polite"></p>
@@ -2631,10 +2648,11 @@ async function liveOpen(subtle, key, text) {
   const pt = await subtle.decrypt({ name: "AES-GCM", iv: all.slice(0, 12) }, key, all.slice(12));
   return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(pt));
 }
-// Adresse der Live-Verbindung: bei api === "" dieselbe Herkunft wie die Seite (ws: bzw. wss:), sonst die Worker-Adresse (https → wss)
-function liveWsUrl(api, loc, code6, room) {
+// Adresse der Live-Verbindung: bei api === "" dieselbe Herkunft wie die Seite (ws: bzw. wss:), sonst die Worker-Adresse (https → wss);
+// sv = Stand des Blattes auf diesem Gerät (ab 2: kennt das Gerät einen neueren als der Raum, passt dieser sich vor der Begrüßung an)
+function liveWsUrl(api, loc, code6, room, sv) {
   const base = api ? String(api).replace(/^http/i, "ws").replace(/\/+$/, "") : (loc.protocol === "https:" ? "wss://" : "ws://") + loc.host;
-  return base + "/api/live/ws?code=" + encodeURIComponent(code6) + "&room=" + encodeURIComponent(room);
+  return base + "/api/live/ws?code=" + encodeURIComponent(code6) + "&room=" + encodeURIComponent(room) + (Number.isSafeInteger(sv) && sv > 1 ? "&sv=" + sv : "");
 }
 const liveRetryMs = (n) => Math.min(LIVE_RETRY_MAX_MS, 1000 * Math.pow(2, Math.max(0, Math.min(10, n | 0))));   // 1 s, 2 s, 4 s, 8 s, 15 s, 15 s …
 /* Sperren und Zusagen anderer Geräte: {by, until} mit until auf der Uhr dieses Geräts (der Raum nennt nur die Restdauer ms – die Uhren
@@ -4872,7 +4890,9 @@ async function fetchSheet(code) {
     // 1-basierte Nummern der Aufgaben mit KI-Feedback (nur Ja/Nein) – Buttons „KI-Feedback nur zu dieser Aufgabe“; älterer Worker: null
     aiTasks: fbtCleanAiTasks(sh.aiTasks, sh.tasks.map((t) => cleanAnswer(t && t.answer).type)),
     privacy: cleanPrivacy(sh.privacy),   // Löschfrist für den Datenschutzhinweis (null = keine gespeichert)
-    escape: cleanEscapeSpec(sh.escape)   // Finale eines Escape-Rooms {id, name} (nur über den Raum zu öffnen) – sonst null
+    escape: cleanEscapeSpec(sh.escape),   // Finale eines Escape-Rooms {id, name} (nur über den Raum zu öffnen) – sonst null
+    // Live-Bearbeiten (Block SHEETV): Stand des Blattes, feste Kennung je Aufgabe (ältere Worker: nach der Stelle), gerade in Bearbeitung?
+    version: svVersion(sh.version), tids: svTids(sh.tids, sh.tasks.length), editing: sh.editing === true
   } };
 }
 function useSheet(x) { S.code = x.code; S.pub = x.pub; S.sheet = x.sheet; }
@@ -5775,7 +5795,8 @@ async function openLoadedDraft(d, run, src) {
   const x = await fetchSheet(d.code);
   if (run !== ESC.run) return;
   useSheet(x);
-  if (S.sheet.tasks.length !== d.answers.length) { resetStudent(); err.textContent = "Der Zwischenstand passt nicht zu diesem Feibeitsblatt (andere Anzahl Aufgaben). Bitte frag deine Lehrkraft."; return; }
+  // Hat die Lehrkraft das Blatt inzwischen geändert (andere Zahl oder Reihenfolge der Aufgaben), ordnet openEditor die Antworten über die
+  // Kennungen der Aufgaben zu (Block SHEETV); was zu keiner Aufgabe mehr passt, steht unter „Frühere Antworten“
   // Finale eines Escape-Rooms: nur mit den Daten aus dem Raum (im Zwischenstand); bei anderen Blättern zählen mitgebrachte Daten nicht
   if (S.sheet.escape) { if (!escFromHull(d.escape, S.sheet, S.code, d.person)) { resetStudent(); err.textContent = ESC_NEED; showResume(); return; } }
   else d.escape = null;
@@ -6196,6 +6217,16 @@ async function openEditor(fromPerson) {
   const importFrom = S.importFrom, importCode = S.importCode; S.importFrom = ""; S.importCode = null;
   let d = imported;
   if (!d) { const raw = await draftRaw(S.code, p, key); if (raw) { try { d = JSON.parse(raw); } catch (e) { d = null; } } }
+  // Hat die Lehrkraft das Blatt geändert, seit dieser Stand gespeichert wurde? Antworten, erste Fassung und KI-Feedback über die Kennungen
+  // der Aufgaben den jetzigen zuordnen; was zu keiner Aufgabe mehr passt, bleibt als „frühere Antwort“ (Block SHEETV)
+  const update = importFrom === "update";
+  let svMoved = false;
+  S.svOrphans = [];
+  if (!update) { S.svMarks = null; const svn = $("sv-note"); svn.classList.add("hidden"); svn.textContent = ""; }
+  if (d && d.v === 1 && Array.isArray(d.answers)) {
+    try { const rm = svRemapDraft(d, sh.tids, sh.answers.map(svSpec), MAX_ANSWER, PHOTO_TEXT); d = rm.d; S.svOrphans = rm.orphans; svMoved = rm.moved; }
+    catch (e) { /* bleibt wie gespeichert */ }
+  }
   const pending = escPendingFor(sh, S.code), arrived = !!pending;
   S.escPending = null;
   let esc = null, escReplaced = false;
@@ -6216,7 +6247,8 @@ async function openEditor(fromPerson) {
   S.attempt = ""; S.firstSent = false; S.firstSentSig = ""; S.feedbackAts = null; S.checked = null;
   S.saveCode = ""; S.savedOnlineAt = 0; S.savedOnlineUntil = 0;
   stopFeedbackRun();   // eine evtl. noch laufende Feedback-Anfrage einer früheren Bearbeitung darf hier nichts mehr schreiben
-  S.ltConsent = false; S.ltDeclined = false;   // Selbstauskunft zu LanguageTool gilt nur, solange dieses Blatt geöffnet ist
+  // Selbstauskunft zu LanguageTool gilt nur, solange dieses Blatt geöffnet ist (auch über eine neue Fassung des Blattes hinweg)
+  if (!update) { S.ltConsent = false; S.ltDeclined = false; }
   S.draftKey = key;
   $("who-lbl").textContent = isGroup(p) ? "Gruppe" : "Verfasser:in";
   $("who-name").textContent = personLabel(p);
@@ -6289,7 +6321,7 @@ async function openEditor(fromPerson) {
   else if (okDraft) {
     const texts = d.answers.map((a) => String(a || "").slice(0, MAX_ANSWER));
     let ty = null;
-    try { ty = ttCleanDraft(d.typing, texts, S.first); } catch (e) { ty = null; }
+    try { ty = ttCleanDraft(d.typing, texts, S.first, update || undefined); } catch (e) { ty = null; }   // neue Fassung: Tippzeiten aus dem Arbeitsspeicher
     S.tas.forEach((t, i) => {
       try { ttRestore(t, texts[i], ty && ty.answers[i]); }
       catch (e) { try { ttRestore(t, "", null); } catch (x) { /* egal */ } }
@@ -6303,19 +6335,22 @@ async function openEditor(fromPerson) {
   // nur im Arbeitsspeicher erneut sichern – scheitert es, sagt die Statuszeile das (statt „übernommen“/„wiederhergestellt“)
   const quotaOver = quotaExpired();   // Stand von einem früheren Tag: das Tageskontingent ist inzwischen erneuert
   // arrived: aus einem Escape-Room angekommen – die Daten aus dem Raum sofort sichern (bis hierher nur im Arbeitsspeicher)
-  const saveFailed = (imported || pendingLost || held || quotaOver || ttChanged || arrived || adopted) && !saveDraft();
+  const saveFailed = (imported || pendingLost || held || quotaOver || ttChanged || arrived || adopted || svMoved) && !saveDraft();
   S.tas.forEach(updateCounter);
   renderFeedbackState();
   const photosLost = S.importPhotosLost; S.importPhotosLost = 0;
-  setSaveState(saveFailed ? SAVE_FAILED : imported ? (importFrom === "code" ? DC_LOADED : importFrom === "pdf-text" ? pdfTextLoaded(photosLost) : "Zwischenstand aus der PDF-Datei übernommen") : restored ? "Zwischenstand von diesem Gerät wiederhergestellt" : "Zwischenstand wird auf diesem Gerät gespeichert", saveFailed);
+  setSaveState(saveFailed ? SAVE_FAILED : update ? "Zwischenstand auf diesem Gerät gespeichert" : imported ? (importFrom === "code" ? DC_LOADED : importFrom === "pdf-text" ? pdfTextLoaded(photosLost) : "Zwischenstand aus der PDF-Datei übernommen") : restored ? "Zwischenstand von diesem Gerät wiederhergestellt" : "Zwischenstand wird auf diesem Gerät gespeichert", saveFailed);
   // Erstversuch nachholen, falls die Übermittlung damals scheiterte – bzw. ohne Tippzeiten ersetzen (Widerspruch, S.ttResend)
   if (S.feedback && (!S.firstSent || S.ttResend || fbtSig(S.feedback) !== S.firstSentSig)) sendFirstAttempt();
   setStatus($("fb-status"), "", ""); setStatus($("submit-status"), "", "");
+  renderOrphans();
   show("screen-editor");
-  $("paperwrap").scrollTop = 0;
+  if (!update) $("paperwrap").scrollTop = 0;   // neue Fassung: svUpdate stellt Ausschnitt und Fokus selbst wieder her
   renderDraftCode();   // online gesicherter Stand: der Zwischenstand-Code bleibt im Kopf des Blattes sichtbar (erst einblenden, dann füllen)
   growAll();
-  setTimeout(() => { if (S.tas[0]) S.tas[0].focus({ preventScroll: true }); }, 60);
+  if (!update) setTimeout(() => { if (S.tas[0]) S.tas[0].focus({ preventScroll: true }); }, 60);
+  svStart();   // nach einer neuen Fassung des Blattes fragen (alle SV_POLL_MS, nur sichtbar und vor der Abgabe)
+  if (!update) svLock(sh.editing);   // die Lehrkraft ändert das Blatt gerade: KI-Feedback und Abgeben gesperrt
   // erst einblenden, dann füllen: so sagt ein Screenreader die Statusmeldung an
   if (escReplaced) liveFill(upd, upd, `Die Daten aus dem Escape-Room „${sh.escape.name}“ in deinem Zwischenstand wurden durch die gerade mitgebrachten ersetzt` +
     (esc.rec.completedAt ? ` (Escape-Room abgeschlossen am ${escWhen(esc.rec.completedAt)}).` : "."), () => S.escape === esc && screen === "screen-editor");
@@ -6338,6 +6373,207 @@ function renderDraftCode() {
   if (!box.classList.contains("hidden")) { fill(); return; }
   box.classList.remove("hidden"); box.textContent = "";
   setTimeout(() => { if (box._seq === seq && !box.classList.contains("hidden")) fill(); }, 80);
+}
+
+/* ---------- Live-Bearbeiten: neue Fassung des Blattes (Block SHEETV) ----------
+ * Solange der Schreibbereich offen, der Tab sichtbar und noch nicht abgegeben ist, fragt die Seite alle SV_POLL_MS nach dem Stand des Blattes
+ * (GET /api/sheet/:code/v – winzig, ohne Inhalte) und sofort, wenn der Tab wieder sichtbar wird. Ändert die Lehrkraft das Blatt gerade
+ * (editing), sind KI-Feedback und Abgeben gesperrt (der Server lehnt beides dann ohnehin ab – 409 sheet_editing); weiterschreiben geht immer.
+ * Gibt es einen neueren Stand, lädt die Seite das Blatt neu und baut den Schreibbereich mit dem Zwischenstand neu auf – Antworten, erste
+ * Fassung und KI-Feedback über die Kennungen der Aufgaben zugeordnet (openEditor mit S.importFrom "update"), Ausschnitt und Fokus bleiben;
+ * in der Live-Gruppenarbeit über den Raum (svLiveRebuild). */
+const SV = { timer: 0, busy: false, run: 0, gone: false, updating: false };
+function svStart() { SV.gone = false; svSchedule(SV_POLL_MS); }
+function svStop() { clearTimeout(SV.timer); SV.timer = 0; SV.run++; svLock(false); }
+const svWanted = () => screen === "screen-editor" && !!S.sheet && !S.submitted && !SV.gone && document.visibilityState !== "hidden";
+function svSchedule(ms) { clearTimeout(SV.timer); SV.timer = setTimeout(svTick, ms); }
+async function svTick() {
+  clearTimeout(SV.timer); SV.timer = 0;
+  if (!svWanted()) return;   // weiter beim Zurückkehren in den Tab (visibilitychange) bzw. beim nächsten Öffnen
+  if (SV.busy) { svSchedule(SV_POLL_MS); return; }
+  const run = SV.run, code = S.code;
+  SV.busy = true;
+  try {
+    const r = await api("GET", "/api/sheet/" + encodeURIComponent(code) + "/v", { timeout: 15000 });
+    if (run === SV.run && S.code === code) svSeen(svVersion(r.v), r.editing === true);
+  } catch (e) {
+    // das Blatt gibt es nicht mehr: nicht weiter fragen (jede Anfrage zählte als unbekannter Code)
+    if (run === SV.run && e instanceof ApiError && e.status === 404) svGoneUi();
+  } finally {
+    SV.busy = false;
+    if (run === SV.run && !SV.gone) svSchedule(SV_POLL_MS);
+  }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && svWanted() && !SV.busy) svTick(); });
+// Stand gesehen (Abfrage, Antwort des Servers): neuere Fassung laden; Sperre anzeigen
+function svSeen(v, editing) {
+  if (!S.sheet || S.submitted) return;
+  if (v > S.sheet.version) {
+    if (S.live) { S.live.svWant = Math.max(S.live.svWant || 0, v); liveRedial(S.live); }   // der Raum passt sich beim Neuverbinden an
+    else svUpdate();
+  }
+  svLock(editing);
+}
+function svLock(on) {
+  on = !!on && !S.submitted && screen === "screen-editor";
+  if (!!S.sheetEditing === on) return;
+  S.sheetEditing = on;
+  const b = $("sv-lock"), b2 = $("sv-lock2");
+  if (on) { liveFill(b, b, SV_EDITING, () => S.sheetEditing); b2.textContent = SV_EDITING; b2.classList.remove("hidden"); }
+  else { b.classList.add("hidden"); b.textContent = ""; b2.classList.add("hidden"); b2.textContent = ""; }
+  if (S.sheet && S.tas && S.tas.length && screen === "screen-editor") renderFeedbackState();
+}
+function svGoneUi() {
+  SV.gone = true; clearTimeout(SV.timer); SV.timer = 0;
+  if (screen !== "screen-editor" || S.submitted) return;
+  const n = $("sv-note"); liveFill(n, n, SV_GONE);
+}
+// Fingerabdruck je Aufgabe: alles, was Schüler:innen sehen (Aufgabenstellung, Material, Bilder, Dateien, Videos, Antwortart)
+function svPrints(sh) {
+  return sh.tasks.map((t, i) => JSON.stringify([t, sh.textFmt[i], sh.material[i], (sh.images[i] || []).map((m) => [m.id, m.mode, m.alt]),
+    (sh.cards[i] || []).map((m) => m.id), (sh.files[i] || []).map((f) => [f.id, f.name]), sh.videos[i], sh.answers[i]]));
+}
+// Was ist neu bzw. geändert (für Hinweis und Markierungen)? Nummern in der neuen Reihenfolge
+function svInfoOf(oldSh, newSh) {
+  const df = svDiff(oldSh.tids, svPrints(oldSh), newSh.tids, svPrints(newSh));
+  const num = (t) => newSh.tids.indexOf(t) + 1;
+  const marks = {};
+  df.added.forEach((t) => { marks[t] = SV_BADGE_NEW; }); df.changed.forEach((t) => { marks[t] = SV_BADGE_CHANGED; });
+  const renumbered = newSh.tids.some((t, j) => oldSh.tids.indexOf(t) >= 0 && oldSh.tids.indexOf(t) !== j);
+  return { added: df.added.map(num), changed: df.changed.map(num), removed: df.removed, renumbered, marks };
+}
+function svBadge(i) {
+  const t = S.sheet && S.sheet.tids ? S.sheet.tids[i] : "", m = t && S.svMarks ? S.svMarks[t] : "";
+  return m ? h("span", { class: "sv-badge", text: m }) : null;
+}
+// Ausschnitt und Fokus über die Kennung der Aufgabe merken bzw. nach dem Neuaufbau wiederherstellen
+function svKeepView() {
+  const pw = $("paperwrap"), top = pw.getBoundingClientRect().top, ae = document.activeElement, tids = S.sheet.tids;
+  let anchor = null, focus = null;
+  S.tas.forEach((t, i) => {
+    const sec = $("t-" + (i + 1)); if (!sec) return;
+    const r = sec.getBoundingClientRect();
+    if (!anchor && r.bottom > top + 8) anchor = { tid: tids[i], off: r.top - top };
+    const el = t.el || t;
+    if (ae && el && el.contains && el.contains(ae)) focus = { tid: tids[i], text: ae.tagName === "TEXTAREA" && ae.classList.contains("answer"), a: ae.selectionStart, b: ae.selectionEnd };
+  });
+  return { anchor, focus, scroll: pw.scrollTop };
+}
+function svRestoreView(k) {
+  const pw = $("paperwrap"), tids = S.sheet.tids;
+  const j = k.anchor ? tids.indexOf(k.anchor.tid) : -1, sec = j >= 0 ? $("t-" + (j + 1)) : null;
+  if (sec) pw.scrollTop += sec.getBoundingClientRect().top - pw.getBoundingClientRect().top - k.anchor.off; else pw.scrollTop = k.scroll;
+  const f = k.focus ? tids.indexOf(k.focus.tid) : -1;
+  if (f >= 0 && S.tas[f]) {
+    try {
+      S.tas[f].focus({ preventScroll: true });
+      if (k.focus.text && S.tas[f].setSelectionRange && Number.isInteger(k.focus.a)) S.tas[f].setSelectionRange(k.focus.a, k.focus.b);
+    } catch (e) { /* egal */ }
+  }
+}
+function svNote(info, lostBefore) {
+  const n = $("sv-note"), lost = Math.max(0, (S.svOrphans || []).length - lostBefore);
+  liveFill(n, n, svNoteText({ added: info.added, changed: info.changed, removed: info.removed, renumbered: info.renumbered, lost }), () => screen === "screen-editor");
+}
+// 409 vom Server: die Lehrkraft ändert das Blatt gerade (sheet_editing) bzw. diese Seite kennt eine ältere Fassung (sheet_changed)
+const svBlockedErr = (e) => e.code === "sheet_editing" || e.code === "sheet_changed";
+function svAfterErr(e) {
+  if (e.code === "sheet_editing") { svLock(true); return; }
+  const v = e.data && Number.isSafeInteger(e.data.v) ? e.data.v : (S.sheet ? S.sheet.version + 1 : 2);
+  setTimeout(() => svSeen(v, false), 0);
+}
+// Neue Fassung laden und den Schreibbereich damit neu aufbauen (Einzelarbeit, Gruppe ohne Live-Verbindung)
+async function svUpdate() {
+  if (SV.updating || !S.sheet || S.submitted || S.live) return;
+  if (S.busyFeedback || S.submitting || dlgResolve) { svSchedule(3000); return; }   // erst, wenn Anfrage, Abgabe bzw. Dialog vorbei sind
+  SV.updating = true;
+  const run = SV.run, code = S.code, old = S.sheet;
+  try {
+    const x = await fetchSheet(code);
+    if (run !== SV.run || S.code !== code || S.sheet !== old || screen !== "screen-editor" || S.submitted || S.live) return;
+    if (S.busyFeedback || S.submitting || dlgResolve) { svSchedule(3000); return; }
+    if (x.sheet.version <= old.version) { svLock(x.sheet.editing); return; }
+    try { await flushDrawings(); } catch (e) { /* die Zeichnung wie zuletzt gesichert */ }
+    if (run !== SV.run || S.sheet !== old || screen !== "screen-editor" || S.submitted || S.busyFeedback || S.submitting || dlgResolve) return;
+    const info = svInfoOf(old, x.sheet), keep = svKeepView(), lostBefore = (S.svOrphans || []).length;
+    const d = draftRecord(true);   // samt Tippzeiten aus dem Arbeitsspeicher (bleiben dort; gespeichert werden sie nicht)
+    useSheet(x);
+    S.svMarks = Object.assign({}, S.svMarks || {}, info.marks);
+    S.importDraft = d; S.importFrom = "update"; S.importCode = null;
+    S.sheetEditing = false;
+    await openEditor();
+    if (screen !== "screen-editor" || S.sheet !== x.sheet) return;
+    svRestoreView(keep);
+    svLock(x.sheet.editing);
+    svNote(info, lostBefore);
+  } catch (e) {
+    if (run === SV.run && screen === "screen-editor" && !S.submitted) { const n = $("sv-note"); liveFill(n, n, SV_UPDATE_FAIL); svSchedule(10000); }
+  } finally { SV.updating = false; }
+}
+/* Live-Gruppenarbeit: der Raum passt seine Werte beim Veröffentlichen bzw. beim Verbinden mit einem neueren Stand selbst an und begrüßt mit
+   seinem Stand (sv). Weicht er vom geladenen Blatt ab, wird hier das Blatt neu geladen und der Schreibbereich aus dem Raum neu gebaut;
+   eigene, noch nicht gespeicherte Eingaben setzt die Seite danach (über die Kennung der Aufgabe) wieder ein. */
+function liveRedial(L) {
+  if (!L || L.closed) return;
+  if (L.ws) { try { L.ws.close(1000); } catch (e) { /* onclose folgt */ } } else liveKick();
+}
+async function svLiveRebuild(L) {
+  if (S.live !== L || L.closed || L.svBusy) return;
+  L.svBusy = true;
+  const old = S.sheet, code = S.code;
+  try {
+    // eigene, noch nicht (sicher) gespeicherte Eingaben merken – nach Kennung der Aufgabe
+    const pend = {};
+    if (L.editor) S.tas.forEach((t, i) => { if (liveMineBusy(L, i)) pend[old.tids[i]] = liveLocal(i); });
+    if (L.sv < old.version) { L.svWant = old.version; liveRedial(L); return; }   // der Raum kennt den neuen Stand noch nicht: mit Stand verbinden
+    let x;
+    try { x = await fetchSheet(code); } catch (e) { x = null; }
+    if (S.live !== L || L.closed || S.sheet !== old) return;
+    if (!x || x.sheet.version !== L.sv || x.sheet.tasks.length !== L.tasks) {   // gerade nicht ladbar bzw. inzwischen schon wieder geändert
+      const n = $("sv-note"); if (screen === "screen-editor") liveFill(n, n, SV_UPDATE_FAIL);
+      setTimeout(() => { if (S.live === L && !L.closed) liveRedial(L); }, 5000);
+      return;
+    }
+    const wasEditor = L.editor && screen === "screen-editor";
+    const info = svInfoOf(old, x.sheet), keep = wasEditor ? svKeepView() : null;
+    useSheet(x);
+    S.svMarks = Object.assign({}, S.svMarks || {}, info.marks);
+    for (const m of Object.values(L.mine)) liveMineStop(m);
+    L.mine = {};
+    if (L.sub) { liveShowDone(L); return; }
+    if (!wasEditor) return;
+    liveOpenEditor();
+    S.tas.forEach((t, j) => {
+      const v = pend[S.sheet.tids[j]];
+      if (!v || liveSig(v) === liveSig(L.val["a" + j] || LIVE_EMPTY)) return;
+      liveApply(j, v);
+      liveInput(j, t._kind !== "photo" && t._kind !== "map");
+    });
+    svRestoreView(keep);
+    svNote(info, 0);
+  } finally { L.svBusy = false; }
+}
+// Frühere Antworten (Aufgabe entfernt oder Antwortart geändert): zum Kopieren, nicht abgegeben; „ausblenden“ löscht sie
+function renderOrphans() {
+  const box = $("sv-orphans"), list = S.svOrphans || [];
+  box.textContent = "";
+  box.classList.toggle("hidden", !list.length);
+  if (!list.length) return;
+  box.appendChild(h("h2", { id: "sv-orphans-h", text: SV_ORPHANS_H }));
+  box.appendChild(h("p", { text: SV_ORPHANS_INTRO }));
+  list.forEach((o, k) => {
+    box.appendChild(h("label", { for: "svo-" + (k + 1), text: svOrphanLabel(o) }));
+    const ta = h("textarea", { id: "svo-" + (k + 1), readonly: "readonly", rows: "4", spellcheck: "false" });
+    ta.value = o.t;
+    box.appendChild(ta);
+  });
+  const drop = h("button", { type: "button", class: "btn ghost small", id: "sv-orphans-drop", text: SV_ORPHANS_DROP });
+  drop.addEventListener("click", async () => {
+    if (!(await askConfirm(SV_ORPHANS_ASK))) return;
+    S.svOrphans = []; renderOrphans(); saveDraft();
+    if (S.tas[0]) S.tas[0].focus({ preventScroll: true });
+  });
+  box.appendChild(drop);
 }
 
 /* Button „KI-Feedback nur zu dieser Aufgabe“ samt Statuszeile und Warteanzeige („Nicht länger warten“) an der Aufgabe n (FBTASK) */
@@ -6401,6 +6637,7 @@ function buildTasks() {
     const sec = h("section", { class: "task" + (thumbs.length ? " has-thumbs" : "") + (isText ? "" : " task-" + spec.type), id: "t-" + n, "aria-labelledby": "l-" + n }, [
       h("div", { class: "task-q" }, [
         isText ? h("label", { class: "task-label", for: "a-" + n, id: "l-" + n, text: "Aufgabe " + n }) : h("span", { class: "task-label", id: "l-" + n, text: "Aufgabe " + n }),
+        svBadge(i),   // nach einer neuen Fassung des Blattes: „neu“ bzw. „geändert“ (Block SHEETV)
         taskTextDom("div", { class: "task-text", id: "q-" + n }, text, S.sheet.textFmt && S.sheet.textFmt[i])
       ]),
       thumbs.length ? h("div", { class: "task-thumbs" }, thumbs) : null,
@@ -7434,12 +7671,12 @@ function answerChanged(el) {
 let saveTimer = 0;
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveDraft, 400); }
 /* Zwischenstand als Datensatz (für localStorage und die PDF-Datei) */
-function draftRecord() {
+function draftRecord(keepTyping) {
   const now = answersNow();   // Text und Tippzeiten im selben Moment
   // Tippzeiten im selben Datensatz wie der Text (nie ein eigener Schlüssel): an answers bzw. first ausgerichtet; ohne TT_KEEP_IN_DRAFT keine
   let typing = null;
   // nach einem Widerspruch keine – der Datensatz merkt sich den Widerspruch (ttOptOut) und einen noch zu ersetzenden Erstversuch (ttResend)
-  try { typing = S.ttOptOut ? null : ttDraftOut(now.typing, S.first ? S.first.map((_, i) => (S.firstTyping && S.firstTyping[i]) || null) : null); } catch (e) { typing = null; }
+  try { typing = S.ttOptOut ? null : ttDraftOut(now.typing, S.first ? S.first.map((_, i) => (S.firstTyping && S.firstTyping[i]) || null) : null, keepTyping === true || undefined); } catch (e) { typing = null; }
   // Fotos (Antwortart Foto) an answers ausgerichtet (data:-URL | null) – nur, wenn es mindestens eines gibt
   const photos = S.tas.map((t) => (t && t._kind === "photo" && t.photo) || null);
   // Zeichnungen (Block DRAW): Zustand je Aufgabe ("open" | "saved"; null = Foto bzw. nichts) – das Bild selbst steht in photos
@@ -7454,7 +7691,9 @@ function draftRecord() {
     ...(typing ? { typing } : {}), ...(S.ttOptOut ? { ttOptOut: true } : {}), ...(S.ttResend ? { ttResend: true } : {}),
     ...(S.escape ? { escape: S.escape.hull } : {}),   // Escape-Room-Finale: die Hülle unverändert (die Prüfsumme lässt sich so jederzeit neu rechnen)
     // Online gesicherter Zwischenstand (DRAFTCODE): der Zwischenstand-Code dieser Bearbeitung, nach dem ersten gelungenen Sichern mit Zeitpunkt und Frist
-    ...dcOut(S.saveCode, S.savedOnlineAt, S.savedOnlineUntil) };
+    ...dcOut(S.saveCode, S.savedOnlineAt, S.savedOnlineUntil),
+    // Live-Bearbeiten (SHEETV): zu welchen Aufgaben (Kennung, Antwortart) und welchem Stand des Blattes die Antworten gehören; frühere Antworten
+    tids: S.sheet.tids, specs: S.sheet.answers.map(svSpec), sv: S.sheet.version, ...(S.svOrphans && S.svOrphans.length ? { orphans: S.svOrphans } : {}) };
 }
 const SAVE_FAILED = "Zwischenstand konnte auf diesem Gerät nicht gespeichert werden";
 const SAVE_NO_PHOTOS = "Zwischenstand ohne Foto gespeichert – der Speicher dieses Geräts ist voll (das Foto bleibt nur, bis du die Seite schließt oder neu lädst)";
@@ -7976,7 +8215,12 @@ function cleanDraft(o) {
     // Widerspruch gegen die Tippzeit-Messung bleibt gemerkt (dann keine Tippzeiten); ein noch zu ersetzender Erstversuch nur mit Feedback
     ttOptOut: fl.optOut, ttResend: fl.resend && !!feedback,
     typing: fl.optOut ? null : (() => { try { return ttCleanDraft(o.typing, answers, first); } catch (e) { return null; } })(),   // nur, was genau zu den gekappten Texten passt
-    escape: escHull(o.escape)   // Daten aus einem Escape-Room (Form und Größe; ob sie zum Blatt passen, klärt openEditor)
+    escape: escHull(o.escape),   // Daten aus einem Escape-Room (Form und Größe; ob sie zum Blatt passen, klärt openEditor)
+    // Live-Bearbeiten (SHEETV): Kennungen und Antwortarten der Aufgaben, zu denen die Antworten gehören (ältere Dateien: nach der Stelle),
+    // frühere Antworten zu inzwischen geänderten Aufgaben
+    tids: Array.isArray(o.tids) && o.tids.length === answers.length ? svTids(o.tids, answers.length) : null,
+    specs: Array.isArray(o.specs) && o.specs.length === answers.length && o.specs.every((x) => typeof x === "string" && x.length <= 60000) ? o.specs.slice() : null,
+    orphans: svCleanOrphans(o.orphans, MAX_ANSWER)
   };
 }
 function downloadBlob(blob, name) {
@@ -9906,6 +10150,108 @@ const FBT_FIRST_NONE = "(noch nicht übermittelt – kommt erst mit der Abgabe)"
 const fbtMeta = (nums, when, differ) => `KI-Feedback ${fbtTo(nums)}${differ ? ", zuerst am " : " am "}${when}`;
 /* FBTASK:END */
 
+/* SHEETV:BEGIN – Live-Bearbeiten veröffentlichter Blätter (Wunsch der Lehrkraft vom 07.12.2026), reine Funktionen ohne Abhängigkeiten
+ * (test/unit/sheetv.test.mjs liest diesen Block). Jede Aufgabe hat eine feste Kennung (tid; ältere Blätter und Stände: nach der Stelle
+ * "n1", "n2" …), jedes Blatt einen Stand (version). Ändert die Lehrkraft ein veröffentlichtes Blatt, ordnet diese Seite Zwischenstand,
+ * erste Fassung und KI-Feedback über die Kennungen den neuen Aufgaben zu; passt eine Antwort nicht mehr (Aufgabe entfernt oder Antwortart
+ * geändert), bleibt sie als „frühere Antwort“ zum Kopieren stehen – abgegeben wird sie nicht. Die Seite fragt alle SV_POLL_MS nach dem
+ * Stand (winzige Anfrage ohne Inhalte), solange der Tab sichtbar und noch nicht abgegeben ist, und sofort beim Zurückkehren in den Tab. */
+const SV_POLL_MS = 30000;
+const SV_TID_RE = /^[a-z0-9]{1,16}$/;
+const SV_ORPHANS_MAX = 10;
+// Kennungen je Aufgabe: eine gültige Liste der Länge n ohne Doppelte – sonst nach der Stelle (so bildet sie auch der Server)
+function svTids(list, n) {
+  const pos = Array.from({ length: Math.max(0, n | 0) }, (_, i) => "n" + (i + 1));
+  if (!Array.isArray(list) || list.length !== pos.length) return pos;
+  const seen = new Set();
+  for (const t of list) { if (typeof t !== "string" || !SV_TID_RE.test(t) || seen.has(t)) return pos; seen.add(t); }
+  return list.slice();
+}
+const svVersion = (v) => (Number.isSafeInteger(v) && v >= 1 ? v : 1);
+/* Passt eine gespeicherte Antwort noch zur Aufgabe? Vergleichswert der Antwortart: Textfeld und Foto immer; Tabelle bei gleichen Spalten
+   (Zeilen und Vorgaben ordnet die Tabelle selbst zu); Lückentext bei gleichem Text und gleicher Art; Weltkarte bei gleichen Karten */
+function svSpec(a) {
+  if (!a || typeof a !== "object") return "text";
+  if (a.type === "table") return "table|" + JSON.stringify(Array.isArray(a.columns) ? a.columns : []);
+  if (a.type === "gap") return "gap|" + String(a.mode || "") + "|" + JSON.stringify(Array.isArray(a.parts) ? a.parts : []);
+  if (a.type === "map") return "map|" + JSON.stringify((Array.isArray(a.items) ? a.items : []).map((x) => [x && x.id, x && x.label]));
+  return a.type === "photo" ? "photo" : "text";
+}
+// frühere Antworten (fremde Daten): [{n, t}] – n = Nummer der Aufgabe, zu der sie gehörte, t = Text (gekappt)
+function svCleanOrphans(raw, max) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const o of raw.slice(0, SV_ORPHANS_MAX)) {
+    if (!o || typeof o !== "object") continue;
+    const t = typeof o.t === "string" ? o.t.slice(0, max) : "";
+    if (t.trim()) out.push({ n: Number.isInteger(o.n) && o.n >= 1 && o.n <= 99 ? o.n : 0, t });
+  }
+  return out;
+}
+/* Zwischenstand (geparst, Form von draftRecord) → an die Aufgaben des jetzigen Blattes ausgerichtet: tids/specs = Kennungen und
+   Vergleichswerte der jetzigen Aufgaben. Ohne eigene Kennungen gilt der Stand als einer nach der Stelle (ältere Stände: Stand 1).
+   → {d, orphans, moved} (moved: die Zuordnung hat sich geändert). Fehlt eine Antwort, bleibt das Feld leer; je Aufgabe wandern erste
+   Fassung, KI-Feedback, Zeitpunkt, Text der letzten Prüfung, Foto, Zeichnung und Tippzeiten mit. skip = Textform ohne Inhalt (Foto). */
+function svRemapDraft(d, tids, specs, max, skip) {
+  if (!d || typeof d !== "object" || !Array.isArray(d.answers) || !Array.isArray(tids)) return { d, orphans: [], moved: false };
+  const n = tids.length, oldN = d.answers.length, oldTids = svTids(d.tids, oldN);
+  const oldSpecs = Array.isArray(d.specs) && d.specs.length === oldN ? d.specs : null;
+  const from = tids.map((t, j) => {
+    const o = oldTids.indexOf(t);
+    return o >= 0 && (!oldSpecs || typeof oldSpecs[o] !== "string" || !Array.isArray(specs) || oldSpecs[o] === specs[j]) ? o : -1;
+  });
+  const kept = from.filter((o) => o >= 0);
+  const orphans = svCleanOrphans(d.orphans, max);
+  d.answers.forEach((a, o) => {
+    const t = String(a == null ? "" : a);
+    if (!kept.includes(o) && t.trim() && t !== skip && orphans.length < SV_ORPHANS_MAX) orphans.push({ n: o + 1, t: t.slice(0, max) });
+  });
+  const moved = n !== oldN || from.some((o, j) => o !== j);
+  const out = Object.assign({}, d, { tids: tids.slice(), ...(Array.isArray(specs) ? { specs: specs.slice() } : {}) });
+  if (orphans.length) out.orphans = orphans; else delete out.orphans;
+  if (!moved) return { d: out, orphans, moved };
+  const pick = (arr, empty) => (Array.isArray(arr) && arr.length === oldN ? from.map((o) => (o >= 0 ? arr[o] : empty)) : arr);
+  out.answers = pick(d.answers, "");
+  for (const k of ["photos", "drawings", "first", "feedback", "feedbackAts", "checked"]) if (Array.isArray(d[k])) out[k] = pick(d[k], null);
+  if (d.typing && typeof d.typing === "object") out.typing = Object.assign({}, d.typing, { answers: pick(d.typing.answers, null), first: pick(d.typing.first, null) });
+  if (typeof d.firstSentSig === "string") {   // „1,3“ (Aufgaben im gesendeten Erstversuch) → neue Nummern
+    const had = new Set(d.firstSentSig.split(",").map(Number));
+    out.firstSentSig = from.map((o, j) => (o >= 0 && had.has(o + 1) ? j + 1 : 0)).filter(Boolean).join(",");
+  }
+  return { d: out, orphans, moved };
+}
+/* Was hat sich für die Schüler:innen sichtbar geändert? Je Aufgabe ein Fingerabdruck aus allem, was sie sehen (Aufgabenstellung, Material,
+   Bilder, Dateien, Videos, Antwortart) – vorher/nachher als Listen von Strings, je mit Kennungen. → {added, changed: Kennungen, removed: Zahl} */
+function svDiff(oldTids, oldPrints, newTids, newPrints) {
+  const at = new Map(oldTids.map((t, i) => [t, i])), added = [], changed = [];
+  newTids.forEach((t, j) => { if (!at.has(t)) added.push(t); else if (oldPrints[at.get(t)] !== newPrints[j]) changed.push(t); });
+  const keep = new Set(newTids);
+  return { added, changed, removed: oldTids.filter((t) => !keep.has(t)).length };
+}
+const svList = (a) => (a.length === 1 ? String(a[0]) : a.slice(0, -1).join(", ") + " und " + a[a.length - 1]);
+/* Texte für Schüler:innen (du-Form; keine Wörter zur Tippzeit-Messung) */
+const SV_EDITING = "Deine Lehrkraft ändert gerade dieses Feibeitsblatt. KI-Feedback und Abgeben gehen erst wieder, wenn sie damit fertig ist – du kannst so lange weiterschreiben.";
+const SV_BADGE_NEW = "neu", SV_BADGE_CHANGED = "geändert";
+// Hinweis nach dem Aktualisieren: added/changed = Nummern (neue Reihenfolge), removed = Zahl, lost = Zahl der früheren Antworten
+function svNoteText(o) {
+  const parts = ["Deine Lehrkraft hat dieses Feibeitsblatt gerade geändert."];
+  if (o.added.length) parts.push((o.added.length === 1 ? "Neu ist Aufgabe " : "Neu sind die Aufgaben ") + svList(o.added) + ".");
+  if (o.changed.length) parts.push((o.changed.length === 1 ? "Geändert wurde Aufgabe " : "Geändert wurden die Aufgaben ") + svList(o.changed) + ".");
+  if (o.removed) parts.push(o.removed === 1 ? "Eine Aufgabe wurde entfernt." : o.removed + " Aufgaben wurden entfernt.");
+  if (o.renumbered) parts.push("Die Nummern der Aufgaben haben sich geändert.");
+  parts.push(o.lost ? "Deine übrigen Antworten stehen bei ihren Aufgaben. " + (o.lost === 1 ? "Eine Antwort passt" : o.lost + " Antworten passen") +
+    " zu keiner Aufgabe mehr – du findest sie oben unter „Frühere Antworten“." : "Deine Antworten stehen weiter bei ihren Aufgaben.");
+  return parts.join(" ");
+}
+const SV_ORPHANS_H = "Frühere Antworten";
+const SV_ORPHANS_INTRO = "Deine Lehrkraft hat das Feibeitsblatt geändert. Diese Antworten gehören zu Aufgaben, die es so nicht mehr gibt – sie werden nicht abgegeben. Kopiere, was du noch brauchst, in die passenden Felder.";
+const svOrphanLabel = (o) => (o.n ? "Deine Antwort zur früheren Aufgabe " + o.n : "Deine frühere Antwort");
+const SV_ORPHANS_DROP = "Frühere Antworten ausblenden";
+const SV_ORPHANS_ASK = { title: "Frühere Antworten ausblenden?", text: "Diese Antworten werden auch aus deinem Zwischenstand auf diesem Gerät gelöscht und lassen sich nicht wiederherstellen.", ok: "Ausblenden", cancel: "Abbrechen", danger: true, safeFirst: true };
+const SV_UPDATE_FAIL = "Deine Lehrkraft hat das Feibeitsblatt geändert, die neue Fassung ließ sich aber gerade nicht laden. Diese Seite versucht es gleich noch einmal – du kannst weiterschreiben.";
+const SV_GONE = "Dieses Feibeitsblatt gibt es nicht mehr – deine Lehrkraft hat es gelöscht. Abgeben ist nicht mehr möglich; sichere deine Antworten bei Bedarf als PDF-Datei.";
+/* SHEETV:END */
+
 /* ---------- KI-Feedback ---------- */
 // Format je Aufgabe: seit dem 02.12.2026 der Datensatz der Prüfung gegen die Checkliste (Block CHECK, {v:2, …}); ältere Zwischenstände,
 // Erstversuche und Abgaben tragen {covered, missing, note?} (covered = „gut“, missing = „tipps“ – historische Namen). Ein unbrauchbarer
@@ -9970,7 +10316,8 @@ function fbUi(target) {
 // Zustand der Feedback-Buttons: immer nur eine Anfrage gleichzeitig (alle gesperrt, solange eine läuft oder abgegeben wird)
 function syncFbButtons() {
   const has = !!S.feedback, open = fbOpenNums(), done = has && !open.length, fbBtn = $("fb-btn");
-  const off = !!S.live && liveBlocked();   // Live-Gruppenarbeit: nicht verbunden bzw. ein anderes Gerät gibt gerade ab
+  // Live-Gruppenarbeit: nicht verbunden bzw. ein anderes Gerät gibt gerade ab; die Lehrkraft ändert das Blatt gerade (SHEETV)
+  const off = (!!S.live && liveBlocked()) || !!S.sheetEditing;
   fbBtn.disabled = done || S.busyFeedback || S.submitting || off;
   fbBtn.textContent = done ? CK_ALL_DONE : has ? CK_ALL_AGAIN : CK_ALL_FIRST;
   const kinds = kindsNow();
@@ -10035,7 +10382,7 @@ function renderCheckBox(box, i) {
   c0.appendChild(h("p", { class: "ck-note", text: ckNote(f) }));
   if (c.hint) c0.appendChild(markAi(h("div", { class: "ck-hint", id: "ckh-" + n, tabindex: "-1" }, [h("p", { class: "ck-hint-head", text: CK_HINT_HEAD }), h("p", { class: "ck-hint-text", text: c.hint.text })]), "feedback-hint", true));
   else {
-    const off = S.busyFeedback || S.submitting || (!!S.live && liveBlocked());
+    const off = S.busyFeedback || S.submitting || (!!S.live && liveBlocked()) || !!S.sheetEditing;
     const btn = h("button", { type: "button", class: "btn ghost small ck-hint-btn", id: "ckb-" + n, text: CK_HINT_BTN, "aria-label": CK_HINT_BTN + " – Aufgabe " + n, "aria-describedby": "cks-" + n });
     btn.disabled = off;
     btn.addEventListener("click", () => requestHint(i));
@@ -10051,7 +10398,7 @@ function renderFeedbackState() {
   const fbBtn = $("fb-btn"), sub = $("submit-btn"), noAi = fbBlockedNow(), aiSheet = S.sheet.aiFeedback || has;
   fbBtn.classList.toggle("hidden", !aiSheet);
   syncFbButtons();   // Button unten und die Buttons je Aufgabe
-  sub.disabled = S.submitted || (!!S.live && liveBlocked());
+  sub.disabled = S.submitted || (!!S.live && liveBlocked()) || !!S.sheetEditing;   // die Lehrkraft ändert das Blatt gerade (SHEETV)
   $("fin-text").textContent = !aiSheet ? "Zu diesem Feibeitsblatt gibt es kein KI-Feedback. Wenn du alle Aufgaben bearbeitet hast, gib ab." : ckFinText(has, FB_VOLUNTARY);
   $("submit-hint").textContent = (has
     ? "Abgegeben werden beide Fassungen: deine Antworten vom ersten KI-Feedback und deine überarbeiteten Antworten. Alles wird verschlüsselt; nur deine Lehrkraft kann es lesen. "
@@ -10221,7 +10568,7 @@ async function requestFeedback(target) {
     let r;
     try {
       const recipients = (S.sheet.aiRecipients || []).map((x) => x.id);
-      r = await api("POST", "/api/feedback", { body: { code: S.code, answers, recipients, only: targets, v: 2, tries: ckTries(targets) }, timeout: 150000, signal: S.fbAbort.signal });
+      r = await api("POST", "/api/feedback", { body: { code: S.code, answers, recipients, only: targets, v: 2, tries: ckTries(targets), sv: S.sheet.version }, timeout: 150000, signal: S.fbAbort.signal });
     } catch (e) {
       clearTimeout(slow);
       if (run !== S.fbRun || (e instanceof ApiError && e.code === "aborted")) return;
@@ -10255,6 +10602,15 @@ async function requestFeedback(target) {
           ? "dieser Versuch wurde nicht gesendet; frühere automatische Versuche hat der bisherige KI-Dienst möglicherweise schon erhalten."
           : "es wurde nichts gesendet.") + (one ? " Lies bitte den Datenschutzhinweis unten auf dem Feibeitsblatt noch einmal und fordere das Feedback dann erneut an."
           : " Lies bitte den Datenschutzhinweis unter dem Button noch einmal und fordere das Feedback dann erneut an."), "bad");
+        return;
+      }
+      // die Lehrkraft ändert das Blatt gerade bzw. hat es geändert: nichts ging an die KI, nichts gezählt – kein Fehlversuch
+      if (e instanceof ApiError && svBlockedErr(e)) {
+        unlock();
+        if (busySeen) S.fbFails++;
+        renderFeedbackState(); saveDraft();
+        setStatus(st, errMsg(e, "s"), "bad");
+        svAfterErr(e);
         return;
       }
       const msg = e.code === "bad_result" ? "Die Antwort der KI war unvollständig. Bitte versuche es noch einmal."
@@ -10323,7 +10679,7 @@ async function requestHint(i) {
   try {
     const recipients = (S.sheet.aiRecipients || []).map((x) => x.id);
     const r = await api("POST", "/api/feedback", { body: { code: S.code, answers: S.tas.map((_, k) => (k === i ? text : "")), recipients, only: [i + 1], v: 2, mode: "hint",
-      hint: { ok: last.ok.slice() }, tries: S.tas.map((_, k) => (k === i ? ckUsed(rec) : 0)) }, timeout: 120000, signal: S.fbAbort.signal });
+      hint: { ok: last.ok.slice() }, tries: S.tas.map((_, k) => (k === i ? ckUsed(rec) : 0)), sv: S.sheet.version }, timeout: 120000, signal: S.fbAbort.signal });
     if (run !== S.fbRun) return;
     if (!r || typeof r.hint !== "string" || !r.hint.trim()) throw new ApiError("bad_result");
     // die Prüfung kann inzwischen eine neuere sein (Live-Gruppenarbeit): nur ablegen, wenn es noch dieselbe ist
@@ -10343,6 +10699,7 @@ async function requestHint(i) {
       : e instanceof ApiError && e.code === "bad_result" ? "Die Antwort der KI war unvollständig. Bitte versuche es noch einmal."
       : e instanceof ApiError && e.code === "ai_quota" ? MSG.ai_quota.s : errMsg(e, "s");
     setStatus(st, msg, "bad");
+    if (e instanceof ApiError && svBlockedErr(e)) svAfterErr(e);
     const b = $("ckb-" + (i + 1)); if (b && document.activeElement === document.body) { try { b.focus({ preventScroll: true }); } catch (x) { /* egal */ } }
   }
 }
@@ -10365,7 +10722,7 @@ async function sendFirstAttempt() {
   let again = false;
   try {
     const payload = {
-      v: 1, stage: "first", sheetCode: S.code, sheetTitle: S.sheet.title,
+      v: 1, stage: "first", sheetCode: S.code, sheetTitle: S.sheet.title, tids: S.sheet.tids, sv: S.sheet.version,
       person: personOut(S.person),
       answers: S.first.map((a) => ({ first: a, final: null })),   // a = null: zu dieser Aufgabe noch kein KI-Feedback (nichts übermittelt)
       feedback: S.feedback.map(fbOut), feedbackAt: S.feedbackAt, submittedAt: null
@@ -10605,6 +10962,7 @@ async function submitAll() {
     const now = answersNow();   // Antworten und Tippzeiten im selben Moment
     const payload = {
       v: 1, stage: "final", sheetCode: S.code, sheetTitle: S.sheet.title,
+      tids: S.sheet.tids, sv: S.sheet.version,   // zu welchen Aufgaben (feste Kennungen) und welcher Fassung des Blattes die Antworten gehören (SHEETV)
       person: personOut(S.person),
       // Antwortart Foto: final = PHOTO_TEXT, dazu photo = das Foto (JPEG als data:-URL) – nur in der Abgabe, nie im Erstversuch.
       // Aufgaben ohne eigenes KI-Feedback: erste Fassung = abgegebene, feedback[i] null
@@ -10632,7 +10990,7 @@ async function submitAll() {
     } catch (e) { payload.typing = { v: 1, omitted: "error" }; }
     if (S.escape) payload.escape = escPayload(S.escape.rec, escCheck(S.escape.hull));   // Ergebnisse aus dem Escape-Room (ohne Personendaten)
     saveDraft();
-    const r = await sendSealed(payload, (envelope) => ({ code: S.code, envelope, stage: "final", attempt: S.attempt || undefined }));
+    const r = await sendSealed(payload, (envelope) => ({ code: S.code, envelope, stage: "final", attempt: S.attempt || undefined, sv: S.sheet.version }));
     S.submitted = true;
     delDraft(S.draftKey); store.del(LAST_KEY);
     // online gesicherter Zwischenstand dieser Bearbeitung: auf dem Server löschen (best effort), der Zwischenstand-Code gilt nicht mehr
@@ -10688,6 +11046,8 @@ async function submitAll() {
     // … schon abgegeben und abgeschlossen: beim Raum nachfragen – kennt er die Abgabe, zeigen alle Geräte die Abgabe-Ansicht
     else if (e instanceof ApiError && e.code === "final_locked" && S.live) { setStatus(st, LIVE_FINAL_LOCKED, "bad"); liveSend(S.live, { t: "sub", attempt: S.attempt }); }
     else if (e instanceof ApiError && e.code === "final_locked") setStatus(st, FINAL_LOCKED_TEXT, "bad");
+    // die Lehrkraft ändert das Blatt gerade bzw. hat es geändert (SHEETV): Sperre zeigen bzw. die neue Fassung laden – nichts abgegeben
+    else if (e instanceof ApiError && svBlockedErr(e)) { setStatus(st, errMsg(e, "s"), "bad"); svAfterErr(e); }
     else setStatus(st, (e.code === "crypto" ? "Deine Abgabe konnte nicht verschlüsselt werden." : errMsg(e, "s")) +
       (wait ? " Deine Antworten sind noch da." : " Deine Antworten sind noch da – versuche es gleich noch einmal."), "bad");
     if (S.escape && escMailNow(e)) showSubmitEsc();   // Escape-Room-Finale: Abschluss-PDF für die E-Mail an den Betreiber
@@ -10710,7 +11070,7 @@ $("submit-btn").addEventListener("click", submitAll);
  * gefülltes Blatt soll nicht gleich eine ganze Klasse auf den unverschlüsselten E-Mail-Weg schicken. Bewusst ein Knopf statt eines
  * automatischen Downloads (ein Download ohne Klick nach einem Fehler kann der Browser sperren). Die Datei enthält den aktuellen Stand
  * (Antworten, erste Fassung, KI-Feedback) und den Überblick aus dem Raum – nie Tippzeiten. */
-const ESC_NOT_TECHNICAL = new Set(["bad_envelope", "bad_request", "bad_json", "bad_answers", "too_long", "too_large", "final_locked"]);
+const ESC_NOT_TECHNICAL = new Set(["bad_envelope", "bad_request", "bad_json", "bad_answers", "too_long", "too_large", "final_locked", "sheet_editing", "sheet_changed"]);
 // "now" = E-Mail-Weg sofort, "soft" = erst Warten bzw. Lehrkraft, "" = nie (Prüffehler: kürzen bzw. neu laden hilft)
 function escFailKind(e) {
   if (!(e instanceof ApiError)) return "now";
@@ -10765,6 +11125,10 @@ function clearEditor() {
   $("who-name").textContent = ""; $("ed-title").textContent = ""; $("sheet-title").textContent = "";
   $("ed-steps-list").textContent = ""; $("ed-steps-list")._key = "";
   const dcb = $("draft-code"); dcb._seq = (dcb._seq || 0) + 1; dcb.classList.add("hidden"); dcb.textContent = "";   // Zwischenstand-Code der Bearbeitung
+  // Live-Bearbeiten (SHEETV): Abfrage des Stands, Sperre, Hinweis zur neuen Fassung und frühere Antworten gelten nur für den offenen Schreibbereich
+  svStop();
+  const svn = $("sv-note"); svn.classList.add("hidden"); svn.textContent = "";
+  $("sv-orphans").classList.add("hidden"); $("sv-orphans").textContent = "";
 }
 /* Laufende Feedback-Anfrage samt Warten beenden: späte Antworten werden anhand der Lauf-Kennung verworfen */
 function stopFeedbackRun() {
@@ -10790,7 +11154,7 @@ function resetStudent() {
   $("p-live-fail").classList.add("hidden"); setStatus($("p-live-status"), "", "");
   $("done-group").textContent = DONE_GROUP_TEXT;
   Object.assign(S, { code: "", sheet: null, pub: null, person: null, groupMode: false, draftKey: "", first: null, firstTyping: null, ttOptOut: false, ttResend: false, firstSending: null, ttLastRaw: null, feedback: null, feedbackAt: null, feedbackAts: null, checked: null, fbTarget: null, fbMode: "", fbFails: 0, fbUnavailable: "", fbUnavailableDay: "", fbPending: false, submitted: false, submitting: false, busyFeedback: false, ltCache: new Map(), ltConsent: false, ltDeclined: false, attempt: "", firstSent: false, firstSentSig: "", importDraft: null, lastSubmission: null, escPending: null, escape: null, escSoft: null, live: null, fbHold: null,
-    saveCode: "", savedOnlineAt: 0, savedOnlineUntil: 0, importFrom: "", importCode: null });
+    saveCode: "", savedOnlineAt: 0, savedOnlineUntil: 0, importFrom: "", importCode: null, svMarks: null, svOrphans: [], sheetEditing: false });
   PERSON_FIELDS.forEach((id) => { $(id).value = ""; $(id).classList.remove("invalid"); });
   resetMembers();   // Kürzelfelder der Gruppe: wieder ein leeres Feld beim nächsten Öffnen
   $("p-err").textContent = ""; $("start-err").textContent = ""; setStatus($("start-status"), "", "");
@@ -10863,7 +11227,7 @@ function liveConnect(L) {
     const fin = (r) => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
     const timer = setTimeout(() => { if (got) return; fin("fail"); try { ws.close(); } catch (e) { /* egal */ } liveLost(L, gen, 0, false); }, LIVE_INIT_MS);
     L.open = false;
-    try { ws = new WebSocket(liveWsUrl(API, window.location, L.code, L.room)); }
+    try { ws = new WebSocket(liveWsUrl(API, window.location, L.code, L.room, Math.max(S.sheet ? S.sheet.version : 1, L.svWant || 0))); }
     catch (e) { fin("fail"); liveLost(L, gen, 0, false); return; }
     L.ws = ws;
     ws.onmessage = (e) => {
@@ -11006,6 +11370,7 @@ async function liveOnInit(L, m) {
   L.you = String(m.you || ""); L.own.add(L.you); L.n = Number.isInteger(m.n) ? m.n : 1;
   if (!L.meta) L.meta = liveCleanMeta(await liveOpenVal(L, head.meta), cleanGroup);
   L.tasks = Number.isInteger(head.tasks) ? head.tasks : 0;
+  L.sv = svVersion(head.sv);   // Stand des Blattes, zu dem die Werte des Raums gehören (SHEETV)
   L.sub = liveCleanSub(head.sub);
   const hold = (o) => { const out = {}; if (o && typeof o === "object") for (const k of Object.keys(o)) if (Array.isArray(o[k])) out[k] = liveHold(o[k][0], o[k][1], now); return out; };
   L.locks = hold(m.lk); L.claims = hold(m.cl); L.pv = {};
@@ -11025,6 +11390,8 @@ async function liveOnInit(L, m) {
   clearTimeout(L.graceT); L.graceT = 0; clearTimeout(L.retryT); L.retryT = 0;
   livePingSoon(L);
   if (!L.auto) { L.auto = true; return; }   // erstes Verbinden: der Aufrufer öffnet den Schreibbereich bzw. die Abgabe-Ansicht
+  // Die Lehrkraft hat das Blatt geändert (der Raum hat seine Werte schon den neuen Aufgaben zugeordnet): Blatt neu laden, neu aufbauen
+  if (S.live === L && S.sheet && L.sv !== S.sheet.version && !L.sub) { svLiveRebuild(L); return; }
   liveAfterInit(L);
 }
 // Nach dem Wiederverbinden: eigene offene Eingaben abgleichen, Stand übernehmen, Unterbrochenes fortsetzen
@@ -11601,7 +11968,14 @@ async function liveJoin(word, num, still) {
   if (!still() || S.sheet !== sheet) { liveClose(L); return {}; }
   if (r !== "init") { liveClose(L); return { gone: r === "gone", err: r === "gone" ? LIVE_GONE : r === "full" ? LIVE_FULL : LIVE_JOIN_FAIL }; }
   if (!L.meta) { liveClose(L); return { err: LIVE_JOIN_WRONG }; }
-  if (L.tasks !== sheet.tasks.length) { liveClose(L); return { err: LIVE_OTHER_SHEET }; }
+  // Der Raum kennt eine neuere Fassung des Blattes als die gerade geladene (die Lehrkraft hat es eben geändert): Blatt neu laden
+  if (L.sv > sheet.version) {
+    let x = null;
+    try { x = await fetchSheet(code); } catch (e) { x = null; }
+    if (S.live !== L || !still() || S.sheet !== sheet) { if (S.live === L) liveClose(L); return {}; }
+    if (x && x.sheet.version === L.sv) useSheet(x);
+  }
+  if (L.tasks !== S.sheet.tasks.length || L.sv !== S.sheet.version) { liveClose(L); return { err: LIVE_OTHER_SHEET }; }
   S.person = { gruppe: L.meta.gruppe.slice(), klasse: L.meta.klasse };
   liveRemember(L);
   if (L.sub) liveShowDone(L); else liveOpenEditor();
@@ -11681,6 +12055,7 @@ async function liveOpenEditor() {
   const upd = $("esc-updated"); upd.textContent = ""; upd.classList.add("hidden");
   renderDraftCode();
   L.editor = true; L.mine = {}; L.notes = {};
+  S.svOrphans = []; renderOrphans();   // frühere Antworten gibt es nur bei einem Stand auf diesem Gerät (SHEETV)
   liveEditorLabels(true);
   renderPrivacy();
   buildTasks();
@@ -11700,6 +12075,8 @@ async function liveOpenEditor() {
   // meist sendet das Gerät, das das Feedback bekommen hat, gerade selbst)
   clearTimeout(L.firstT);
   L.firstT = setTimeout(() => { L.firstT = 0; if (S.live === L && L.editor && S.feedback && fbtSig(S.feedback) !== S.firstSentSig) sendFirstAttempt(); }, 20000);
+  svStart();   // nach einer neuen Fassung des Blattes fragen; die Sperre der Lehrkraft zeigt die Abfrage (SHEETV)
+  if (sh.editing) svLock(true);
 }
 // „Gruppenarbeit verlassen“: der gemeinsame Stand bleibt; nur dieses Gerät trennt sich und vergisst Zugangswort und Zahlencode
 async function liveLeave() {

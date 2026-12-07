@@ -298,7 +298,6 @@ test("unterricks: importDraftPdf liefert true, sobald der Schreibbereich offen i
     [{ readThrows: "kaputt" }, /^KEIN ZWISCHENSTAND$/],
     [{ readThrows: "escape-bad" }, /^ESC KAPUTT$/],
     [{ read: { kind: "draft", o: { kind: "feibeitsblatt-draft" } } }, /^KEIN ZWISCHENSTAND$/],
-    [{ read: { kind: "draft", o: DRAFT() }, sheet: { tasks: [{}] } }, /andere Anzahl Aufgaben/],
     [{ read: { kind: "draft", o: DRAFT() }, sheet: { tasks: [{}, {}], escape: { id: "raum" } } }, /^ESC NÖTIG$/],
     [{ read: { kind: "draft", o: DRAFT() }, fetchError: Object.assign(new Error("weg"), { code: "not_found" }) }, /^START weg$/],
   ];

@@ -97,7 +97,7 @@ test("draftcode: Angaben im Zwischenstand – Code nur in gültiger Form, Zeitpu
   for (const bad of [null, undefined, {}, { savedAt: AT }, { expiresAt: UNTIL }, { savedAt: UNTIL, expiresAt: AT }, { savedAt: "1", expiresAt: "2" }, { savedAt: 0, expiresAt: UNTIL }])
     assert.equal(D.dcTimes(bad), null, JSON.stringify(bad));
   // im Skript: draftRecord schreibt sie, cleanDraft und openEditor lesen sie nur über dcState
-  assert.ok(body("function draftRecord() {", "\n}\n").includes("...dcOut(S.saveCode, S.savedOnlineAt, S.savedOnlineUntil) };"));
+  assert.ok(body("function draftRecord(keepTyping) {", "\n}\n").includes("...dcOut(S.saveCode, S.savedOnlineAt, S.savedOnlineUntil),"));
   const clean = body("function cleanDraft(o) {", "\n}\n");
   assert.ok(clean.includes("const dc = dcState(o);"));
   assert.ok(clean.includes("saveCode: dc.code, savedOnlineAt: dc.at, savedOnlineUntil: dc.until,"));
@@ -275,7 +275,7 @@ const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/, ATTEMPT_RE = /^[0-9a-f
 function normCode(s) { return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
 class ApiError extends Error { constructor(code, serverMsg, status) { super(code); this.code = code; this.status = status || 0; } }
 const api = async (m, p, opts) => { try { return await server.api(m, p, opts); } catch (e) { throw e instanceof ApiError ? e : new ApiError(e.code || "network", "", e.status); } };
-${blk("BDAY")}${blk("GROUP")}${blk("ESCAPE")}${blk("DRAFTCODE")}${blk("TYPING")}${blk("PHOTO")}${blk("FBTASK")}${blk("CHECK")}
+${blk("BDAY")}${blk("GROUP")}${blk("ESCAPE")}${blk("DRAFTCODE")}${blk("TYPING")}${blk("PHOTO")}${blk("FBTASK")}${blk("SHEETV")}${blk("CHECK")}
 ${fnSrc("function normFb(r) {")}${fnSrc("function cleanDraft(o) {")}
 const busy = () => {}, setStatus = (el, text, kind) => { el.textContent = text; log.push("status:" + kind + ":" + text); }, fmtDT = (t) => "T" + t;
 const showResume = () => log.push("showResume");
@@ -375,12 +375,9 @@ test("draftcode: Startseite – falscher Code, gelöschter oder beschädigter St
     server.put(k.id, sheet, await D.dcSeal(subtle, k.key, rec, rnd), AT);
     await check(server, {}, code8, D.DC_BROKEN, 1);
   }
-  // das Blatt passt nicht (andere Aufgabenzahl) bzw. ist nicht ladbar
+  // das Blatt ist nicht ladbar (eine andere Aufgabenzahl lehnt die Startseite seit dem Live-Bearbeiten nicht mehr ab – openEditor ordnet zu)
   server = fakeServer(); await stored(server, code8, REC());
-  let st = await check(server, { sheet: { tasks: [{}], escape: null } }, code8, "Der Zwischenstand passt nicht zu diesem Feibeitsblatt (andere Anzahl Aufgaben). Bitte frag deine Lehrkraft.", 1);
-  assert.ok(st.log.includes("resetStudent"));
-  server = fakeServer(); await stored(server, code8, REC());
-  await check(server, { fetchError: Object.assign(new Error("weg"), { code: "not_found" }) }, code8, "START not_found", 1);
+  let st = await check(server, { fetchError: Object.assign(new Error("weg"), { code: "not_found" }) }, code8, "START not_found", 1);
   // Finale eines Escape-Rooms ohne Daten aus dem Raum im Stand
   server = fakeServer(); await stored(server, code8, REC());
   await check(server, { sheet: { tasks: [{}, {}], escape: { id: "raum", name: "Raum" } } }, code8, "ESC NÖTIG", 1);
@@ -432,7 +429,7 @@ function fmtCode(c) { c = String(c || ""); return c.length === 6 ? c.slice(0, 3)
 const isGroup = (p) => !!(p && Array.isArray(p.gruppe));
 const personLabel = (p) => (isGroup(p) ? p.gruppe.join(", ") + " · Klasse " + p.klasse : p.vorname + " · " + p.nachname + " · Klasse " + p.klasse);
 const PUBLIC_URL = "https://feibeitsblatt.janrickmer.de/", FB_NOT_DONE = "Anfrage nicht abgeschlossen";
-${block}${blk("FBTASK")}${blk("CHECK")}${blk("PHOTO")}${blk("GAP")}
+${block}${blk("FBTASK")}${blk("SHEETV")}${blk("CHECK")}${blk("PHOTO")}${blk("GAP")}
 ${body("function normFb(r) {", "\n}\n")}
 }
 ${body("function pdfCheckLines(pg, f, checkedText, grey) {", "\n}\n")}
@@ -543,7 +540,7 @@ test("draftcode: im Skript – online nur auf Klick; Reihenfolge auf der Startse
   assert.ok(click.includes('api("PUT", "/api/draft", { body: { id: k.id, code: sheetCode, envelope }, timeout: 60000 })'));   // nur Kennung, Blatt-Code, Umschlag – kein Name, nie der Zwischenstand-Code
   assert.ok(body("async function loadDraftByCode(code8) {", "\n}\n").includes('api("POST", "/api/draft/load", { body: { id: k.id }, timeout: 60000 })'));
   assert.ok(body("function dropOnlineDraft(code8) {", "\n}\n").includes('api("DELETE", "/api/draft", { body: { id: k.id } })).catch('));
-  for (const f of ["function saveDraft() {", "function draftRecord() {", "async function openEditor(fromPerson) {", "function scheduleSave() {"])
+  for (const f of ["function saveDraft() {", "function draftRecord(keepTyping) {", "async function openEditor(fromPerson) {", "function scheduleSave() {"])
     assert.doesNotMatch(body(f, f === "function scheduleSave() {" ? "\n" : "\n}\n"), /api\(|draftKeys|dcSeal|dropOnlineDraft/, f);
   // der Klick: lokal speichern → Code holen/erzeugen → verschlüsseln → PUT → PDF (mit Code nur nach gelungenem Online-Sichern) → Statuszeile
   const order = ["busy(btn, true, DC_BUSY);", "saveDraft();", "if (!S.saveCode) { S.saveCode = dcNew(rand); saveDraft(); }", "const d = Object.assign(draftRecord(), { kind: \"feibeitsblatt-draft\", code: sheetCode, sheetTitle: S.sheet.title, person: personOut(S.person) });",
@@ -581,11 +578,11 @@ test("draftcode: im Skript – online nur auf Klick; Reihenfolge auf der Startse
   // Code zählt der spätere Zeitpunkt des Online-Sicherns) – dann sofort speichern
   assert.ok(ed.includes("const adopted = !!(importCode && importCode.code) && (!S.saveCode || (S.saveCode === importCode.code && importCode.at > S.savedOnlineAt));"));
   assert.ok(ed.includes("if (adopted) { S.saveCode = importCode.code; S.savedOnlineAt = importCode.at; S.savedOnlineUntil = importCode.until; }"));
-  assert.ok(ed.includes("(imported || pendingLost || held || quotaOver || ttChanged || arrived || adopted) && !saveDraft();"));
+  assert.ok(ed.includes("(imported || pendingLost || held || quotaOver || ttChanged || arrived || adopted || svMoved) && !saveDraft();"));
   // Lehrkraft: der Dialog „Feibeitsblatt löschen?“ sagt, dass online gesicherte Zwischenstände mit dem Blatt gelöscht werden
   assert.ok(html.includes('" Auch Zwischenstände, die Schüler:innen zu diesem Feibeitsblatt online gesichert haben, werden dabei gelöscht (ihre Zwischenstand-PDF-Dateien bleiben)." +'));
   // Zurücksetzen: nichts bleibt für das nächste Blatt bzw. die nächste Person stehen
-  assert.ok(body("function resetStudent() {", "\n}\n").includes('saveCode: "", savedOnlineAt: 0, savedOnlineUntil: 0, importFrom: "", importCode: null });'));
+  assert.ok(body("function resetStudent() {", "\n}\n").includes('saveCode: "", savedOnlineAt: 0, savedOnlineUntil: 0, importFrom: "", importCode: null, svMarks: null, svOrphans: [], sheetEditing: false });'));
   assert.ok(body("function clearEditor() {", "\n}\n").includes('dcb.classList.add("hidden"); dcb.textContent = "";'));
 });
 
