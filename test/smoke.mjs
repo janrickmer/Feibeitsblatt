@@ -167,6 +167,7 @@ async function main() {
 
     step = "Mock-KI";
     const { startMockAI, expectedCheck, expectedChecklist, expectedHint, expectedSolution } = await import(pathToFileURL(join(ROOT, "test", "mock-ai.mjs")).href);
+    const { WIPPE_FIXED } = await import(pathToFileURL(join(ROOT, "worker", "ai.js")).href);
     mock = await startMockAI({ port: MOCK_PORT });
     // Erwartete Ergebnisse einer Prüfung gegen die bestätigte Checkliste: Altformat {covered, missing} (ältere Seiten, Anfrage ohne v)
     const NO_CK_NOTE = "Zu dieser Aufgabe hat deine Lehrkraft (noch) keine Checkliste bestätigt – deshalb gibt es hier kein KI-Feedback.";
@@ -944,6 +945,63 @@ async function main() {
       assert.equal((await api("DELETE", "/api/teacher/sheets/" + pc, undefined, { auth })).status, 200);
     }
     ok("Antwortart Foto: {type:\"photo\"} mit Vorschlägen für die Checkliste, nie öffentlich (höchstens 3 je Blatt); Umschläge über 400 KB nur bei Blättern mit Foto-Aufgabe, entschlüsselt unverändert");
+
+    step = "Argumentationswippe";
+    {
+      let r;
+      const WQ = "Sollte das Wahlalter auf 16 Jahre gesenkt werden?";
+      r = await api("POST", "/api/teacher/sheets", { title: "Smoke: Wippe", tasks: [
+        { text: "Sammle Argumente zur Urteilsfrage und lege sie auf die Wippe.", solution: "- Wippe-Vorschlag-Marker", answer: { type: "wippe", q: WQ, extra: "weg" } },
+        { text: "Bewerte die Urteilsfrage.", solution: "- Sachurteil\n- Werturteil" }] }, { auth });
+      assert.equal(r.status, 200, r.text);
+      const wc = r.json.code, wPath = "/api/teacher/sheets/" + wc + "/checklist";
+      expectErr(await api("POST", "/api/teacher/sheets", { tasks: [{ text: "W", answer: { type: "wippe", q: "" } }] }, { auth }), 400, "bad_request");   // ohne Urteilsfrage
+      r = await api("GET", "/api/sheet/" + wc);
+      assert.deepEqual(r.json.sheet.tasks.map((t) => t.answer), [{ type: "wippe", q: WQ }, { type: "text" }]);
+      assert.deepEqual([r.json.sheet.aiFeedback, r.json.sheet.aiTasks], [true, [1]]);   // die Wippe hat feste Punkte – KI-Feedback auch ohne bestätigte Checkliste
+      assert.equal(/Wippe-Vorschlag-Marker|"extra"/.test(r.text), false);
+      // Prüfung: die Zahl je Seite zählt der Server, die KI bekommt nur Seite und Argument – nie das Gewicht
+      const wa = "Pro (+3): Mehr Mitbestimmung für Jugendliche\nPro (+1): Frühe Bindung an die Demokratie\nContra (\u22122): Fehlende Reife auf der falschen Seite";
+      mock.reset();
+      r = await api("POST", "/api/feedback", { code: wc, answers: [wa, ""], only: [1], v: 2 }); feedbackCount++;
+      assert.equal(r.status, 200, r.text);
+      assert.deepEqual(r.json.results, [{ kind: "list", points: WIPPE_FIXED, ok: [true, false, false], ai: true }, null]);
+      assert.equal(mock.state.requests.length, 1);
+      const wu = mock.state.requests[0].messages[1].content;
+      assert.ok(wu.includes("Argumentationswippe zur Urteilsfrage:\n<<<\n" + WQ + "\n>>>"), wu);
+      assert.ok(wu.includes("Pro: Mehr Mitbestimmung für Jugendliche\nPro: Frühe Bindung an die Demokratie\nContra: Fehlende Reife auf der falschen Seite"), wu);
+      assert.equal(/\([+\u2212-][123]\)|Gewicht \d|\+3|\u22122/.test(wu), false, "keine Gewichte an die KI");
+      // Hinweise: Einfärbung muss zu den festen (und eigenen) Punkten passen
+      expectErr(await api("POST", "/api/feedback", { code: wc, answers: [wa, ""], v: 2, mode: "hint", only: [1], hint: { ok: [true, false] } }), 409, "checklist_changed");
+      r = await api("POST", "/api/feedback", { code: wc, answers: [wa, ""], v: 2, mode: "hint", only: [1], hint: { ok: [true, false, false] } }); feedbackCount++;
+      assert.equal(r.status, 200, r.text); assert.equal(r.json.hint, expectedHint([true, false, false]));
+      // Checkliste: zur Wippe höchstens 5 eigene Punkte (drei feste kommen dazu); öffentlich mit wippe:true
+      r = await api("GET", wPath, undefined, { auth });
+      assert.deepEqual([r.json.checklist, r.json.aiFeedback, r.json.ckTasks], [null, true, [1, 2]]);
+      expectErr(await api("PUT", wPath, { ai: false, tasks: [{ n: 1, points: ["a1", "a2", "a3", "a4", "a5", "a6"] }] }, { auth }), 400, "bad_request", "Aufgabe 1: höchstens 5 eigene Punkte.");
+      r = await api("PUT", wPath, { ai: false, tasks: [{ n: 1, points: ["Du nennst die Mitbestimmung."] }, { n: 2, points: ["Du fällst ein Werturteil."] }] }, { auth });
+      assert.equal(r.status, 200, r.text);
+      r = await api("GET", "/api/sheet/" + wc + "/checklist");
+      assert.equal(r.status, 200, r.text);
+      assert.deepEqual(r.json.tasks.map((t) => [t.n, t.points, t.wippe === true]), [[1, ["Du nennst die Mitbestimmung."], true], [2, ["Du fällst ein Werturteil."], false]]);
+      assert.equal(Object.hasOwn(r.json.tasks[1], "wippe"), false);
+      r = await api("GET", "/api/sheet/" + wc);
+      assert.deepEqual(r.json.sheet.aiTasks, [1, 2]);
+      r = await api("POST", "/api/feedback", { code: wc, answers: [wa, ""], only: [1], v: 2 }); feedbackCount++;
+      assert.deepEqual(r.json.results[0], { kind: "list", points: WIPPE_FIXED.concat(["Du nennst die Mitbestimmung."]), ok: [true, false, false, true], ai: true });
+      // Abgabe mit dem Bild der Wippe (JPEG als data:-URL wie ein Foto): Umschläge über 400 KB auch bei Blättern mit Wippe
+      const img = "data:image/jpeg;base64,/9j/" + b64(crypto.getRandomValues(new Uint8Array(60000))).repeat(5).slice(0, 4 * 90000);
+      const wPayload = { v: 1, stage: "final", sheetCode: wc, person: { vorname: "Wim", nachname: "Pe", geburtsdatum: "--05-06", klasse: "9c" },
+        answers: [{ first: wa, final: wa, photo: img, wippe: true }, { first: "Bewertung-Marker", final: "Bewertung-Marker" }], submittedAt: new Date().toISOString() };
+      const wEnv = await makeEnvelope(sheetPub.publicKey, wPayload);
+      assert.ok(JSON.stringify(wEnv).length > 400 * 1024);
+      r = await api("POST", "/api/submit", { code: wc, envelope: wEnv }); submitCount++;
+      assert.equal(r.status, 200, r.text);
+      r = await api("GET", "/api/teacher/sheets/" + wc + "/submissions", undefined, { auth });
+      assert.deepEqual(await openEnvelope(privateKey, r.json.submissions[0].envelope), wPayload);
+      assert.equal((await api("DELETE", "/api/teacher/sheets/" + wc, undefined, { auth })).status, 200);
+    }
+    ok("Argumentationswippe: {type:\"wippe\", q}; KI-Feedback auch ohne Checkliste – die Zahl je Seite zählt der Server, die KI bekommt Seite und Argument ohne Gewicht; Hinweise; höchstens 5 eigene Punkte, öffentlich mit wippe:true; Abgabe mit Bild über 400 KB");
 
     step = "Online-Zwischenstand";
     {
