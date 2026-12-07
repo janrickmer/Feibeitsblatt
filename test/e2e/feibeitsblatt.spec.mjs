@@ -5318,7 +5318,7 @@ test("7s Antwortart Foto: Lehrkraft legt eine Foto-Aufgabe an (mit Vorschlägen 
   await tp.fill("#b-title", "Plakat-Galerie");
   await tp.fill("#bq-1", "Fotografiere dein Kunstwerk so, dass alles zu sehen ist.");
   await tp.fill("#bs-1", "Das ganze Kunstwerk ist zu sehen");
-  expect(await tp.$$eval("#bt-1 option", (l) => l.map((o) => [o.value, o.textContent]))).toEqual([["text", "Textfeld (Vorgabe)"], ["table", "Tabelle"], ["map", "Weltkarten-Zuordnung"], ["photo", "Foto oder Zeichnung"], ["gap", "Lückentext"]]);
+  expect(await tp.$$eval("#bt-1 option", (l) => l.map((o) => [o.value, o.textContent]))).toEqual([["text", "Textfeld (Vorgabe)"], ["table", "Tabelle"], ["map", "Weltkarten-Zuordnung"], ["photo", "Foto oder Zeichnung"], ["gap", "Lückentext"], ["wippe", "Argumentationswippe"]]);
   await bEdit(tp, 1, "ans"); await tp.selectOption("#bt-1", "photo");
   await expect(tp.locator("#bs-1")).toBeVisible();   // Vorschläge für die Checkliste auch bei einer Foto-Aufgabe (seit 03.12.2026; für die Lösungs-PDF)
   await expect(tp.locator("#b-rows > tr").nth(0).locator(".nosol")).toHaveText("Foto oder Zeichnung: Beschreiben Sie, was auf dem Bild zu sehen sein soll. Die Punkte stehen in der Lösungs-PDF; das Bild selbst geht nie an eine KI, ein KI-Feedback gibt es dazu nicht.");

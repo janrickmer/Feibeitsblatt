@@ -19,9 +19,13 @@ Arbeitsblatt zum Ausdrucken herunterladen – mit Schreiblinien und einem QR-Cod
 Schüler:innen selbst abhaken, ob ihre Antworten die Erwartungen erfüllen. Unter dem Material einer Aufgabe lassen sich
 YouTube-Videos einbetten: Die Schüler:innen laden ein Video erst mit einem eigenen Klick (vorher lädt die Seite nichts von YouTube),
 auf dem analogen Arbeitsblatt führt ein QR-Code zum Video. Statt eines Textes kann die Antwort auch eine Tabelle, eine
-Weltkarten-Zuordnung, ein Lückentext oder ein **Foto bzw. eine Zeichnung** sein (z. B. ein Foto vom eigenen Plakat oder ein Schaubild, das die
+Weltkarten-Zuordnung, ein Lückentext, eine **Argumentationswippe** oder ein **Foto bzw. eine Zeichnung** sein (z. B. ein Foto vom eigenen Plakat oder ein Schaubild, das die
 Schüler:innen am Tablet direkt im Feibeitsblatt zeichnen – der Browser verkleinert das Bild und gibt es nur verschlüsselt mit der
-Abgabe an Sie, nie an eine KI). Ein Feibeitsblatt kann auch das Finale eines
+Abgabe an Sie, nie an eine KI). Für Stunden, in denen die Schüler:innen eine Frage abwägen und bewerten sollen, legt
+„+ Argumentationswippe hinzufügen“ zwei verbundene Aufgaben an: eine **Argumentationswippe** (Argumente sammeln, der Pro- oder
+Contra-Seite zuordnen und gewichten – wie die Argumentationswippe in Unterricks, hier in Einzelarbeit) und eine
+**Bewertungsaufgabe** mit einem Infokasten zum Operator „bewerten“ und einer Waage als Miniatur (siehe
+[Argumentationswippe und Bewertung](#argumentationswippe-und-bewertung)). Ein Feibeitsblatt kann auch das Finale eines
 Escape-Rooms der Reihe sein: Dann kommen die Schüler:innen über den Link am Ende des Escape-Rooms (oder dessen
 Überblick-PDF) mit ihren Angaben und Ergebnissen aus dem Raum an (siehe [Lehrkraft, Schritt 8](#so-arbeiten-sie-als-lehrkraft)).
 Wer nicht fertig wird, klickt auf **„Zwischenstand sichern (online und als PDF-Datei)“**: Der Stand wird verschlüsselt
@@ -224,6 +228,19 @@ und auf der Seite „Impressum & Datenschutz“ (Link unten auf jeder Seite, sie
    stimmt, sagt nur das KI-Feedback: Jede Lücke ist ein Punkt, grün oder rot. Es gibt drei Prüfungen („Du hast noch zwei
    Versuche.“); nach der dritten steht bei den rot markierten Lücken das richtige Wort. Die Lösungen bekommt der Browser sonst erst
    nach der Abgabe (in der Lösungs-PDF). Keine Tippzeit-Messung, keine Rechtschreibprüfung.
+   **Argumentationswippe:** Über der Wippe steht die Urteilsfrage. Ins Feld „Dein Argument“ schreibt man ein Argument, wählt
+   unter „Gewicht“ aus, wie stark es ist – +1 bis +3 für Pro-Argumente (sprechen dafür), −1 bis −3 für Contra-Argumente
+   (sprechen dagegen) –, und klickt auf „Zur Wippe hinzufügen“. Die Grafik zeigt alle Argumente in ihren Zonen und neigt sich
+   zur schwereren Seite (darunter in Worten, z. B. „Die Wippe neigt sich zur Pro-Seite (Überhang +3).“); die Listen „Pro-Argumente“
+   und „Contra-Argumente“ darunter haben je Argument „Ändern“ und „Entfernen“. Höchstens 24 Argumente mit je 300 Zeichen. Mit
+   „Argumentationswippe als Bilddatei herunterladen“ speichert man die Wippe als PNG. Beim KI-Feedback zählt Feibeitsblatt selbst,
+   ob auf jeder Seite mindestens zwei Argumente liegen; die KI prüft nur, ob jedes Argument auf der passenden Seite liegt – sie
+   bekommt die Argumente nur mit ihrer Seite, **nie die Gewichte**: Die persönliche Gewichtung wird nicht bewertet. Bei der
+   Abgabe macht der Browser aus der Wippe ein Bild (JPEG); es geht verschlüsselt mit der Abgabe an die Lehrkraft und steht in
+   der Lösungs-PDF. Eine Musterlösung gibt es zur Wippe nicht. Keine Tippzeit-Messung, keine Rechtschreibprüfung. In der
+   Live-Gruppenarbeit sehen alle Geräte dieselbe Wippe: Jedes hinzugefügte, geänderte oder entfernte Argument erscheint sofort
+   auf den anderen Geräten. Ändern zwei Geräte die Wippe fast gleichzeitig, gilt die zuerst angekommene Änderung; das andere
+   Gerät sagt „Jemand aus eurer Gruppe hat diese Aufgabe inzwischen geändert – deine letzte Eingabe wurde nicht übernommen.“
 5. **Rechtschreibung und Grammatik prüfen.** Unter jedem Antwortfeld gibt es diesen kleinen Button. Beim ersten Klick
    erklärt ein Dialog, dass der Text an LanguageTool (Learneo, Inc., USA) geht und dass man den Dienst laut Anbieter nur
    nutzen darf, wenn man mindestens 18 ist oder 16 bzw. 17 und die Eltern es erlaubt haben. Wer das bestätigt („Trifft
@@ -242,8 +259,8 @@ und auf der Seite „Impressum & Datenschutz“ (Link unten auf jeder Seite, sie
    des eigenen Textes dient. Das Antwortfeld selbst bleibt unverändert – Verbesserungen tippen die Schüler:innen
    selbst ein.
 6. **KI um ein Feedback bitten.** Am Ende des Blattes steht der Button „KI um ein Feedback bitten“. KI-Feedback gibt es zu
-   Text- und Tabellenaufgaben, zu denen die Lehrkraft die Checkliste bestätigt hat, und immer zu Lückentexten – nie zu
-   Weltkarten-Zuordnungen und Fotos bzw. Zeichnungen. Hat das Feibeitsblatt mindestens zwei solche Aufgaben, steht außerdem
+   Text- und Tabellenaufgaben, zu denen die Lehrkraft die Checkliste bestätigt hat, und immer zu Lückentexten und
+   Argumentationswippen – nie zu Weltkarten-Zuordnungen und Fotos bzw. Zeichnungen. Hat das Feibeitsblatt mindestens zwei solche Aufgaben, steht außerdem
    unter jeder davon – rechts in der Zeile von „Rechtschreibung und Grammatik prüfen“, bei Tabellen in einer eigenen Zeile – der
    kleine Button **„KI-Feedback nur zu dieser Aufgabe“** (bei nur einer solchen Aufgabe fehlt er, er wäre dasselbe wie der Button
    unten). Er schickt nur die Antwort zu dieser einen Aufgabe an die KI; ist das Feld noch leer, sagt die Seite „Schreibe zuerst
@@ -324,8 +341,10 @@ und auf der Seite „Impressum & Datenschutz“ (Link unten auf jeder Seite, sie
    **Die Lösungs-PDF** (`Feibeitsblatt-Loesungen-<Code>-<Datum>.pdf`, mehrere Seiten) erklärt oben ihren Aufbau und enthält
    je Aufgabe die Infokästen davor, „Aufgabe n“, die **Aufgabenstellung fett**, die abgegebene Antwort **grau hinterlegt**
    (Foto bzw. Zeichnung als Bild), einen **blauen Kasten** „Checkliste deiner Lehrkraft – das sollte eine gute Antwort
-   enthalten:“ (nicht bei Lückentext und Weltkarte) und einen **grünen Kasten** „Musterlösung – so hätte eine Antwort aussehen
-   können:“ (beim Lückentext der Text mit den Lösungswörtern, bei der Weltkarte „Bezeichnung → Land“). Danach folgen
+   enthalten:“ (nicht bei Lückentext und Weltkarte; bei der Argumentationswippe die drei festen Punkte und die eigenen der
+   Lehrkraft) und einen **grünen Kasten** „Musterlösung – so hätte eine Antwort aussehen
+   können:“ (beim Lückentext der Text mit den Lösungswörtern, bei der Weltkarte „Bezeichnung → Land“, bei der
+   Argumentationswippe keiner – die Antwort ist dort das Bild der Wippe). Danach folgen
    „Informationen zur Sachlage“, ein **oranger Kasten** „Fachbegriffe“, bei einem Escape-Room-Finale der Überblick aus dem Raum
    und zuletzt der **„Anhang: Material zu den Aufgaben“** – das Material als Text mit anklickbaren Links, die Links der
    YouTube-Videos, die Bilder und jede Seite der angehängten PDF-Dateien. Die erste Fassung und die Tippzeiten stehen nie darin,
@@ -574,7 +593,9 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    analogen Arbeitsblatt und in den PDF-Dateien der Schüler:innen (Lösungs-PDF, Zwischenstand-PDF) – jeweils als farbige
    Fläche an ihrer Stelle.
    **Antwortart:** Mit dem Stift am Antwortfeld wählen Sie unter „Antwortart“ je Aufgabe, wie die Schüler:innen antworten: **Textfeld** (Vorgabe),
-   **Tabelle**, **Weltkarten-Zuordnung**, **Foto oder Zeichnung** oder **Lückentext**. Bei der Tabelle tragen Sie die Spaltenüberschriften ein (eine je Zeile
+   **Tabelle**, **Weltkarten-Zuordnung**, **Foto oder Zeichnung**, **Lückentext** oder **Argumentationswippe** (mit der Urteilsfrage;
+   meist legen Sie sie zusammen mit der Bewertungsaufgabe über „+ Argumentationswippe hinzufügen“ an, siehe
+   [Argumentationswippe und Bewertung](#argumentationswippe-und-bewertung)). Bei der Tabelle tragen Sie die Spaltenüberschriften ein (eine je Zeile
    oder durch „;“ getrennt, höchstens 8 mit je 60 Zeichen) und die Zahl der vorgegebenen Zeilen (1 bis 30); eine
    Vorschau zeigt den Tabellenkopf. Darunter können Sie in einem Raster **Vorgaben** eintragen (optional, je Zelle
    höchstens 200 Zeichen, zusammen höchstens 3.000): Was dort steht, sehen die Schüler:innen schon in ihrer Tabelle – grau
@@ -880,6 +901,52 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    [Schritt 8](#schritt-8-ki-feedback-einrichten)), „Passwort ändern“ (die Abgaben bleiben lesbar) und „Abmelden“. Fehlt eine Löschfrist, warnt die
    Übersicht in Rot; sonst nennt sie den Betreiber und die Frist. Unter der Tabelle zeigt die Übersicht, wie viel Speicher Bilder und PDF-Dateien aller
    Feibeitsblätter zusammen belegen (höchstens 200 MB).
+
+### Argumentationswippe und Bewertung
+
+Für Stunden, in denen die Schüler:innen eine Frage abwägen und dann bewerten sollen (Wunsch der Lehrkraft vom 07.12.2026). Im
+Blatt-Editor unter den Aufgaben öffnet **„+ Argumentationswippe hinzufügen“** ein kleines Feld für die **Urteilsfrage** (höchstens
+240 Zeichen, z. B. „Ist das Bundesverfassungsgericht zu mächtig?“); „Wippe und Bewertung anlegen“ setzt ans Ende des Blattes
+(leere Aufgaben am Ende weichen) **zwei Aufgaben und einen Infokasten** – alles vorausgefüllt und mit den Stiften änderbar;
+weitere Aufgaben davor oder dahinter sind möglich, höchstens drei Wippen je Blatt:
+
+1. **Die Argumentationswippe** (Antwortart „Argumentationswippe“): „Sammle Argumente zur Urteilsfrage „…“ und lege sie auf deine
+   Argumentationswippe: Pro-Argumente sprechen dafür, Contra-Argumente dagegen. Gewichte jedes Argument von 1 (schwach) bis 3
+   (sehr stark) und lege auf jede Seite mindestens zwei Argumente.“ Die Wippe sieht aus wie die Argumentationswippe in
+   Unterricks (sechs Zonen von +3 bis −3, die Grafik neigt sich zur schwereren Seite), hier für die Einzelarbeit (oder live in
+   der Gruppe). **KI-Feedback gibt es immer, auch ohne bestätigte Checkliste**, mit drei festen Punkten: „Auf der Pro-Seite
+   deiner Wippe liegen mindestens zwei Argumente.“ und „Auf der Contra-Seite deiner Wippe liegen mindestens zwei Argumente.“ –
+   beide zählt der Server selbst, ohne KI – sowie „Jedes Argument liegt auf der passenden Seite: Pro-Argumente sprechen dafür,
+   Contra-Argumente dagegen.“ – das beurteilt die KI. Sie bekommt dafür die Urteilsfrage und die Argumente **nur mit ihrer
+   Seite, nie mit ihrem Gewicht**; die persönliche Gewichtung bewertet niemand. In der Checkliste können Sie bis zu fünf eigene
+   Punkte ergänzen (z. B. ein Argument, das nicht fehlen sollte); die festen stehen davor. **Eine Musterlösung gibt es nicht.**
+   Bei der Abgabe macht der Browser aus der Wippe ein Bild (JPEG, höchstens 160 KB); es kommt verschlüsselt mit der Abgabe zu
+   Ihnen (in den Details unter der Antwort, zum Vergrößern und mit „Argumentationswippe herunterladen“) und steht in der Lösungs-PDF der Schüler:innen
+   und in der Lösungs-PDF der Übersicht. Passt die Abgabe mit Bild nicht in den Umschlag, geht sie ohne Bild – die Argumente
+   stehen dann als Text darin. Auf dem analogen Arbeitsblatt steht eine leere Tabelle mit den Spalten „Pro-Argumente (Gewicht +1
+   bis +3)“ und „Contra-Argumente (Gewicht −1 bis −3)“.
+2. **Ein blauer Infokasten** „So bewertest du eine Frage (Operator „bewerten“)“ vor der Bewertungsaufgabe: was „bewerten“ nach
+   der Operatorenliste des Landes Hessen heißt (wie „beurteilen“, aber zusätzlich die eigenen Maßstäbe begründet darlegen – eine
+   Bewertung verbindet also ein Sachurteil mit einem Werturteil), der Aufbau einer Bewertung (Einleitung, Kriterien, Abwägung,
+   Sachurteil, Werturteil, Fazit), was ein Sachurteil und was ein Werturteil ist, Tipps (beide Urteile sprachlich trennen, die
+   Wippe als Plan nutzen, auf das stärkste Gegenargument eingehen, Fachbegriffe und Belege, ein abwägendes Urteil muss eindeutig
+   bleiben) und zuletzt, was anders wäre, wenn der Operator „beurteilen“ hieße (dann genügte das Sachurteil). Grundlage: die
+   Operatorenliste für das Landesabitur 2027 (Fachbereich II, Stand 1. August 2025;
+   <https://kultus.hessen.de/sites/kultus.hessen.de/files/2026-08/la27-operatoren-deutsch-musik-sport-fbii.pdf>) und das
+   Kerncurriculum für die gymnasiale Oberstufe Politik und Wirtschaft (Stand 21.04.2026; Sach- und Werturteil verschränken,
+   Kategorien wie Legitimität und Effizienz). Prüfen Sie den Text vor dem Einsatz, besonders in der Sekundarstufe I.
+3. **Die Bewertungsaufgabe** (Textfeld): „Bewerte die Urteilsfrage „…“ in einem zusammenhängenden Text. Stütze dich auf die
+   Argumente deiner Argumentationswippe und gehe so vor, wie es im Infokasten „So bewertest du eine Frage“ beschrieben ist.“ Als
+   **Miniatur** steht rechts eine Waage (eine eigene Zeichnung des Feibeitsblatts, hochgeladen wie ein Bild; Sie können sie
+   entfernen oder ersetzen). Die **Vorschläge für die Checkliste** nennen die Bestandteile einer Bewertung: Einleitung mit
+   Urteilsfrage, Kriterien, Pro- und Contra-Argumente mit Belegen, Gewichtung, begründetes Sachurteil, offengelegte Wertmaßstäbe
+   und begründetes Werturteil, klares Fazit. Wie bei jeder Textaufgabe gibt es KI-Feedback erst, wenn Sie die Checkliste
+   bestätigt haben (mit Claude über Unterricks oder von Hand; der Editor ist mit diesen Vorschlägen vorausgefüllt); die
+   Musterlösung schreibt Claude wie gewohnt.
+
+Die Bewertungsaufgabe ist eine gewöhnliche Textaufgabe: Sie hängt technisch nicht an der Wippe – Sie können sie verschieben,
+ändern oder löschen, und eine Wippe geht auch allein (Antwortart „Argumentationswippe“ unter dem Stift am Antwortfeld). Die
+Präsentations-Wippe in Unterricks (Live-Präsentation für die ganze Klasse) bleibt davon unberührt.
 
 ## Einrichtung (einmalig)
 
@@ -1600,7 +1667,8 @@ der Cloudflare-Dokumentation prüfen); und die Fragen zu Art. 26/28 DSGVO für D
   Hinweis unter dem Button sagen das. Wer ohne vorherige Anfrage ohne KI-Feedback abgibt, dessen Antworten gehen an keine KI.
   Der Server leitet **Aufgabenstellungen und den Text des Materials (jeweils als reinen Text ohne Link-Adressen), Ihre
   Checkliste, Ihre Vorschläge für die Checkliste und die Antworten** an den ersten KI-Anbieter weiter – nur für die geprüften Aufgaben,
-  beim Lückentext statt der Checkliste Ihre Lösungen, bei den Hinweisen auch die Jahrgangsstufe –, dazu als Zusammenhang Titel
+  beim Lückentext statt der Checkliste Ihre Lösungen, bei der Argumentationswippe die Urteilsfrage und die Argumente nur mit
+  ihrer Seite (Pro oder Contra), nie mit ihrem Gewicht, bei den Hinweisen auch die Jahrgangsstufe –, dazu als Zusammenhang Titel
   und reinen Text der Infokästen des Blattes (Inhalte der Lehrkraft, keine Daten der Schüler:innen). Lücken, die er ohne KI
   entscheiden kann, entscheidet er selbst; geht dann gar nichts an die KI, fragt er keine. Nur wenn der erste Anbieter
   ausgelastet ist, sein Tageskontingent aufgebraucht hat, nicht antwortet, einen Serverfehler meldet, die Anfrage als zu lang
@@ -1660,6 +1728,11 @@ der Cloudflare-Dokumentation prüfen); und die Fragen zu Art. 26/28 DSGVO für D
   `https://www.youtube-nocookie.com` und Bilder nur von der eigenen Seite – so kann vor dem Klick auch versehentlich nichts
   von YouTube geladen werden. Manche Browser bauen beim Überfahren eines Links von sich aus schon eine Verbindung zu dessen
   Server auf („Seiten vorab laden“); das gilt für jeden Link, auch im Material, und liegt außerhalb der Seite.
+- **Argumentationswippe:** Die Argumente samt Gewicht sind eine Antwort wie ein Text (Zwischenstand, Zwischenstand-PDF,
+  Erstversuch und Abgabe als Zeilen „Pro (+2): …“ bzw. „Contra (−1): …“). An die KI gehen nur Seite und Argument – das
+  Gewicht nie. Erst bei der Abgabe zeichnet der Browser die Wippe als Bild (JPEG) und legt es verschlüsselt in die Abgabe;
+  es enthält nur, was in den Zeilen steht (Urteilsfrage, Argumente, Gewichte). Die Datenschutzhinweise der Schüler:innen
+  bleiben deshalb unverändert (es sind ihre Antworten, die schon genannt sind).
 - **Fotos (Antwortart Foto):** Das Foto nimmt die Seite nur über die Dateiauswahl des Browsers entgegen (keine
   Kamera-Freigabe für die Seite – `Permissions-Policy: camera=()` bleibt). Der Browser verkleinert es auf dem Gerät und
   zeichnet es dabei neu (canvas → JPEG), Zusatzangaben wie Aufnahmeort, Kamera und Aufnahmezeit (EXIF) entfallen. Bis zur
@@ -1712,7 +1785,7 @@ der Cloudflare-Dokumentation prüfen); und die Fragen zu Art. 26/28 DSGVO für D
 ### Tippzeiten
 
 Wie im Feiditor misst die Seite beim Schreiben je Zeichen, wie viel Zeit seit dem vorangehenden Zeichen vergangen ist –
-in Textfeldern und Tabellenzellen, nie bei der Weltkarten-Zuordnung, beim Foto und im Lückentext. Festgehalten wird je Zeichen nur ein Wert: 0 bis 70
+in Textfeldern und Tabellenzellen, nie bei der Weltkarten-Zuordnung, beim Foto, im Lückentext und in der Argumentationswippe. Festgehalten wird je Zeichen nur ein Wert: 0 bis 70
 Millisekunden (aufgerundet), „mehr als 70 Millisekunden oder erstes Zeichen“, „eingefügt“ (aus der Zwischenablage, seit dem
 02.12.2026) oder „ohne Messung“ (Zeilenumbrüche und anderer Leerraum außer Leerzeichen, ältere Stände); Leerzeichen werden seit dem
 02.12.2026 wie Zeichen gemessen. Längere Pausen und Uhrzeiten werden nicht gespeichert. Entstehen mehrere Zeichen in einem Zug (Wortvorschlag,
@@ -2179,6 +2252,7 @@ Limits sind Angaben Dritter, Stand Oktober 2026 – bitte in der Groq-Konsole pr
 | Tabelle (Antwortart) | 1–8 Spalten mit je 60 Zeichen Überschrift, 1–30 Zeilen; die ganze Tabelle als Text höchstens 8000 Zeichen |
 | Weltkarten-Zuordnung (Antwortart) | 1–40 Karten je Aufgabe (Bezeichnung 120, Hinweis 400 Zeichen, ein Bild – zählt nicht zu den 5 Bildern), je Karte 1–10 richtige Länder, je Blatt höchstens 400 richtige Länder zusammen |
 | Lückentext (Antwortart) | 1–40 Lücken, Text samt Lösungen höchstens 4000 Zeichen, je Lösung bzw. Wort 80 Zeichen; ohne Vorgaben je Lücke höchstens 5 weitere richtige Wörter, mit Bausteinen höchstens 20 Ablenker |
+| Argumentationswippe | höchstens 3 je Blatt; je Wippe höchstens 24 Argumente mit je 300 Zeichen, Urteilsfrage höchstens 240 Zeichen; zur Checkliste höchstens 5 eigene Punkte (dazu 3 feste); das Bild bei der Abgabe höchstens 160 KB (JPEG) – die verschlüsselte Abgabe darf bei Blättern mit Wippe bis 1000 KB groß sein (sonst 400 KB); passt sie dann noch nicht, geht sie ohne die Bilder der Wippen |
 | Foto (Antwortart) | höchstens 3 Foto-Aufgaben je Blatt; je Foto längste Seite 1280 Pixel und höchstens 200 KB als JPEG (alle Fotos einer Abgabe zusammen höchstens 400 KB, bei drei Foto-Aufgaben also je etwa 133 KB) – der Browser verkleinert selbst; die verschlüsselte Abgabe darf bei Blättern mit Foto-Aufgabe bis 1000 KB groß sein (sonst 400 KB) |
 | Antwort je Aufgabe / alle Antworten zusammen | 8000 / 40 000 Zeichen (die Seite zeigt ab 7000 Zeichen einen Zähler) |
 | KI-Feedback je Aufgabe | bis zu 5 Prüfungen (beim Lückentext 3, danach werden die richtigen Wörter vorgesagt), nach jeder einmal ausführlichere Hinweise (höchstens 5 Sätze bzw. 900 Zeichen); gezählt nur im Browser (je Gerät und Angaben) |
