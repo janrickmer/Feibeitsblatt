@@ -118,6 +118,11 @@ export const LIMITS = {
   // sein (sonst envelopeBytes). Passt in den Request-Body (bodyBytes) und mit final_env in eine D1-Zeile (≤ 2 MB).
   photoTasks: 3,
   photoEnvelopeBytes: 1000 * 1024,
+  // Argumentationswippe (Wunsch der Lehrkraft vom 07.12.2026): Urteilsfrage (Zeichen), Argumente je Wippe und Zeichen je Argument (die Textform
+  // passt so in eine Antwort: 24 × „Contra (−3): “ + 300 < answer), Wippen je Blatt. Bei der Abgabe steckt je Wippe ein Bild (JPEG) im
+  // verschlüsselten Umschlag – Blätter mit Wippe dürfen deshalb wie Foto-Blätter bis photoEnvelopeBytes groß abgeben.
+  wippeQuestion: 240, wippeArgs: 24, wippeArg: 300, wippeTasks: 3,
+  wippeCheckPoints: 5,             // eigene Punkte der Checkliste zu einer Wippe – dazu kommen drei feste (zusammen ≤ checkPoints)
   // Automatische Löschfrist für Abgaben und Erstversuche in Tagen (settings `privacy`)
   retentionMin: 7, retentionMax: 365, retentionDefault: 30,
   // Checkliste (von der Lehrkraft bestätigt; Grundlage des KI-Feedbacks, steht in der Lösungs-PDF, über den QR-Code öffentlich): Punkte
@@ -317,6 +322,8 @@ export function validateSheetInput(body, now = Date.now()) {
   // Fotos stecken in der verschlüsselten Abgabe: mehr Foto-Aufgaben passten nicht in einen Umschlag (LIMITS.photoEnvelopeBytes)
   if (tasks.filter((t) => t.answer && t.answer.type === "photo").length > LIMITS.photoTasks)
     throw new InputError("Höchstens " + LIMITS.photoTasks + " Aufgaben mit der Antwortart Foto je Feibeitsblatt.");
+  if (tasks.filter((t) => t.answer && t.answer.type === "wippe").length > LIMITS.wippeTasks)
+    throw new InputError("Höchstens " + LIMITS.wippeTasks + " Argumentationswippen je Feibeitsblatt.");
   return { title, tasks, escape: validateEscapeSpec(body.escape) };
 }
 
@@ -432,7 +439,11 @@ export const escapeOut = (id, name) => (typeof id === "string" && ESCAPE_ID_RE.t
  *   "free": sie finden die Wörter selbst – Wörter mit gleicher Bedeutung gelten ebenfalls (das beurteilt die KI). Die Lösungen sehen
  *   Schüler:innen nie (publicAnswer); geprüft wird nur über das KI-Feedback (KI-Feedback gibt es immer, auch ohne Auftrag).
  * {type:"photo"} – die Antwort ist ein Foto (im Browser verkleinert, als JPEG nur im verschlüsselten Umschlag der Abgabe; höchstens
- *   LIMITS.photoTasks je Blatt). Keine weiteren Felder (die Aufgabenstellung sagt, was fotografiert werden soll). */
+ *   LIMITS.photoTasks je Blatt). Keine weiteren Felder (die Aufgabenstellung sagt, was fotografiert werden soll).
+ * {type:"wippe", q} – Argumentationswippe (Wunsch der Lehrkraft vom 07.12.2026): q = Urteilsfrage (einzeilig, ≤ wippeQuestion). Die
+ *   Schüler:innen tragen Argumente ein und gewichten jedes (Pro +1…+3, Contra −1…−3); Textform je Zeile „Pro (+2): Argument“ bzw.
+ *   „Contra (−1): Argument“ (wippeArgs/wippeArg). KI-Feedback gibt es immer: die festen Punkte WIPPE_FIXED (zwei Argumente je Seite – zählt der
+ *   Server selbst –, passende Seite – beurteilt die KI, ohne die Gewichte zu sehen) und die Punkte der bestätigten Checkliste. Keine Musterlösung. */
 export const ITEM_ID_RE = /^[a-z0-9-]{1,40}$/;
 export const COUNTRY_ID_RE = /^\d{3}$/;
 // Antwortarten, die nie an die KI gehen: kein KI-Feedback (die Weltkarte hat auch keine Vorschläge für die Checkliste – solution wird "")
@@ -519,6 +530,13 @@ export function validateAnswerSpec(raw, n) {
   if (!isObj(raw)) throw bad();
   if (raw.type === "text") return null;
   if (raw.type === "photo") return { type: "photo" };   // unbekannte Felder entfallen
+  if (raw.type === "wippe") {
+    if (typeof raw.q !== "string" || raw.q.length > LIMITS.wippeQuestion * 4) throw bad("Bitte die Urteilsfrage der Argumentationswippe eintragen.");
+    const q = oneLine(raw.q);
+    if (!q) throw bad("Bitte die Urteilsfrage der Argumentationswippe eintragen.");
+    if (q.length > LIMITS.wippeQuestion) throw bad("Die Urteilsfrage ist zu lang (höchstens " + LIMITS.wippeQuestion + " Zeichen).");
+    return { type: "wippe", q };
+  }
   if (raw.type === "gap") return validateGap(raw, bad);
   if (raw.type === "table") {
     const cols = raw.columns;
@@ -582,7 +600,7 @@ export function validateAnswerSpec(raw, n) {
     });
     return { type: "map", map: "world", items };
   }
-  throw bad("Unbekannte Antwortart (möglich: Textfeld, Tabelle, Weltkarten-Zuordnung, Foto, Lückentext).");
+  throw bad("Unbekannte Antwortart (möglich: Textfeld, Tabelle, Weltkarten-Zuordnung, Foto, Lückentext, Argumentationswippe).");
 }
 // Prüfwert einer Zuordnung: SHA-256 (hex) von „Code|Karten-Kennung|Länder-Kennung“ – der Browser vergleicht den angeklickten Staat
 export const mapCheck = (code, itemId, countryId) => sha256Hex(code + "|" + itemId + "|" + countryId);
@@ -617,8 +635,11 @@ export function gapOut(a, full) {
     .filter(Boolean).sort((x, y) => x.localeCompare(y, "de") || (x < y ? -1 : x > y ? 1 : 0));
   return o;
 }
+// Argumentationswippe aus D1 (defensiv): nur die Urteilsfrage – für Lehrkraft und Schüler:innen gleich (es gibt keine Lösung)
+const wippeOut = (a) => { const q = oneLine(typeof a.q === "string" ? a.q : "").slice(0, LIMITS.wippeQuestion); return q ? { type: "wippe", q } : { type: "text" }; };
 export function teacherAnswer(a) {
   if (isObj(a) && a.type === "photo") return { type: "photo" };
+  if (isObj(a) && a.type === "wippe") return wippeOut(a);
   if (isObj(a) && a.type === "gap") return gapOut(a, true);
   if (!isObj(a) || (a.type !== "table" && a.type !== "map")) return { type: "text" };
   if (a.type === "table") {
@@ -637,6 +658,7 @@ export function teacherAnswer(a) {
 }
 export async function publicAnswer(a, code, cardIds) {
   if (isObj(a) && a.type === "photo") return { type: "photo" };
+  if (isObj(a) && a.type === "wippe") return wippeOut(a);
   if (isObj(a) && a.type === "gap") return gapOut(a, false);
   if (!isObj(a) || (a.type !== "table" && a.type !== "map")) return { type: "text" };
   if (a.type === "table") return teacherAnswer(a);
@@ -1053,7 +1075,8 @@ export const DELETE_OLDER_SQL = "DELETE FROM submissions WHERE received_at<?1 AN
  * Jahrgangsstufe der Lerngruppe (1–13; nur, wenn angegeben – für die Sprache der KI bei Hinweisen und Lösungsteil). Die bestätigte
  * Checkliste ist die Grundlage des KI-Feedbacks, steht in der Lösungs-PDF und ist über den QR-Code für alle mit dem Link sichtbar. */
 export const isGrade = (g) => Number.isInteger(g) && g >= LIMITS.gradeMin && g <= LIMITS.gradeMax;
-export function validateChecklist(raw, taskCount) {
+// small = Nummern der Aufgaben mit Argumentationswippe (dort höchstens LIMITS.wippeCheckPoints eigene Punkte – drei feste kommen dazu)
+export function validateChecklist(raw, taskCount, small = null) {
   const bad = () => new InputError("Die Checkliste hat ein ungültiges Format.");
   if (!isObj(raw) || (raw.ai != null && typeof raw.ai !== "boolean")) throw bad();
   if (raw.grade != null && !isGrade(raw.grade)) throw new InputError("Bitte wählen Sie eine Jahrgangsstufe zwischen " + LIMITS.gradeMin + " und " + LIMITS.gradeMax + ".");
@@ -1064,7 +1087,8 @@ export function validateChecklist(raw, taskCount) {
     if (!isObj(t) || !Number.isInteger(t.n) || t.n < 1 || t.n > taskCount || byN.has(t.n)) throw bad();
     const pts = t.points == null ? [] : t.points;
     if (!Array.isArray(pts)) throw bad();
-    const tooMany = () => new InputError("Aufgabe " + t.n + ": höchstens " + LIMITS.checkPoints + " Punkte.");
+    const max = small && small.has(t.n) ? LIMITS.wippeCheckPoints : LIMITS.checkPoints;
+    const tooMany = () => new InputError("Aufgabe " + t.n + ": höchstens " + max + (max < LIMITS.checkPoints ? " eigene" : "") + " Punkte.");
     const tooLong = () => new InputError("Aufgabe " + t.n + ": Ein Punkt ist zu lang (höchstens " + LIMITS.checkPoint + " Zeichen).");
     if (pts.length > 6 * LIMITS.checkPoints) throw tooMany();   // vor dem Bereinigen (10 ms CPU)
     const seen = new Set(), out = [];
@@ -1078,7 +1102,7 @@ export function validateChecklist(raw, taskCount) {
       if (seen.has(k)) continue;
       seen.add(k); out.push(s);
     }
-    if (out.length > LIMITS.checkPoints) throw tooMany();
+    if (out.length > max) throw tooMany();
     byN.set(t.n, out);
   }
   return { ai: raw.ai === true, ...byClaude(raw), ...(isGrade(raw.grade) ? { grade: raw.grade } : {}), tasks: Array.from({ length: taskCount }, (_, i) => ({ n: i + 1, points: byN.get(i + 1) || [] })) };

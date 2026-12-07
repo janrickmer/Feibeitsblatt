@@ -73,12 +73,12 @@ test("gap: Texte für Schüler:innen und Lehrkraft (du- bzw. Sie-Form, keine Tip
 });
 
 test("gap: im Skript – Lückentext ohne Tippzeiten, mit Einfügesperre, KI-Feedback auch ohne Auftrag (Checkliste wie der Server), Knopf je Aufgabe", () => {
-  assert.match(html, /const NO_TYPING_KINDS = new Set\(\["map", "photo", "gap"\]\);/);
-  assert.match(html, /const TT_UNTYPED = \["map", "photo", "gap"\];/);
+  assert.match(html, /const NO_TYPING_KINDS = new Set\(\["map", "photo", "gap", "wippe"\]\);/);
+  assert.match(html, /const TT_UNTYPED = \["map", "photo", "gap", "wippe"\];/);
   assert.match(html, /const NO_AI_KINDS = new Set\(\["map", "photo"\]\);/);
   assert.match(html, /textarea\.tcell:not\(\.measure\), input\.ginput"\)/);
   assert.match(html, /const ckWants = \(t\) => cleanAnswer\(t && t\.answer\)\.type === "gap" \|\|/);
-  assert.match(html, /\(isText \|\| spec\.type === "table" \|\| spec\.type === "gap"\) && S\.sheet\.aiTasks\.includes\(n\)/);
+  assert.match(html, /\(isText \|\| spec\.type === "table" \|\| spec\.type === "gap" \|\| spec\.type === "wippe"\) && S\.sheet\.aiTasks\.includes\(n\)/);
   assert.match(html, /else if \(spec\.type === "gap"\) ta = gapWidget\(i, spec, pe\);/);
-  assert.match(html, /else if \(t\._kind === "gap"\) \{ if \(t\.value !== text\) t\._apply\(text\); \}/);   // Live: ohne Neuaufbau
+  assert.match(html, /else if \(t\._kind === "gap" \|\| t\._kind === "wippe"\) \{ if \(t\.value !== text\) t\._apply\(text\); \}/);   // Live: ohne Neuaufbau
 });

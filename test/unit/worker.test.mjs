@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import worker from "../../worker/index.js";
 import { startMockAI, expectedCheck, expectedChecklist, expectedHint, expectedSolution, mockAIBinding, parsePrompt } from "../mock-ai.mjs";
 import { RATE, LIMITS, cleanFileName, sha256Hex, bucketOf, sealSecret, REPLACE_WINDOW_MS } from "../../worker/lib.js";
-import { nextUtcMidnight, TTL, CHECK_SYSTEM, HINT_SYSTEM, SOLUTION_SYSTEM, CHECKLIST_SYSTEM, buildCheckMessages, NO_SOLUTION_NOTE } from "../../worker/ai.js";
+import { nextUtcMidnight, TTL, CHECK_SYSTEM, HINT_SYSTEM, SOLUTION_SYSTEM, CHECKLIST_SYSTEM, buildCheckMessages, NO_SOLUTION_NOTE, WIPPE_FIXED } from "../../worker/ai.js";
 import { makePng } from "../png.mjs";
 import { createTeacher, makeEnvelope, openEnvelope, openPrivateKey, deriveTeacherKeys, b64 } from "../smoke.mjs";
 import { installWebSocketPair, fakeLiveNamespace } from "../live-fake.mjs";
@@ -1111,6 +1111,77 @@ test("Lückentext: KI-Feedback immer (ohne Checkliste) – Eindeutiges entscheid
     r = await call("GET", "/api/sheet/" + c);
     assert.deepEqual(r.json.sheet.aiTasks, [1, 2, 3]);
   } finally { Math.random = rnd; }
+  assert.equal((await call("DELETE", "/api/teacher/sheets/" + c, { auth })).status, 200);
+});
+
+test("Argumentationswippe: KI-Feedback immer (feste Punkte) – zwei Argumente je Seite zählt der Server, die passende Seite beurteilt die KI ohne die Gewichte; eigene Punkte der Checkliste dahinter (höchstens 5); Hinweise; große Abgaben wie bei Foto-Blättern", async () => {
+  const Q = "Ist das Bundesverfassungsgericht zu mächtig?";
+  const wTasks = [
+    { text: "Sammle Argumente auf deiner Wippe.", solution: "", answer: { type: "wippe", q: Q, extra: 1 } },
+    { text: "Bewerte die Urteilsfrage.", solution: "Du fällst ein Werturteil." },
+  ];
+  let r = await call("POST", "/api/teacher/sheets", { auth, body: { title: "Wippe", tasks: wTasks } });
+  assert.equal(r.status, 200, r.text);
+  const c = r.json.code, ip = "203.0.113.215";
+  const fb = (answers, extra = {}) => call("POST", "/api/feedback", { body: { code: c, answers, v: 2, ...extra }, ip });
+  // öffentlich: die Urteilsfrage, KI-Feedback zur Wippe auch ohne Checkliste; die Bewertungsaufgabe erst mit bestätigten Punkten
+  r = await call("GET", "/api/sheet/" + c);
+  assert.deepEqual(r.json.sheet.tasks.map((t) => t.answer), [{ type: "wippe", q: Q }, { type: "text" }]);
+  assert.deepEqual([r.json.sheet.aiFeedback, r.json.sheet.aiTasks], [true, [1]]);
+  r = await call("GET", "/api/teacher/sheets/" + c, { auth });
+  assert.deepEqual(r.json.sheet.tasks[0].answer, { type: "wippe", q: Q });
+  r = await call("GET", "/api/teacher/sheets/" + c + "/checklist", { auth });
+  assert.deepEqual(r.json.ckTasks, [1, 2]);
+  // Notlösung (KI des Feibeitsblatts): Punkte nur zur Bewertungsaufgabe
+  mock.reset();
+  r = await call("POST", "/api/teacher/sheets/" + c + "/checklist", { auth, body: {} });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.json.draft.tasks.map((t) => t.points.length > 0), [false, true]);
+  // eine Seite mit einem, die andere mit zwei Argumenten; die Gewichte gehen nie an die KI
+  const a = "Pro (+3): Es kann Gesetze für nichtig erklären.\nContra (−2): Seine Richter werden vom Parlament gewählt.\nContra (−1): Es schützt die Grundrechte.";
+  mock.reset();
+  r = await fb([a, ""], { only: [1] });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.json, { ok: true, v: 2, results: [{ kind: "list", points: WIPPE_FIXED, ok: [false, true, true], ai: true }, null],
+    aiGenerated: true, digitalSourceType: AI_SOURCE });
+  assert.equal(mock.state.requests.length, 1);
+  const u = mock.state.requests[0].messages[1].content;
+  assert.ok(u.includes("Argumentationswippe zur Urteilsfrage:\n<<<\n" + Q + "\n>>>"), u);
+  assert.ok(u.includes("<<<\nPro: Es kann Gesetze für nichtig erklären.\nContra: Seine Richter werden vom Parlament gewählt.\nContra: Es schützt die Grundrechte.\n>>>"), u);
+  assert.equal(/\(\+3\)|\(−2\)|\(−1\)|mindestens zwei Argumente/.test(u), false, "keine Gewichte und keine Zählpunkte an die KI");
+  // ein Argument auf der falschen Seite (die Mock-KI erkennt „falsche Seite“)
+  r = await fb(["Pro (+1): Eins.\nPro (+2): Liegt auf der falschen Seite.\nContra (−1): Drei.\nContra (−3): Vier.", ""], { only: [1] });
+  assert.deepEqual(r.json.results[0], { kind: "list", points: WIPPE_FIXED, ok: [true, true, false], ai: true });
+  // eigene Punkte der Checkliste: höchstens 5 zur Wippe, sie kommen hinter die festen
+  const six = Array.from({ length: 6 }, (_, k) => "Du nennst Punkt " + k + ".");
+  r = await call("PUT", "/api/teacher/sheets/" + c + "/checklist", { auth, body: { ai: false, tasks: [{ n: 1, points: six }, { n: 2, points: ["Du nennst die Grundrechte."] }] } });
+  assert.equal(r.status, 400); assert.equal(r.json.error, "Aufgabe 1: höchstens 5 eigene Punkte.");
+  await confirmChecklist(c, [["Du nennst die Grundrechte."], ["Du nennst die Grundrechte."]]);
+  r = await fb([a, "Die Grundrechte sind wichtig."]);
+  assert.deepEqual(r.json.results, [{ kind: "list", points: WIPPE_FIXED.concat("Du nennst die Grundrechte."), ok: [false, true, true, true], ai: true },
+    { kind: "list", points: ["Du nennst die Grundrechte."], ok: [true], ai: true }]);
+  r = await call("GET", "/api/sheet/" + c);
+  assert.deepEqual(r.json.sheet.aiTasks, [1, 2]);
+  // Hinweise: alle Punkte samt der festen; die Zahl muss stimmen
+  mock.reset();
+  r = await fb([a, ""], { mode: "hint", only: [1], hint: { ok: [false, true, true, true] } });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.json, { ok: true, v: 2, hint: expectedHint([false, true, true, true]), aiGenerated: true, digitalSourceType: AI_SOURCE });
+  const h = mock.state.requests[0].messages[1].content;
+  assert.ok(h.includes("1. noch nicht erfüllt (rot)\n2. erfüllt (grün)\n3. erfüllt (grün)\n4. erfüllt (grün)"), h);
+  assert.equal(/\(\+3\)|\(−2\)/.test(h), false);
+  r = await fb([a, ""], { mode: "hint", only: [1], hint: { ok: [false, true, true] } });
+  assert.equal(r.status, 409); assert.equal(r.json.code, "checklist_changed");
+  // höchstens 3 Wippen je Blatt
+  r = await call("POST", "/api/teacher/sheets", { auth, body: { tasks: Array.from({ length: 4 }, () => ({ text: "Wippe", answer: { type: "wippe", q: Q } })) } });
+  assert.equal(r.status, 400); assert.equal(r.json.error, "Höchstens 3 Argumentationswippen je Feibeitsblatt.");
+  // Abgabe mit Bild der Wippe: wie bei Foto-Blättern bis LIMITS.photoEnvelopeBytes
+  const img = "data:image/jpeg;base64,/9j/" + "A".repeat(4 * 110000);
+  const envelope = await makeEnvelope(T.publicKey, { v: 1, stage: "final", sheetCode: c, person: { vorname: "Ida", nachname: "Wi", geburtsdatum: "--03-04", klasse: "9a" },
+    answers: [{ first: a, final: a, photo: img, wippe: true }, { first: "", final: "" }] });
+  assert.ok(JSON.stringify(envelope).length > LIMITS.envelopeBytes);
+  r = await call("POST", "/api/submit", { body: { code: c, envelope }, ip });
+  assert.equal(r.status, 200, r.text);
   assert.equal((await call("DELETE", "/api/teacher/sheets/" + c, { auth })).status, 200);
 });
 

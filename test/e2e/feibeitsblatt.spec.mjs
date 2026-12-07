@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { inflateSync, deflateSync } from "node:zlib";
 import { createHash, pbkdf2Sync, hkdfSync, createDecipheriv } from "node:crypto";
 import { expectedChecklist, expectedCheck, expectedHint, expectedSolution, parsePrompt } from "../mock-ai.mjs";
+import { WIPPE_FIXED } from "../../worker/ai.js";
 import jsQR from "jsqr";
 import { deriveTeacherKeys, makeEnvelope, openPrivateKey, openEnvelope, deriveLiveKeys, openLive } from "../smoke.mjs";
 import { makePng } from "../png.mjs";
@@ -5317,7 +5318,7 @@ test("7s Antwortart Foto: Lehrkraft legt eine Foto-Aufgabe an (mit Vorschlägen 
   await tp.fill("#b-title", "Plakat-Galerie");
   await tp.fill("#bq-1", "Fotografiere dein Kunstwerk so, dass alles zu sehen ist.");
   await tp.fill("#bs-1", "Das ganze Kunstwerk ist zu sehen");
-  expect(await tp.$$eval("#bt-1 option", (l) => l.map((o) => [o.value, o.textContent]))).toEqual([["text", "Textfeld (Vorgabe)"], ["table", "Tabelle"], ["map", "Weltkarten-Zuordnung"], ["photo", "Foto oder Zeichnung"], ["gap", "Lückentext"]]);
+  expect(await tp.$$eval("#bt-1 option", (l) => l.map((o) => [o.value, o.textContent]))).toEqual([["text", "Textfeld (Vorgabe)"], ["table", "Tabelle"], ["map", "Weltkarten-Zuordnung"], ["photo", "Foto oder Zeichnung"], ["gap", "Lückentext"], ["wippe", "Argumentationswippe"]]);
   await bEdit(tp, 1, "ans"); await tp.selectOption("#bt-1", "photo");
   await expect(tp.locator("#bs-1")).toBeVisible();   // Vorschläge für die Checkliste auch bei einer Foto-Aufgabe (seit 03.12.2026; für die Lösungs-PDF)
   await expect(tp.locator("#b-rows > tr").nth(0).locator(".nosol")).toHaveText("Foto oder Zeichnung: Beschreiben Sie, was auf dem Bild zu sehen sein soll. Die Punkte stehen in der Lösungs-PDF; das Bild selbst geht nie an eine KI, ein KI-Feedback gibt es dazu nicht.");
@@ -10708,6 +10709,178 @@ test("7z Live-Bearbeiten: Lehrkraft ändert ein veröffentlichtes Blatt, währen
   await expect(tp.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");
   await closePage(t);
 });
+/* ---------- Argumentationswippe mit Bewertungsaufgabe (Block WIPPE) ---------- */
+const WQ = "Ist das Bundesverfassungsgericht zu mächtig?";
+const W_TASK = "Sammle Argumente zur Urteilsfrage „" + WQ + "“ und lege sie auf deine Argumentationswippe: Pro-Argumente sprechen dafür, " +
+  "Contra-Argumente dagegen. Gewichte jedes Argument von 1 (schwach) bis 3 (sehr stark) und lege auf jede Seite mindestens zwei Argumente.";
+const W_JUDGE = "Bewerte die Urteilsfrage „" + WQ + "“ in einem zusammenhängenden Text. Stütze dich auf die Argumente deiner " +
+  "Argumentationswippe und gehe so vor, wie es im Infokasten „So bewertest du eine Frage“ beschrieben ist.";
+test("7wa Argumentationswippe: „+ Argumentationswippe hinzufügen“ legt Wippe, Infokasten „bewerten“ und Bewertungsaufgabe (Vorschläge, Waage als Miniatur) an; die Schüler:in sammelt, gewichtet, ändert Argumente (Grafik neigt sich, Bilddatei); das KI-Feedback zählt je Seite selbst und fragt die KI nur nach der passenden Seite – ohne Gewichte; die Abgabe trägt ein Bild der Wippe (Lehrkraft, Lösungs-PDF mit festen Punkten, ohne Musterlösung); Notfall-PDF, Vorlage", async ({ browser, request }) => {
+  const shots = process.env.WIPPE_SHOTS_OUT;   // WIPPE_SHOTS_OUT=<Ordner>: Bildschirmfotos (Blatt-Editor, Schüler:in, Lehrkraft) und die Lösungs-PDF
+  if (shots) await mkdir(shots, { recursive: true });
+  const t = await openPage(browser);
+  const tp = t.page;
+  await teacherLogin(tp, PW);
+  await tp.click("#t-new");
+  await tp.fill("#b-title", "Bundesverfassungsgericht");
+  await tp.fill("#bq-1", "Erkläre, was das Bundesverfassungsgericht prüft.");
+  await tp.fill("#bs-1", "nennt die Normenkontrolle");
+  // die Wippe: Urteilsfrage fehlt → Meldung; dann zwei Aufgaben samt Infokasten am Ende, die leeren Zeilen 2 und 3 verschwinden
+  await tp.click("#b-add-wippe");
+  await expect(tp.locator("#b-add-wippe")).toHaveAttribute("aria-expanded", "true");
+  await expect(tp.locator("#b-wippe-q")).toBeFocused();
+  await tp.click("#b-wippe-go");
+  await expect(tp.locator("#b-wippe-err")).toHaveText("Bitte tragen Sie die Urteilsfrage ein.");
+  await tp.fill("#b-wippe-q", WQ);
+  await tp.press("#b-wippe-q", "Enter");
+  await expect(tp.locator("#b-pub-status")).toHaveText("Argumentationswippe und Bewertungsaufgabe angelegt – Sie können alles mit den Stiften ändern.");
+  await expect(tp.locator("#b-wippe-panel")).toBeHidden();
+  await expect(tp.locator("#b-rows > tr.btask")).toHaveCount(3);
+  await expect(tp.locator("#b-rows > tr.bbox-row")).toHaveCount(1);
+  const rows = tp.locator("#b-rows > tr");
+  expect(await rows.evaluateAll((l) => l.map((r) => (r.classList.contains("bbox-row") ? "box" : "task")))).toEqual(["task", "task", "box", "task"]);
+  const r2 = tp.locator("#b-rows > tr.btask").nth(1), r3 = tp.locator("#b-rows > tr.btask").nth(2);
+  await expect(r2.locator(".bsec-q .bp-text")).toHaveText(W_TASK);
+  await expect(r2.locator(".bsec-ans .wippe-q b")).toHaveText(WQ);
+  await expect(r2.locator(".bsec-ans .wippe-svg")).toHaveCount(1);
+  await expect(r2.locator(".nosol")).toContainText("Argumentationswippe: Die KI prüft immer, ob auf jeder Seite mindestens zwei Argumente liegen");
+  await expect(tp.locator("#bt-2")).toHaveValue("wippe");
+  await expect(tp.locator("#bw-2")).toHaveValue(WQ);
+  await expect(tp.locator("#b-rows > tr.bbox-row .bp-tbox")).toContainText("So bewertest du eine Frage (Operator „bewerten“)");
+  await expect(tp.locator("#b-rows > tr.bbox-row .bp-tbox")).toContainText("Hieße der Operator „beurteilen“,");
+  await expect(r3.locator(".bsec-q .bp-text")).toHaveText(W_JUDGE);
+  await expect(r3.locator(".bp-thumbs img")).toHaveCount(1);   // Waage als Miniatur
+  await expect(tp.locator("#bs-3")).toHaveValue(/^Du nennst in der Einleitung die Urteilsfrage und worum es geht\.\n.*\nDu beantwortest die Urteilsfrage in einem klaren Fazit\.$/s);
+  if (shots) await tp.locator("#b-sheet").screenshot({ path: join(shots, "7wa-editor.png") });
+  await clickGen(tp);
+  await expect(tp.locator("#b-result")).toBeVisible({ timeout: 60_000 });
+  const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
+  let pub = await (await request.get("/api/sheet/" + code)).json();
+  expect(pub.sheet.tasks[1].answer).toEqual({ type: "wippe", q: WQ });
+  expect(pub.sheet.tasks[2].images).toHaveLength(1);
+  expect(pub.sheet.tasks[2].images[0]).toMatchObject({ mode: "thumb", alt: "Waage: Zwei Seiten werden gegeneinander abgewogen – die schwerere Seite sinkt." });
+  expect(pub.sheet.tasks[2].before[0].title).toBe("So bewertest du eine Frage (Operator „bewerten“)");
+  expect(pub.sheet.aiTasks).toEqual([2]);   // die Wippe hat immer KI-Feedback (feste Punkte); Text erst mit bestätigter Checkliste
+  // Checkliste: zur Wippe die festen Punkte (nur Anzeige) und höchstens fünf eigene
+  await expect(tp.locator("#ck-fixed-2 li")).toHaveText(WIPPE_FIXED);
+  await confirmChecklist(tp);
+  pub = await (await request.get("/api/sheet/" + code)).json();
+  expect(pub.sheet.aiTasks).toEqual([1, 2, 3]);
+  await tp.click("#b-res-back");
+  await expect(tp.locator("#t-sel-code")).toHaveText(shown);
+  await expect(tp.locator("#t-sel-tasks .ansinfo")).toContainText("Antwortart: Argumentationswippe");
+  await expect(tp.locator("#t-sel-tasks .ansinfo b")).toHaveText(WQ);
+
+  // Schüler:in
+  const s = await openPage(browser);
+  const { page } = s;
+  await enterCode(page, shown);
+  await fillPerson(page, { vorname: "Mia", nachname: "Ko", geb: "--02-03", klasse: "10c" });
+  await expect(page.locator("#sheet-meta")).toContainText("Bei einer Argumentationswippe sammelst du Argumente, legst sie auf die Pro- oder Contra-Seite und gewichtest sie.");
+  await expect(page.locator("#tb-1 .tbox-title")).toHaveText("So bewertest du eine Frage (Operator „bewerten“)");
+  await expect(page.locator("#t-3 .task-thumbs img")).toHaveCount(1);
+  await expect(page.locator("#a-2 .wippe-q b")).toHaveText(WQ);
+  await expect(page.locator("#wt-2")).toHaveText("Noch keine Argumente auf deiner Wippe.");
+  await page.click("#a-2 .wippe-add");
+  await expect(page.locator("#we-2")).toHaveText("Bitte schreibe zuerst dein Argument.");
+  await page.fill("#wa-2", "Es kann Gesetze für nichtig erklären.");
+  await page.click("#a-2 .wippe-add");
+  await expect(page.locator("#we-2")).toHaveText("Bitte wähle aus, wie stark dein Argument ist (−3 bis +3).");
+  const addArg = async (text, w) => { await page.fill("#wa-2", text); await page.selectOption("#ww-2", String(w)); await page.click("#a-2 .wippe-add"); await expect(page.locator("#wa-2")).toHaveValue(""); };
+  await page.selectOption("#ww-2", "3");
+  await page.click("#a-2 .wippe-add");
+  await expect(page.locator("#a-2 .wippe-stat")).toHaveText("Dein Argument liegt jetzt auf der Wippe (+3).");
+  await addArg("Seine Richter werden von Bundestag und Bundesrat gewählt.", -2);
+  await addArg("Es schützt die Grundrechte.", -1);
+  await expect(page.locator("#wt-2")).toHaveText("Die Wippe ist ausgeglichen. Pro: 1 Argument · Contra: 2 Argumente.");
+  await expect(page.locator("#a-2 .wippe-svg")).toHaveAttribute("data-tilt", "even");
+  await expect(page.locator("#a-2 .wippe-svg .wippe-block")).toHaveCount(3);
+  await expect(page.locator("#a-2 .wippe-col.pro .wippe-t")).toHaveText(["Es kann Gesetze für nichtig erklären."]);
+  await expect(page.locator("#a-2 .wippe-col.contra .wippe-t")).toHaveText(["Seine Richter werden von Bundestag und Bundesrat gewählt.", "Es schützt die Grundrechte."]);
+  // ändern: das Pro-Argument von +3 auf +2 (Formular gefüllt, „Änderung speichern“)
+  await page.getByRole("button", { name: "Argument ändern: Es kann Gesetze für nichtig erklären." }).click();
+  await expect(page.locator("#wa-2")).toBeFocused();
+  await expect(page.locator("#wa-2")).toHaveValue("Es kann Gesetze für nichtig erklären.");
+  await expect(page.locator("#a-2 .wippe-add")).toHaveText("Änderung speichern");
+  await page.selectOption("#ww-2", "2");
+  await page.click("#a-2 .wippe-add");
+  await expect(page.locator("#a-2 .wippe-stat")).toHaveText("Das Argument wurde geändert.");
+  await expect(page.locator("#wt-2")).toHaveText("Die Wippe neigt sich zur Contra-Seite (Überhang −1). Pro: 1 Argument · Contra: 2 Argumente.");
+  await expect(page.locator("#a-2 .wippe-svg")).toHaveAttribute("data-tilt", "contra");
+  const W1 = "Pro (+2): Es kann Gesetze für nichtig erklären.\nContra (−2): Seine Richter werden von Bundestag und Bundesrat gewählt.\nContra (−1): Es schützt die Grundrechte.";
+  await page.waitForTimeout(700);
+  let stored = await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith("feibeitsblatt:draft:")); return JSON.parse(localStorage.getItem(k)).answers; });
+  expect(stored[1]).toBe(W1);
+  // KI-Feedback nur zur Wippe: die Zahl je Seite zählt der Server, die KI sieht nur die Seiten – nie die Gewichte
+  await mockReset();
+  await page.click("#fbt-btn-2");
+  await confirmDialog(page, "KI-Feedback zu Aufgabe 2 anfordern?");
+  await expect(page.locator("#fb-2")).toBeVisible({ timeout: 60_000 });
+  const prompt = (await mockRequests("check"))[0].messages.map((m) => m.content).join("\n");
+  expect(prompt).toContain("Argumentationswippe zur Urteilsfrage:\n<<<\n" + WQ + "\n>>>");
+  expect(prompt).toContain("<<<\nPro: Es kann Gesetze für nichtig erklären.\nContra: Seine Richter werden von Bundestag und Bundesrat gewählt.\nContra: Es schützt die Grundrechte.\n>>>");
+  expect(prompt).not.toMatch(/\(\+2\)|\(−2\)|\(−1\)/);   // keine Gewichte
+  expect(prompt).not.toContain(WIPPE_FIXED[0]); expect(prompt).not.toContain(WIPPE_FIXED[1]);   // die Zahl je Seite zählt der Server selbst
+  expect(await checkOf(page, 2)).toMatchObject({ head: "Checkliste deiner Lehrkraft – Prüfung 1 von 5",
+    items: [[false, WIPPE_FIXED[0], "Fehlt noch: "], [true, WIPPE_FIXED[1], "Erfüllt: "], [true, WIPPE_FIXED[2], "Erfüllt: "]] });
+  await addArg("Es ist an das Grundgesetz gebunden.", 1);
+  await expect(page.locator("#wt-2")).toHaveText("Die Wippe ist ausgeglichen. Pro: 2 Argumente · Contra: 2 Argumente.");
+  await page.fill("#a-3", "Aus fachlicher Sicht ist das Gericht wirksam kontrolliert. Für mich persönlich wiegt der Schutz der Grundrechte schwerer, weil mir Freiheit wichtig ist. Fazit: Es ist nicht zu mächtig.");
+  if (shots) await page.locator("#t-2").screenshot({ path: join(shots, "7wa-schueler.png") });
+  // Bilddatei der Wippe
+  const [wdl] = await Promise.all([page.waitForEvent("download"), page.click("#a-2 .wippe-dl")]);
+  expect(wdl.suggestedFilename()).toBe("Argumentationswippe-Ist-das-Bundesverfassungsgericht-zu-machtig.png");
+  expect((await readFile(await wdl.path())).subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  // Neuladen: die Wippe kommt wieder
+  await page.waitForTimeout(700);
+  await page.reload();
+  await page.click("#resume-btn");
+  await expect(page.locator("#screen-editor")).toHaveClass(/active/);
+  await expect(page.locator("#a-2 .wippe-col.pro .wippe-t")).toHaveText(["Es kann Gesetze für nichtig erklären.", "Es ist an das Grundgesetz gebunden."]);
+  await expect(page.locator("#fb-2")).toBeVisible();
+  await submit(page);
+  const { buf: solBuf } = await donePdf(page);
+  if (shots) await writeFile(join(shots, "7wa-loesungen.pdf"), solBuf);
+  expect(solBuf.toString("latin1")).toContain("/DCTDecode");
+  const solTxt = solBuf.toString("latin1"), w2 = pdfTaskText(solTxt, 2).text;
+  expect(w2).toContain(SOL_CK_HEAD + " " + WIPPE_FIXED.map((p) => "• " + p).join(" "));
+  expect(w2).toContain("Pro (+2): Es kann Gesetze für nichtig erklären.");
+  expect(w2).not.toContain(SOL_MODEL_HEAD);
+  expect(pdfTaskText(solTxt, 3).text).toContain(SOL_MODEL_HEAD);
+  await closePage(s);
+
+  // Lehrkraft: Bild der Wippe zum Vergrößern und Herunterladen, Argumente als Text
+  await tp.click("#t-refresh");
+  await expect(tp.locator("#t-subs-sum")).toHaveText("1 Abgabe");
+  await tp.locator("#t-subs-body tr.main").first().click();
+  const det = tp.locator("#t-subs-body tr.details:visible");
+  const d2 = det.locator(".dtask").nth(1);
+  await expect(d2.locator(".task-label").first()).toHaveText("Aufgabe 2 · Argumentationswippe");
+  await expect(d2.locator(".dphoto img")).toHaveCount(1);
+  await expect(d2.locator(".dphoto-dl")).toHaveText("Argumentationswippe herunterladen");
+  await expect(d2).toContainText("Pro (+1): Es ist an das Grundgesetz gebunden.");
+  if (shots) await d2.screenshot({ path: join(shots, "7wa-lehrkraft.png") });
+  const [pdl] = await Promise.all([tp.waitForEvent("download"), d2.locator(".dphoto-dl").click()]);
+  expect(pdl.suggestedFilename()).toMatch(/^Feibeitsblatt-Wippe-.*-Aufgabe-2\.jpg$/);
+  // Notfall-PDF: statt der Wippe eine Tabelle Pro | Contra
+  await tp.locator("#t-subs-body tr.main").first().click();
+  const [adl] = await Promise.all([tp.waitForEvent("download"), tp.click("#t-analog")]);
+  const atext = pdfStreams(await readFile(await adl.path())).filter((x) => !/\/Type \/(XObject|Metadata|EmbeddedFile)/.test(x.dict)).flatMap((x) => pdfPieces(x.data.toString("latin1"))).map((p) => p.t).join(" ");
+  expect(atext).toContain("Urteilsfrage:");
+  expect(atext).toContain("Pro-Argumente (Gewicht +1 bis +3)");
+  // Vorlage: Antwortart und Urteilsfrage bleiben
+  await tp.click("#t-template");
+  await expect(tp.locator("#tv-builder")).toBeVisible();
+  await expect(tp.locator("#bt-2")).toHaveValue("wippe");
+  await expect(tp.locator("#bw-2")).toHaveValue(WQ);
+  await tp.click("#b-back");
+  await expect(tp.locator("#t-sel-code")).toHaveText(shown);
+  await tp.click("#t-del-sheet");
+  await confirmDialog(tp, "Feibeitsblatt löschen?");
+  await expect(tp.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");
+  await closePage(t);
+});
+
 test("8 Passwort ändern: neues Passwort gilt, altes nicht mehr; bisherige Abgaben bleiben lesbar", async ({ browser, request }) => {
   const t = await openPage(browser);
   const { page } = t;

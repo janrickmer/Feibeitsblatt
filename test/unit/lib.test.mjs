@@ -488,7 +488,7 @@ test("map checks: SHA-256 of code|item|country, never countries in public answer
 test("Antwortart Foto: {type:\"photo\"} ohne weitere Felder, Vorschläge für die Checkliste bleiben, höchstens LIMITS.photoTasks je Blatt", () => {
   assert.deepEqual(validateAnswerSpec({ type: "photo" }, 1), { type: "photo" });
   assert.deepEqual(validateAnswerSpec({ type: "photo", hint: "Plakat", maxBytes: 1, columns: ["x"] }, 2), { type: "photo" });   // unbekannte Felder entfallen
-  assert.throws(() => validateAnswerSpec({ type: "foto" }, 3), { message: "Aufgabe 3: Unbekannte Antwortart (möglich: Textfeld, Tabelle, Weltkarten-Zuordnung, Foto, Lückentext)." });
+  assert.throws(() => validateAnswerSpec({ type: "foto" }, 3), { message: "Aufgabe 3: Unbekannte Antwortart (möglich: Textfeld, Tabelle, Weltkarten-Zuordnung, Foto, Lückentext, Argumentationswippe)." });
   assert.deepEqual([...NO_AI_ANSWER_TYPES].sort(), ["map", "photo"]);
   const r = validateSheetInput({ tasks: [{ text: "Fotografiere dein Plakat.", solution: "Plakat mit Überschrift", answer: { type: "photo", extra: 1 } }, { text: "Erkläre es.", solution: "Begründung" }] });
   assert.deepEqual(r.tasks[0], { text: "Fotografiere dein Plakat.", solution: "Plakat mit Überschrift", answer: { type: "photo" } });   // Foto: Vorschläge für die Checkliste bleiben (seit 03.12.2026; das Bild geht nie an eine KI)

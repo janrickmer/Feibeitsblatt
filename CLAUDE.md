@@ -3,7 +3,7 @@
 Schreibeditor mit Aufgabencodes (Design und Tippzeit-Messung wie im Feiditor – die Färbung sieht nur die Lehrkraft; die Kurzfassung
 des Datenschutzhinweises nennt die Messung in einem Satz, Widerspruch per Schalter im eigenen Abschnitt des ausführlichen Hinweises): Lehrkraft legt Aufgaben +
 Vorschläge für die Checkliste an (was eine gute Antwort enthalten soll; intern `solution`, bis 02.12.2026 „Auftrag an die KI“; Aufgabenstellung und Material formatierbar; vor und hinter Aufgaben
-Infokästen mit Titel, formatiertem Text und zarter Hintergrundfarbe, siehe Infokästen; bis zu 3 YouTube-Videos je Aufgabe unter dem Material, geladen erst nach Klick; Antwort als Textfeld, Tabelle, Weltkarten-Zuordnung, Foto bzw. Zeichnung (direkt auf einer weißen Fläche) oder Lückentext) → Code → Einzel- oder Partner-/Gruppenarbeit (Gruppen live an einem oder mehreren Geräten mit Zugangswort und Zahlencode, siehe Live-Gruppenarbeit) → Schüler:innen schreiben (Einfügen erlaubt – die Lehrkraft sieht eingefügten Text markiert, siehe Tippzeit-Messung), LanguageTool-Prüfung, KI-Feedback (freiwillig: die KI gleicht die
+Infokästen mit Titel, formatiertem Text und zarter Hintergrundfarbe, siehe Infokästen; bis zu 3 YouTube-Videos je Aufgabe unter dem Material, geladen erst nach Klick; Antwort als Textfeld, Tabelle, Weltkarten-Zuordnung, Foto bzw. Zeichnung (direkt auf einer weißen Fläche), Lückentext oder Argumentationswippe – meist mit einer Bewertungsaufgabe dahinter, siehe Argumentationswippe und Bewertung) → Code → Einzel- oder Partner-/Gruppenarbeit (Gruppen live an einem oder mehreren Geräten mit Zugangswort und Zahlencode, siehe Live-Gruppenarbeit) → Schüler:innen schreiben (Einfügen erlaubt – die Lehrkraft sieht eingefügten Text markiert, siehe Tippzeit-Messung), LanguageTool-Prüfung, KI-Feedback (freiwillig: die KI gleicht die
 Antwort mit der bestätigten Checkliste der Lehrkraft ab – erfüllte Punkte grün mit Haken, fehlende rot mit Sanduhr –, je Aufgabe bis zu 5-mal, beim Lückentext
 3-mal mit Vorsagen; einzeln per „KI-Feedback nur zu dieser Aufgabe“ oder zusammen; nach jeder Prüfung auf Wunsch „Ausführlichere Hinweise“; siehe KI-Feedback als
 Abgleich mit der Checkliste), überarbeiten, verschlüsselt abgeben (danach geht nichts mehr an die KI; die Lösungs-PDF enthält Antworten, Checkliste,
@@ -66,7 +66,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   YouTube-Videos; `POST /api/teacher/sheets` nimmt je Aufgabe optional `videos` und antwortet zusätzlich mit `videoCount`) und **nur wenn
   vorhanden** `before`/`after` (Infokästen, siehe dort; `taskBoxes`, `after` nur bei der letzten Aufgabe – die Schlüsselliste je Aufgabe im
   Smoke-Test bleibt ohne Infokästen gleich; `POST /api/teacher/sheets` nimmt sie je Aufgabe und antwortet mit `boxCount`). `GET /api/sheet/:code` liefert außerdem `aiFeedback` (Ja/Nein: mindestens eine
-  Aufgabe mit KI-Feedback, `checkKind` aus ai.js – Text/Tabelle mit bestätigter Checkliste, Lückentext; nie Checkliste oder Auftrag; fehlt bei älteren Workern = `true`), `aiTasks` (immer, auf
+  Aufgabe mit KI-Feedback, `checkKind` aus ai.js – Text/Tabelle mit bestätigter Checkliste, Lückentext, Argumentationswippe; nie Checkliste oder Auftrag; fehlt bei älteren Workern = `true`), `aiTasks` (immer, auf
   Blattebene: aufsteigende 1-basierte Nummern genau dieser Aufgaben – nie Weltkarte oder Foto –,
   `[]` ohne; `aiFeedback` = `aiTasks.length > 0`; nur Ja/Nein je Aufgabe, nie der Auftrag; aus derselben Zeile, keine zusätzliche Abfrage;
   nicht in `GET /api/teacher/sheets/:code` und nicht in den Objekten je Aufgabe – die Schlüsselliste je Aufgabe im Smoke-Test bleibt; siehe
@@ -160,10 +160,11 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   ändert sich nichts, Antwort 409 `final_locked`. Die Grenze je Blatt (40 MB) zählt `envelope` + `final_env`.
   **Umschläge mit Fotos** (Antwortart Foto, siehe Antwortarten): `validateEnvelope(body.envelope, LIMITS.photoEnvelopeBytes)` (1000 KB; ein zu
   langes `ct` scheitert vor dem Base64-Muster); ist der Umschlag größer als `LIMITS.envelopeBytes` (400 KB, `big`), sieht die erste Anweisung des
-  Batches nach, ob das Blatt eine Foto-Aufgabe hat (`CASE WHEN ?2 AND json_valid(tasks) THEN EXISTS(SELECT 1 FROM json_each(sheets.tasks) WHERE
-  json_extract(value,'$.answer.type')='photo') ELSE 0 END` – ohne `big` parst D1 kein JSON), sonst 413 `too_large` „Die Abgabe ist zu groß.“
+  Batches nach, ob das Blatt eine Foto-Aufgabe oder eine Argumentationswippe hat (`CASE WHEN ?2 AND json_valid(tasks) THEN EXISTS(SELECT 1 FROM
+  json_each(sheets.tasks) WHERE json_extract(value,'$.answer.type') IN ('photo','wippe')) ELSE 0 END` – ohne `big` parst D1 kein JSON; die Wippe
+  trägt bei der Abgabe ein Bild, siehe Argumentationswippe und Bewertung), sonst 413 `too_large` „Die Abgabe ist zu groß.“
   (vor dem Zählen, nichts gespeichert). Dieselben vier Anweisungen wie bisher. Entscheidung (Erweiterung, nichts Bestehendes wird strenger):
-  nur Blätter mit Foto-Aufgabe bekommen die größere Grenze; `bodyBytes` (1 MB), `sheetBytes` (40 MB), `submissionsPerSheet`, `submit_bytes`
+  nur Blätter mit Foto-Aufgabe oder Argumentationswippe bekommen die größere Grenze; `bodyBytes` (1 MB), `sheetBytes` (40 MB), `submissionsPerSheet`, `submit_bytes`
   (60 MB/h) und `pageBytes` bleiben. Größter Umschlag + `final_env` (≤ 400 KB) < 2 MB je D1-Zeile; ein Request-Body mit dem größten Umschlag
   < `bodyBytes` (Unit-Tests in lib.test und photo.test).
   `/sheets` liefert `submissionCount` (nur `final`) und `firstCount`; die Abgabenliste liefert `stage`.
@@ -252,7 +253,8 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   die finale KI-Rückmeldung):** Die KI prüft nur, welche Punkte der **von der Lehrkraft bestätigten Checkliste** (`sheet_checklists.final`) eine
   Antwort schon erfüllt. **Ohne bestätigte Checkliste gibt es zu Text- und Tabellenaufgaben kein KI-Feedback** (Entscheidung der Lehrkraft:
   „Kein KI-Feedback bis zur Bestätigung“; Feibeitsblatt und Unterricks zeigen, welchen Blättern sie fehlt). Lückentext immer: je Lücke ein Punkt.
-  Weltkarte und Foto nie (Punkte bei Foto-Aufgaben stehen nur in der Lösungs-PDF). `checkKind(t, points)` (ai.js) → `"list"` | `"gap"` | `null`;
+  Weltkarte und Foto nie (Punkte bei Foto-Aufgaben stehen nur in der Lösungs-PDF). Argumentationswippe immer: drei feste Punkte `WIPPE_FIXED` + bis zu
+  5 eigene (siehe Argumentationswippe und Bewertung). `checkKind(t, points)` (ai.js) → `"list"` | `"gap"` | `"wippe"` | `null`;
   `aiTasks`/`aiFeedback` von `GET /api/sheet/:code` folgen daraus (LEFT JOIN auf die Checkliste, keine zusätzliche Abfrage).
   **Server (`POST /api/feedback`):** `{code, answers, recipients, only, v: 2, tries?}` → `{ok, v: 2, results: [{kind:"list", points, ok:[Boolean]} |
   {kind:"gap", ok, reveal?, ai} | {note} | null], aiGenerated, digitalSourceType}` (`validateFeedbackMeta`; `tries[i]` = die wievielte Prüfung –
@@ -1010,6 +1012,56 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   „Beim Lückentext füllst du die Lücken direkt im Text.“ Datenschutz unverändert (dieselben Daten wie eine Textantwort). E2E 7v (eigenes Blatt, wird
   gelöscht; `GAP_SHOTS_OUT=<Ordner>` speichert Bildschirmfotos). Unterricks übernimmt den Block GAP per `scripts/fbanalog-sync.mjs` und vergleicht seinen
   eigenen `fbGapParse` damit.
+- **Argumentationswippe und Bewertung (Wunsch der Lehrkraft vom 07.12.2026: „… ein Feibeitsblatt mit Argumentationswippe …, wo jeder Schüler
+  in Einzelarbeit dran arbeiten kann. Dabei soll die Argumentationswippe im Feibeitsblatt immer auf zwei Aufgaben verteilt sein …“; Entscheidungen:
+  Operator „bewerten“ (Sach- + Werturteil; der Infokasten sagt, was bei „beurteilen“ anders wäre), Infokasten vorausgefüllt und änderbar, auch live
+  in Gruppen, in Unterricks beides – Präsentations-Wippe und Feibeitsblatt-Wippe):** **Antwortart** `{type:"wippe", q}` (`validateAnswerSpec`: `q` =
+  Urteilsfrage per `cleanLine`, Pflicht, ≤ `LIMITS.wippeQuestion` 240; unbekannte Felder entfallen; ≤ `LIMITS.wippeTasks` 3 je Blatt in
+  `validateSheetInput`; `wippeOut` in `teacherAnswer`/`publicAnswer` – es gibt keine Lösung). **Textform** (Zwischenstand, Erstversuch, Abgabe, Live-Wert,
+  `/api/feedback`): je Argument eine Zeile `Pro (+2): Argument` bzw. `Contra (−1): Argument` (Gewicht ±1…±3, Minus U+2212, der Server nimmt auch „-“;
+  Vorzeichen muss zur Seite passen; ≤ `LIMITS.wippeArgs` 24 × `wippeArg` 300). **KI-Feedback immer** (auch ohne bestätigte Checkliste, `checkKind` →
+  `"wippe"`, kommt als `{kind:"list"}` zurück): Punkte = `WIPPE_FIXED` (ai.js, Wortlaut im Browser gleich: „Auf der Pro-Seite deiner Wippe liegen
+  mindestens zwei Argumente.“, „Auf der Contra-Seite …“, „Jedes Argument liegt auf der passenden Seite: …“) + bis zu `LIMITS.wippeCheckPoints` 5
+  eigene der bestätigten Checkliste (`validateChecklist(raw, n, small)` – `small` = Nummern der Wippen aus einer SQL-Abfrage, Meldung „Aufgabe n:
+  höchstens 5 eigene Punkte.“; `ckMaxOf` im Browser). Die beiden Zählpunkte entscheidet der Server ohne KI (`wippePrecheck`, `WIPPE_MIN` 2), alle
+  übrigen die KI (`checkPlan`/`checkResult`, „Checkliste (Punkte 3, … – die Zahl der Argumente je Seite prüft Feibeitsblatt selbst)“); im Prompt
+  `wippeBlock` (Urteilsfrage, Regel: persönliche Gewichtung nie beurteilen) und die Antwort als `wippeAiText` – **nur „Pro: …“/„Contra: …“, nie das
+  Gewicht** (Unit-, Smoke- und E2E-Test prüfen das). Hinweise: dieselben Punkte (`routeHint`, sonst 409 `checklist_changed`). Lösungsteil: keine
+  Musterlösung (`soEditable` ohne Wippe; im Prompt nur als Zusammenhang). `GET /api/sheet/:code/checklist` setzt je Wippe `wippe: true` (die
+  Checklisten-Seite stellt `WIPPE_FIXED` voran), `ckTasks` der Lehrkraft enthält die Wippen. Mock: `WIPPE_SIDE_START`/`mockWippeSideOk` (falsch,
+  wenn ein Argument „falsche Seite“ enthält). **Block `/* WIPPE:BEGIN` … `/* WIPPE:END */`** (reine Funktionen nach GAP, `test/unit/wippeui.test.mjs`):
+  `WIPPE_LIMITS` (= LIMITS), `WIPPE_WEIGHTS`, `wippeLine`/`wippeText`/`wippeItems` (Textform ↔ Liste; gleiche Regeln wie `wippeArgs`), `wippeSum`/
+  `wippeTilt`/`wippeTiltText`, Geometrie und Farben wie in Unterricks (`WIPPE_GEO`, `WIPPE_COLORS`, `wippeLayout`, `wippeDraw(ctx, …)` – zeichnet auf
+  ein Canvas, auch für das Bild), alle Texte (`WIPPE_TEXT`, ohne Tippzeit-Wörter), `WIPPE_SPEC_TEXT`, Notfall-PDF (`WIPPE_ANALOG_COLS`/`_ROWS`/`_HINT`),
+  und die vorausgefüllten Teile des Paares: `WIPPE_TASK_TEXT(q)`, `WIPPE_JUDGE_TEXT(q)`, `WIPPE_JUDGE_POINTS` (7 Vorschläge = `WIPPE_JUDGE_SOL`),
+  `WIPPE_BOX` (blau, Titel `WIPPE_BOX_TITLE` „So bewertest du eine Frage (Operator „bewerten“)“: Definition nach der Operatorenliste Hessen, Aufbau
+  Einleitung → Kriterien → Abwägung → Sachurteil → Werturteil → Fazit, Sach- und Werturteil, Tipps, „Hieße der Operator „beurteilen“ …“; Quellen im
+  Kommentar: Operatorenliste Landesabitur 2027 FB II, KCGO PoWi 21.04.2026 – **ohne Tippzeit-Wörter**, auch nicht „misst“/„gemessen“), `WAAGE_SVG`/
+  `WAAGE_ALT` (eigene Zeichnung). **Schüler:innen** (`wippeWidget`, `S.tas[i]._kind` "wippe", `div.wippew#a-n`): Urteilsfrage, Hinweis `#wh-n`,
+  Grafik `.wippe-graphic` (SVG per DOM, role img, aria-label mit Neigung), Neigung/Zahl `#wt-n`, Formular `#wa-n` (Argument) + `#ww-n` (Gewicht,
+  Pflicht) + `.wippe-add` „Zur Wippe hinzufügen“ (Ändern: `.wippe-cancel`, „Änderung speichern“), Listen `.wippe-lists` (Pro/Contra, je Argument
+  „Ändern“/„Entfernen“ mit Rückfrage), `.wippe-dl` „Argumentationswippe als Bilddatei herunterladen“ (PNG, `wippeFileName`), Statuszeile `.wippe-stat`.
+  Keine Tippzeiten (`NO_TYPING_KINDS`/`TT_UNTYPED`), kein LanguageTool, Knopf „KI-Feedback nur zu dieser Aufgabe“ wie bei Text/Tabelle/Lückentext.
+  Live: `answerChanged` mit `typed` falsch → sofort `set` (mit `base`; fast gleichzeitige Änderung → `deny stale`, `LIVE_HINT_STALE`, die andere gewinnt),
+  `liveApply` → `_apply(text)`. **Abgabe:** `submitAll` → `wippeImagesOf` (je Wippe `wippeJpeg`: Canvas → JPEG ≤ `WIPPE_IMG_BYTES` 160 KB) →
+  `answers[i].photo` (data:-URL wie ein Foto) + `answers[i].wippe: true`; Umschlag gegen `PHOTO_ENV_MAX`, wenn das Blatt eine Wippe hat
+  (`sheetWippeCount`); passt er nicht, erst ohne Tippzeiten, dann ohne die Bilder der Wippen (`dropWippeImages`) – die Textform bleibt. Zwischenstand
+  und Erstversuch tragen kein Bild. Lösungs-PDF: das Bild in der grauen Fläche, blauer Kasten mit `WIPPE_FIXED` + eigenen Punkten, kein grüner
+  Kasten. Lehrkraft: `photoDetailDom(…, "wippe")` unter der Antwort („Argumentationswippe zu Aufgabe n – vergrößern“, „Argumentationswippe
+  herunterladen“, `Feibeitsblatt-Wippe-…-Aufgabe-n.jpg`), `answerSpecDom` mit `WIPPE_SPEC_TEXT`, Checklisten-Editor mit den festen Punkten als
+  Hinweis (`CK_WIPPE_NOTE`) und ≤ 5 eigenen. Notfall-PDF `analogWippe` (leere zweispaltige Tabelle). **Blatt-Editor:** Option „Argumentationswippe“
+  (`#bt-n`, Feld Urteilsfrage, `bAnsView` zeigt eine leere Wippe), `NOTE_SOL_TEXT.wippe` (eigene Punkte freiwillig, keine Musterlösung);
+  `#b-add-wippe` „+ Argumentationswippe hinzufügen“ → `#b-wippe-panel` (`#b-wippe-q`, `#b-wippe-go` „Wippe und Bewertung anlegen“, `#b-wippe-err`):
+  leere Aufgaben-Zeilen am Ende weichen, dann `addRow(WIPPE_TASK_TEXT(q), "", …, {type:"wippe", q})`, `addBoxRow(WIPPE_BOX)`, `addRow(WIPPE_JUDGE_TEXT(q),
+  WIPPE_JUDGE_SOL, [Waage])` – die Waage (`waageImage`: SVG → PNG → wie ein Bild, `mode:"thumb"`, Beschreibung `WAAGE_ALT`) lädt „Code generieren“
+  hoch; scheitert sie, ohne Bild mit Hinweis. Die Bewertungsaufgabe ist eine gewöhnliche Textaufgabe (KI-Feedback erst mit bestätigter Checkliste;
+  die Vorschläge füllen den Editor vor). Vorlage, Sicherung (Datensatz `answer`, sichtbar „Antwortart: Argumentationswippe – Urteilsfrage …“) und
+  Import tragen die Wippe mit. **Datenschutz:** Texte für Schüler:innen unverändert (die Wippe ist eine Antwort; an die KI weniger als bei einem Text –
+  ohne Gewichte; das Bild nur verschlüsselt in der Abgabe). **Tests:** Unit `wippeui.test.mjs` (Block, Grenzen = Server, Textform gegen `wippeArgs`,
+  Zeichnen, Texte ohne Tippzeit-Wörter, das Paar wie der Blatt-Editor es anlegt gegen `validateSheetInput`/`validateChecklist`, Waage), lib/ai/worker
+  (Validierung, Prompt ohne Gewichte, Zählpunkte, Hinweise, Grenze der eigenen Punkte, große Umschläge), Smoke-Schritt „Argumentationswippe“, E2E 7wa
+  (nach 7w; eigenes Blatt, wird gelöscht; `WIPPE_SHOTS_OUT=<Ordner>` speichert Bildschirmfotos). **Bekannte Grenze:** live kann ein fast gleichzeitig
+  hinzugefügtes Argument eines anderen Geräts verloren gehen (Hinweis `LIVE_HINT_STALE`, neu eintragen).
 - **Tippzeit-Messung (nur im Browser; Server, KI und Lösungs-PDF unverändert; nur Einzelarbeit):** **Partner- und Gruppenarbeit misst
   nie Tippzeiten** (Entscheidung des Betreibers vom 24.11.2026 – mehrere schreiben am selben Text; auch im Rückfall ohne Live-Verbindung
   und bei weitergeschriebenen älteren Gruppen-Ständen): `ttMeasured(sh, group)` ist für Gruppen falsch (kein `TT_SHORT`, kein Abschnitt
