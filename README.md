@@ -104,7 +104,9 @@ und auf der Seite „Impressum & Datenschutz“ (Link unten auf jeder Seite, sie
    Einleitungen, Überleitungen – mit großem, fettem Titel, in der Farbe der Aufgaben oder zart rot, orange, gelb, grün
    oder blau); sie sind keine Aufgaben. Jede Aufgabe steht mit ihrem Material, ihren Videos und Dateien,
    dem Antwortfeld und ihrem KI-Feedback auf einer eigenen, zart getönten Fläche (ohne Linie) – so ist klar, was
-   zusammengehört; vom Antwortfeld bis zur nächsten Aufgabe bleibt wie bisher eine Zeile Abstand. Text aus der Zwischenablage einzufügen oder
+   zusammengehört; vom Antwortfeld bis zur nächsten Aufgabe bleibt wie bisher eine Zeile Abstand. Über jeder Aufgabe steht
+   „Aufgabe n“ fett und etwas größer, die Aufgabenstellung darunter in normaler Schrift (seit dem 08.12.2026; ebenso in der
+   Schüleransicht des Blatt-Editors und in der Lösungs-PDF). Text aus der Zwischenablage einzufügen oder
    hineinzuziehen ist erlaubt (seit dem 02.12.2026); die Lehrkraft sieht eingefügten Text in der Tippzeit-Färbung markiert (rote
    Schrift auf gelbem Textmarker). Autokorrektur und Diktierfunktion der Tastatur bleiben möglich (in der Tippzeit-Färbung
    der Lehrkraft erscheinen solche Eingaben rot, ebenso ein per Rechtsklick übernommener Korrekturvorschlag des Browsers). Beim Schreiben misst die Seite die Tippzeiten, ohne sie anzuzeigen;
@@ -340,7 +342,7 @@ und auf der Seite „Impressum & Datenschutz“ (Link unten auf jeder Seite, sie
    Abgabe), sagt die Seite „Die Musterlösungen deiner Lehrkraft ließen sich diesmal nicht laden – die PDF-Datei enthält deine
    Antworten und das Material.“
    **Die Lösungs-PDF** (`Feibeitsblatt-Loesungen-<Code>-<Datum>.pdf`, mehrere Seiten) erklärt oben ihren Aufbau und enthält
-   je Aufgabe die Infokästen davor, „Aufgabe n“, die **Aufgabenstellung fett**, die abgegebene Antwort **grau hinterlegt**
+   je Aufgabe die Infokästen davor, **„Aufgabe n“ fett**, die Aufgabenstellung in normaler Schrift, die abgegebene Antwort **grau hinterlegt**
    (Foto bzw. Zeichnung als Bild), einen **blauen Kasten** „Checkliste deiner Lehrkraft – das sollte eine gute Antwort
    enthalten:“ (nicht bei Lückentext und Weltkarte; bei der Argumentationswippe die drei festen Punkte und die eigenen der
    Lehrkraft) und einen **grünen Kasten** „Musterlösung – so hätte eine Antwort aussehen

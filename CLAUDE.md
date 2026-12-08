@@ -329,7 +329,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Jahrgangsstufe – `SOLUTION_SYSTEM` mit `SOLUTION_MARK`, `buildSolutionMessages`; Lückentext und Weltkarte nur als Zusammenhang; zählt unter
   `checklist`); gelöscht mit dem Blatt. **Lösungs-PDF** (`async makeSolutionsPdf(sub)`; Schüler:innen, Live-Abgabe-Ansicht, Lehrkraft mit `teacher:
   true` und `teacherSolLoad`): Kopf, `SOL_PDF_LEGEND`, ggf. `SOL_PDF_NONE`, `solAiNote` (sichtbarer Satz: aus einem KI-Vorschlag erstellt und geprüft –
-  kein XMP); je Aufgabe Infokästen, „Aufgabe n“, **Aufgabenstellung fett**, Antwort **grau hinterlegt** (`pg.panel`, Foto/Zeichnung als JPEG mit
+  kein XMP); je Aufgabe Infokästen, **„Aufgabe n“ fett** (13 pt), Aufgabenstellung **normal** (seit 08.12.2026, vorher fett), Antwort **grau hinterlegt** (`pg.panel`, Foto/Zeichnung als JPEG mit
   grauer Fläche), **blauer Kasten** „Checkliste deiner Lehrkraft – das sollte eine gute Antwort enthalten:“ (nicht bei Lückentext und Weltkarte),
   **grüner Kasten** „Musterlösung – so hätte eine Antwort aussehen können:“ (Lückentext: der Text mit den Lösungswörtern, Weltkarte: „Bezeichnung →
   Land“, beides „Lösung“); danach „Informationen zur Sachlage“, **oranger Kasten** „Fachbegriffe“, bei einem Escape-Room-Finale der Überblick und zuletzt
@@ -1319,7 +1319,8 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Leerraum weiter zusammengefasst – und `textFmt` nur bei `isFormatted`; Grenzen per `fmtLimitError` (auch fürs Material) und `TASK_TEXT_MAX`. Anzeige per
   `taskTextDom(tag, props, text, fmt)` (Schüler:innen `#q-n.task-text`, Blattdetails, Abgaben-Details `.dtask-text`):
   formatiert als `div.qtext` mit `materialDom(…, {links:true})`, Absätze ohne Abstand wie Zeilen; enthält sie Fettes,
-  `.qtext.has-b` = normale Grundschrift (die Aufgabenstellung steht sonst fett, Fett fiele nicht auf). „Als Vorlage
+  `.qtext.has-b` = normale Grundschrift (wirkt nur noch dort, wo die Aufgabenstellung fett steht – Abgaben-Details `.dtask-text` –, sonst fiele Fett
+  nicht auf; Schüler:innen und Blatt-Editor zeigen sie seit dem 08.12.2026 ohnehin normal, siehe Frontend-Regeln). „Als Vorlage
   verwenden“, Sicherung (Datensatz `textFmt` je Aufgabe, nur wenn vorhanden; sichtbarer PDF-Teil reiner Text) und Import
   (`cleanSheetRecord`: `capFmt(cleanMaterial(…), TASK_TEXT_MAX)`) tragen `textFmt` mit. E2E 7e: Fett per Strg+B, Link per
   Dialog, Einfügen aus HTML, Schüler:innen-Ansicht, Mock-Prompt ohne Link-Adresse, Lehrkraft-Ansichten, Vorlage,
@@ -2039,7 +2040,9 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Einfügen ist seit dem 02.12.2026 erlaubt (keine Sperre mehr, kein `PASTE_MSG`); erkannt wird es wie unter Tippzeit-Messung beschrieben
   (`pastedInput`: `typedTooBig` – ein `insertText` über 40 Zeichen / mehrere Wörter ab 20 Zeichen / mit Zeilenumbruch gilt als Zwischenablage
   (Gboard-Clips), `insertReplacementText` über 60, Komposition/Diktat über 2000; Sprung über `MAX_JUMP` ohne Eingabeart). Antwortfelder
-  wachsen per `scrollHeight` (ResizeObserver auf `#sheet`); jede Aufgabe `#tasks .task` auf einer zart getönten Fläche `--task-bg`
+  wachsen per `scrollHeight` (ResizeObserver auf `#sheet`); „Aufgabe n“ (`.task-q .task-label`, `#l-n`) fett, 1,08em, in Schriftfarbe, ohne Großbuchstaben und die Aufgabenstellung (`#q-n`)
+  in normaler Schrift (Wunsch der Lehrkraft vom 08.12.2026 – vorher Aufgabenstellung fett, „AUFGABE n“ klein und grau; Blatt-Editor `.bp-label`/`.bp-text`
+  gleich, Lösungs-PDF siehe dort; Lehrkraft-Ansichten unverändert); jede Aufgabe `#tasks .task` auf einer zart getönten Fläche `--task-bg`
   ohne Linie (Wunsch der Lehrkraft vom 04.11.2026: Schüler:innen erkannten nicht, welches Antwortfeld zu welcher Aufgabe gehört; Fläche
   um Aufgabenstellung, Material, Videos, Dateien, Antwortfeld, Rechtschreibprüfung und KI-Feedback, abgerundet, `padding` 18/20 px, mobil
   14/12 px; Antwortfeld, Material, Tabelle und LanguageTool-Ergebnis darauf in `--paper2`; vom Ende des Antwortblocks bis zur nächsten Fläche weiter genau eine Zeilenhöhe – Innenabstand
