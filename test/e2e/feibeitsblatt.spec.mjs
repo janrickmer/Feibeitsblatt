@@ -10750,6 +10750,12 @@ test("7wa Argumentationswippe: „+ Argumentationswippe hinzufügen“ legt Wipp
   await expect(tp.locator("#b-rows > tr.bbox-row .bp-tbox")).toContainText("Hieße der Operator „beurteilen“,");
   await expect(r3.locator(".bsec-q .bp-text")).toHaveText(W_JUDGE);
   await expect(r3.locator(".bp-thumbs img")).toHaveCount(1);   // Waage als Miniatur
+  // Video der Lehrkraft zum Operator „bewerten“: vorausgefüllt, als Platzhalter (nie ein Player im Blatt-Editor), entfernbar
+  await expect(r3.locator(".bp-yt-title")).toHaveText(["Operatoren in der Sekundarstufe II: Bewerten"]);
+  await expect(r3.locator(".bp-yt a")).toHaveAttribute("href", "https://www.youtube.com/watch?v=ET63ODfFmPo");
+  await expect(r3.locator("li.bvid")).toHaveCount(1);
+  await expect(r3.locator("iframe")).toHaveCount(0);
+  await expect(r2.locator(".bp-yt")).toHaveCount(0);   // die Wippe selbst ohne Video
   await expect(tp.locator("#bs-3")).toHaveValue(/^Du nennst in der Einleitung die Urteilsfrage und worum es geht\.\n.*\nDu beantwortest die Urteilsfrage in einem klaren Fazit\.$/s);
   if (shots) await tp.locator("#b-sheet").screenshot({ path: join(shots, "7wa-editor.png") });
   await clickGen(tp);
@@ -10760,6 +10766,8 @@ test("7wa Argumentationswippe: „+ Argumentationswippe hinzufügen“ legt Wipp
   expect(pub.sheet.tasks[2].images).toHaveLength(1);
   expect(pub.sheet.tasks[2].images[0]).toMatchObject({ mode: "thumb", alt: "Waage: Zwei Seiten werden gegeneinander abgewogen – die schwerere Seite sinkt." });
   expect(pub.sheet.tasks[2].before[0].title).toBe("So bewertest du eine Frage (Operator „bewerten“)");
+  expect(pub.sheet.tasks[2].videos).toEqual([{ id: "ET63ODfFmPo", title: "Operatoren in der Sekundarstufe II: Bewerten" }]);
+  expect(pub.sheet.tasks[1].videos).toEqual([]);
   expect(pub.sheet.aiTasks).toEqual([2]);   // die Wippe hat immer KI-Feedback (feste Punkte); Text erst mit bestätigter Checkliste
   // Checkliste: zur Wippe die festen Punkte (nur Anzeige) und höchstens fünf eigene
   await expect(tp.locator("#ck-fixed-2 li")).toHaveText(WIPPE_FIXED);
@@ -10779,6 +10787,11 @@ test("7wa Argumentationswippe: „+ Argumentationswippe hinzufügen“ legt Wipp
   await expect(page.locator("#sheet-meta")).toContainText("Bei einer Argumentationswippe sammelst du Argumente, legst sie auf die Pro- oder Contra-Seite und gewichtest sie.");
   await expect(page.locator("#tb-1 .tbox-title")).toHaveText("So bewertest du eine Frage (Operator „bewerten“)");
   await expect(page.locator("#t-3 .task-thumbs img")).toHaveCount(1);
+  // das Video steht als Platzhalter in der Bewertungsaufgabe – geladen wird es erst nach einem Klick (closePage prüft: keine Anfrage an YouTube)
+  await expect(page.locator("#v-3-1 .yt-title")).toHaveText("Operatoren in der Sekundarstufe II: Bewerten");
+  await expect(page.locator("#v-3-1 .yt-load")).toHaveText("Video von YouTube laden");
+  await expect(page.locator("#t-3 iframe")).toHaveCount(0);
+  await expect(page.locator("#privacy-yt")).toBeVisible();
   await expect(page.locator("#a-2 .wippe-q b")).toHaveText(WQ);
   await expect(page.locator("#wt-2")).toHaveText("Noch keine Argumente auf deiner Wippe.");
   await page.click("#a-2 .wippe-add");

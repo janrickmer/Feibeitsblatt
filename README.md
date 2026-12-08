@@ -24,7 +24,8 @@ Schüler:innen am Tablet direkt im Feibeitsblatt zeichnen – der Browser verkle
 Abgabe an Sie, nie an eine KI). Für Stunden, in denen die Schüler:innen eine Frage abwägen und bewerten sollen, legt
 „+ Argumentationswippe hinzufügen“ zwei verbundene Aufgaben an: eine **Argumentationswippe** (Argumente sammeln, der Pro- oder
 Contra-Seite zuordnen und gewichten – wie die Argumentationswippe in Unterricks, hier in Einzelarbeit) und eine
-**Bewertungsaufgabe** mit einem Infokasten zum Operator „bewerten“ und einer Waage als Miniatur (siehe
+**Bewertungsaufgabe** mit einem Infokasten zum Operator „bewerten“, einer Waage als Miniatur und dem Erklärvideo
+„Operatoren in der Sekundarstufe II: Bewerten“ (siehe
 [Argumentationswippe und Bewertung](#argumentationswippe-und-bewertung)). Ein Feibeitsblatt kann auch das Finale eines
 Escape-Rooms der Reihe sein: Dann kommen die Schüler:innen über den Link am Ende des Escape-Rooms (oder dessen
 Überblick-PDF) mit ihren Angaben und Ergebnissen aus dem Raum an (siehe [Lehrkraft, Schritt 8](#so-arbeiten-sie-als-lehrkraft)).
@@ -938,7 +939,11 @@ weitere Aufgaben davor oder dahinter sind möglich, höchstens drei Wippen je Bl
 3. **Die Bewertungsaufgabe** (Textfeld): „Bewerte die Urteilsfrage „…“ in einem zusammenhängenden Text. Stütze dich auf die
    Argumente deiner Argumentationswippe und gehe so vor, wie es im Infokasten „So bewertest du eine Frage“ beschrieben ist.“ Als
    **Miniatur** steht rechts eine Waage (eine eigene Zeichnung des Feibeitsblatts, hochgeladen wie ein Bild; Sie können sie
-   entfernen oder ersetzen). Die **Vorschläge für die Checkliste** nennen die Bestandteile einer Bewertung: Einleitung mit
+   entfernen oder ersetzen). Unter der Aufgabe ist das **Video** „Operatoren in der Sekundarstufe II: Bewerten“
+   (<https://www.youtube.com/watch?v=ET63ODfFmPo>) eingebettet – wie jedes YouTube-Video im Feibeitsblatt als Platzhalter, den
+   die Schüler:innen erst mit einem Klick laden (siehe [Videos von YouTube](#videos-von-youtube)); Sie können es im Blatt-Editor
+   entfernen. Blätter, die vor dem 08.12.2026 angelegt wurden, bekommen es nicht nachträglich – ergänzen Sie es dort bei Bedarf
+   über „Live bearbeiten“. Die **Vorschläge für die Checkliste** nennen die Bestandteile einer Bewertung: Einleitung mit
    Urteilsfrage, Kriterien, Pro- und Contra-Argumente mit Belegen, Gewichtung, begründetes Sachurteil, offengelegte Wertmaßstäbe
    und begründetes Werturteil, klares Fazit. Wie bei jeder Textaufgabe gibt es KI-Feedback erst, wenn Sie die Checkliste
    bestätigt haben (mit Claude über Unterricks oder von Hand; der Editor ist mit diesen Vorschlägen vorausgefüllt); die

@@ -1053,8 +1053,11 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   (`#bt-n`, Feld Urteilsfrage, `bAnsView` zeigt eine leere Wippe), `NOTE_SOL_TEXT.wippe` (eigene Punkte freiwillig, keine Musterlösung);
   `#b-add-wippe` „+ Argumentationswippe hinzufügen“ → `#b-wippe-panel` (`#b-wippe-q`, `#b-wippe-go` „Wippe und Bewertung anlegen“, `#b-wippe-err`):
   leere Aufgaben-Zeilen am Ende weichen, dann `addRow(WIPPE_TASK_TEXT(q), "", …, {type:"wippe", q})`, `addBoxRow(WIPPE_BOX)`, `addRow(WIPPE_JUDGE_TEXT(q),
-  WIPPE_JUDGE_SOL, [Waage])` – die Waage (`waageImage`: SVG → PNG → wie ein Bild, `mode:"thumb"`, Beschreibung `WAAGE_ALT`) lädt „Code generieren“
-  hoch; scheitert sie, ohne Bild mit Hinweis. Die Bewertungsaufgabe ist eine gewöhnliche Textaufgabe (KI-Feedback erst mit bestätigter Checkliste;
+  WIPPE_JUDGE_SOL, [Waage], …, [{...WIPPE_JUDGE_VIDEO}])` – die Waage (`waageImage`: SVG → PNG → wie ein Bild, `mode:"thumb"`, Beschreibung `WAAGE_ALT`) lädt
+  „Code generieren“ hoch; scheitert sie, ohne Bild mit Hinweis. `WIPPE_JUDGE_VIDEO` (Block WIPPE, Wunsch der Lehrkraft vom 08.12.2026: ihr Erklärvideo
+  `{id: "ET63ODfFmPo", title: "Operatoren in der Sekundarstufe II: Bewerten"}`, Titel wie auf YouTube) steht vorausgefüllt in der Bewertungsaufgabe –
+  entfernbar wie jedes Video, nur bei neu angelegten Paaren (keine Nachrüstung gespeicherter Blätter); es gelten die Regeln der YouTube-Videos
+  (Platzhalter, erst nach Klick geladen, Datenschutzsätze zu YouTube erscheinen damit bei jedem solchen Blatt). Die Bewertungsaufgabe ist eine gewöhnliche Textaufgabe (KI-Feedback erst mit bestätigter Checkliste;
   die Vorschläge füllen den Editor vor). Vorlage, Sicherung (Datensatz `answer`, sichtbar „Antwortart: Argumentationswippe – Urteilsfrage …“) und
   Import tragen die Wippe mit. **Datenschutz:** Texte für Schüler:innen unverändert (die Wippe ist eine Antwort; an die KI weniger als bei einem Text –
   ohne Gewichte; das Bild nur verschlüsselt in der Abgabe). **Tests:** Unit `wippeui.test.mjs` (Block, Grenzen = Server, Textform gegen `wippeArgs`,
