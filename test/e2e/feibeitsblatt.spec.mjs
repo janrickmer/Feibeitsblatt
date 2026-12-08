@@ -342,7 +342,7 @@ function pdfTaskText(sol, n) {
   if (b < 0) b = ops.length;
   return { text: ops.slice(a, b).map((o) => o.text).join(" "), ops: ops.slice(a, b) };
 }
-/* Lösungs-PDF (seit dem 02.12.2026): je Aufgabe Aufgabenstellung (fett), Antwort (grau hinterlegt), Checkliste der Lehrkraft (blauer Kasten)
+/* Lösungs-PDF (seit dem 02.12.2026): je Aufgabe „Aufgabe n“ (fett), Aufgabenstellung (normal – bis 07.12.2026 fett), Antwort (grau hinterlegt), Checkliste der Lehrkraft (blauer Kasten)
    und Musterlösung (grüner Kasten; Lückentext und Weltkarte: „Lösung“); am Ende Sachlage, Fachbegriffe (oranger Kasten) und der Anhang */
 const SOL_CK_HEAD = "Checkliste deiner Lehrkraft – das sollte eine gute Antwort enthalten:";
 const SOL_MODEL_HEAD = "Musterlösung – so hätte eine Antwort aussehen können:";
@@ -355,8 +355,9 @@ function expectSolPdf(sol, exp, label = "Meine Antwort (abgegebene Fassung):") {
     else expect(text, "Aufgabe " + (i + 1)).not.toContain(SOL_CK_HEAD);
     if (e.model) expect(text, "Aufgabe " + (i + 1)).toContain((e.gap ? "Lösung " : SOL_MODEL_HEAD + " ") + e.model);
     else expect(text, "Aufgabe " + (i + 1)).not.toContain(SOL_MODEL_HEAD);
-    // Aufgabenstellung fett (/F2, 11 pt) direkt unter „Aufgabe n“
-    expect(ops[1] && ops[1].bold && ops[1].size === 11, "Aufgabenstellung fett").toBe(true);
+    // Aufgabenstellung in normaler Schrift (/F1, 11 pt) direkt unter der fetten Überschrift „Aufgabe n“ (seit 08.12.2026; vorher fett)
+    expect(ops[0] && ops[0].bold && ops[0].size === 13, "„Aufgabe n“ fett").toBe(true);
+    expect(ops[1] && !ops[1].bold && ops[1].size === 11, "Aufgabenstellung normal").toBe(true);
   });
 }
 // Lösungsteil der Mock-KI (expectedSolution) in der PDF: Sachlage und Fachbegriffe
@@ -5630,7 +5631,13 @@ test("7e Formatierte Aufgabenstellung: Lehrkraft setzt ein Wort fett und fügt e
   expect(await page.$eval("#q-1", (e) => getComputedStyle(e).fontWeight)).toBe("400");
   expect(await page.$eval("#q-1 b", (e) => getComputedStyle(e).fontWeight)).toBe("700");
   await expect(page.locator("#q-2 i")).toHaveText("einen");
-  expect(await page.$eval("#q-2", (e) => getComputedStyle(e).fontWeight)).toBe("700");   // ohne Fettes bleibt die Aufgabenstellung fett
+  expect(await page.$eval("#q-2", (e) => getComputedStyle(e).fontWeight)).toBe("400");   // Aufgabenstellung in normaler Schrift (seit 08.12.2026)
+  // „Aufgabe n“ darüber fett, größer und in Schriftfarbe (nicht mehr klein, grau und in Großbuchstaben)
+  const lbl = await page.$eval("#l-2", (e) => { const c = getComputedStyle(e); return { w: c.fontWeight, size: parseFloat(c.fontSize), tt: c.textTransform, color: c.color }; });
+  const qs = await page.$eval("#q-2", (e) => ({ size: parseFloat(getComputedStyle(e).fontSize), color: getComputedStyle(e).color }));
+  expect(lbl).toMatchObject({ w: "700", tt: "none", color: qs.color });
+  expect(lbl.size).toBeGreaterThan(qs.size);
+  await expect(page.locator("#l-2")).toHaveText("Aufgabe 2");
   await expect(page.locator("#q-3")).toHaveText(TEXT3);
   await expect(page.locator("#q-3")).not.toHaveClass(/qtext/);
   expect(await page.$eval("#q-1", (e) => getComputedStyle(e).fontFamily)).toBe(await page.$eval("#q-3", (e) => getComputedStyle(e).fontFamily));
@@ -8890,9 +8897,8 @@ test("7r Lösungen und Checklisten-Abgleich: Lehrkraft legt ein Blatt an (Jahrga
   if (SOL_SHOTS) { await mkdir(SOL_SHOTS, { recursive: true }); await writeFile(join(SOL_SHOTS, "7r-loesungen.pdf"), buf); }
   const sol = buf.toString("latin1"), text = pdfShownText(buf);
   expect((await mockRequests()).length).toBe(8);   // keine KI-Anfrage nach der Abgabe
-  // je Aufgabe: Aufgabenstellung fett (/F2), Antwort, Checkliste (blau), Musterlösung (grün); Lückentext: „Lösung“ mit den Wörtern der Lehrkraft
-  expect(sol).toContain("/F2 11 Tf");
-  expect(pdfTextOps(sol).find((o) => o.text === "Erkläre den Treibhauseffekt.")).toMatchObject({ bold: true, size: 11 });
+  // je Aufgabe: „Aufgabe n“ fett, Aufgabenstellung normal (/F1, seit 08.12.2026), Antwort, Checkliste (blau), Musterlösung (grün); Lückentext: „Lösung“ mit den Wörtern der Lehrkraft
+  expect(pdfTextOps(sol).find((o) => o.text === "Erkläre den Treibhauseffekt.")).toMatchObject({ bold: false, size: 11 });
   expectSolPdf(sol, [{ answer: R1, points: CKR1, model: soExp.tasks[0].text }, { answer: TAB1, points: draft2, model: soExp.tasks[1].text },
     { points: [], model: "Das wichtigste Treibhausgas ist [Kohlendioxid]. Es entsteht beim Verbrennen von [Kohle].", gap: true }]);
   expect(pdfTaskText(sol, 3).text).toContain("Meine Antwort (abgegebene Fassung): Das wichtigste Treibhausgas ist [CO2]. Es entsteht beim Verbrennen von [Kohle].");
@@ -10750,6 +10756,12 @@ test("7wa Argumentationswippe: „+ Argumentationswippe hinzufügen“ legt Wipp
   await expect(tp.locator("#b-rows > tr.bbox-row .bp-tbox")).toContainText("Hieße der Operator „beurteilen“,");
   await expect(r3.locator(".bsec-q .bp-text")).toHaveText(W_JUDGE);
   await expect(r3.locator(".bp-thumbs img")).toHaveCount(1);   // Waage als Miniatur
+  // Video der Lehrkraft zum Operator „bewerten“: vorausgefüllt, als Platzhalter (nie ein Player im Blatt-Editor), entfernbar
+  await expect(r3.locator(".bp-yt-title")).toHaveText(["Operatoren in der Sekundarstufe II: Bewerten"]);
+  await expect(r3.locator(".bp-yt a")).toHaveAttribute("href", "https://www.youtube.com/watch?v=ET63ODfFmPo");
+  await expect(r3.locator("li.bvid")).toHaveCount(1);
+  await expect(r3.locator("iframe")).toHaveCount(0);
+  await expect(r2.locator(".bp-yt")).toHaveCount(0);   // die Wippe selbst ohne Video
   await expect(tp.locator("#bs-3")).toHaveValue(/^Du nennst in der Einleitung die Urteilsfrage und worum es geht\.\n.*\nDu beantwortest die Urteilsfrage in einem klaren Fazit\.$/s);
   if (shots) await tp.locator("#b-sheet").screenshot({ path: join(shots, "7wa-editor.png") });
   await clickGen(tp);
@@ -10760,6 +10772,8 @@ test("7wa Argumentationswippe: „+ Argumentationswippe hinzufügen“ legt Wipp
   expect(pub.sheet.tasks[2].images).toHaveLength(1);
   expect(pub.sheet.tasks[2].images[0]).toMatchObject({ mode: "thumb", alt: "Waage: Zwei Seiten werden gegeneinander abgewogen – die schwerere Seite sinkt." });
   expect(pub.sheet.tasks[2].before[0].title).toBe("So bewertest du eine Frage (Operator „bewerten“)");
+  expect(pub.sheet.tasks[2].videos).toEqual([{ id: "ET63ODfFmPo", title: "Operatoren in der Sekundarstufe II: Bewerten" }]);
+  expect(pub.sheet.tasks[1].videos).toEqual([]);
   expect(pub.sheet.aiTasks).toEqual([2]);   // die Wippe hat immer KI-Feedback (feste Punkte); Text erst mit bestätigter Checkliste
   // Checkliste: zur Wippe die festen Punkte (nur Anzeige) und höchstens fünf eigene
   await expect(tp.locator("#ck-fixed-2 li")).toHaveText(WIPPE_FIXED);
@@ -10779,6 +10793,11 @@ test("7wa Argumentationswippe: „+ Argumentationswippe hinzufügen“ legt Wipp
   await expect(page.locator("#sheet-meta")).toContainText("Bei einer Argumentationswippe sammelst du Argumente, legst sie auf die Pro- oder Contra-Seite und gewichtest sie.");
   await expect(page.locator("#tb-1 .tbox-title")).toHaveText("So bewertest du eine Frage (Operator „bewerten“)");
   await expect(page.locator("#t-3 .task-thumbs img")).toHaveCount(1);
+  // das Video steht als Platzhalter in der Bewertungsaufgabe – geladen wird es erst nach einem Klick (closePage prüft: keine Anfrage an YouTube)
+  await expect(page.locator("#v-3-1 .yt-title")).toHaveText("Operatoren in der Sekundarstufe II: Bewerten");
+  await expect(page.locator("#v-3-1 .yt-load")).toHaveText("Video von YouTube laden");
+  await expect(page.locator("#t-3 iframe")).toHaveCount(0);
+  await expect(page.locator("#privacy-yt")).toBeVisible();
   await expect(page.locator("#a-2 .wippe-q b")).toHaveText(WQ);
   await expect(page.locator("#wt-2")).toHaveText("Noch keine Argumente auf deiner Wippe.");
   await page.click("#a-2 .wippe-add");

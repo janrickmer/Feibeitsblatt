@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { LIMITS, BOX_COLORS, validateSheetInput, validateChecklist, validateAnswerSpec } from "../../worker/lib.js";
+import { LIMITS, BOX_COLORS, validateSheetInput, validateChecklist, validateAnswerSpec, videosOut } from "../../worker/lib.js";
 import { WIPPE_FIXED as SERVER_FIXED, WIPPE_MIN as SERVER_MIN, wippeArgs, wippeAiText, wippePrecheck } from "../../worker/ai.js";
 
 const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
@@ -12,7 +12,7 @@ const blk = (n) => { const a = html.indexOf("/* " + n + ":BEGIN"), b = html.inde
 const body = (start, end) => { const a = html.indexOf(start), b = html.indexOf(end, a); assert.ok(a > 0 && b > a, start); return html.slice(a, b); };
 const W = new Function(blk("WIPPE") + "\nreturn { WIPPE_LIMITS, WIPPE_MIN, WIPPE_WEIGHTS, WIPPE_FIXED, wippeQ, wippeArgClean, wippeLine, wippeText, wippeItems, wippeSum, wippeTilt, wippeCounts, " +
   "wippeTiltText, wippeCountText, wippeW, WIPPE_GEO, wippeLayout, wippeImageSize, wippeDraw, WIPPE_TEXT, wippeFileName, WIPPE_TASK_TEXT, WIPPE_JUDGE_TEXT, WIPPE_JUDGE_POINTS, " +
-  "WIPPE_JUDGE_SOL, WIPPE_BOX, WIPPE_BOX_TITLE, WAAGE_SVG, WAAGE_ALT, WIPPE_SPEC_TEXT, WIPPE_ANALOG_COLS, WIPPE_ANALOG_ROWS, WIPPE_ANALOG_HINT };")();
+  "WIPPE_JUDGE_SOL, WIPPE_JUDGE_VIDEO, WIPPE_BOX, WIPPE_BOX_TITLE, WAAGE_SVG, WAAGE_ALT, WIPPE_SPEC_TEXT, WIPPE_ANALOG_COLS, WIPPE_ANALOG_ROWS, WIPPE_ANALOG_HINT };")();
 const NO_TT = /Tippzeit|misst|Messung|gemessen|Zeitmess|Schreibprozess|widersprech|Widerspruch|Schalter|Haken/i;
 const Q = "Ist das Bundesverfassungsgericht zu mächtig?";
 
@@ -122,13 +122,20 @@ test("Wippe und Bewertung, wie der Blatt-Editor sie anlegt: der Server nimmt sie
   assert.ok(W.WIPPE_BOX_TITLE.length <= LIMITS.boxTitle);
   const r = validateSheetInput({ title: "Wippe", tasks: [
     { text: W.WIPPE_TASK_TEXT(Q), solution: "", answer: { type: "wippe", q: Q } },
-    { text: W.WIPPE_JUDGE_TEXT(Q), solution: W.WIPPE_JUDGE_SOL, before: [W.WIPPE_BOX] }] });
+    { text: W.WIPPE_JUDGE_TEXT(Q), solution: W.WIPPE_JUDGE_SOL, before: [W.WIPPE_BOX], videos: [{ ...W.WIPPE_JUDGE_VIDEO }] }] });
   assert.deepEqual(r.tasks[0].answer, { type: "wippe", q: Q });
   assert.equal(r.tasks[1].before.length, 1);
   assert.equal(r.tasks[1].before[0].title, W.WIPPE_BOX_TITLE);
   assert.equal(r.tasks[1].before[0].color, "blue");
   assert.deepEqual(r.tasks[1].before[0].body, W.WIPPE_BOX.body, "der Infokasten bleibt, wie er ist");
   assert.equal(r.tasks[1].solution, W.WIPPE_JUDGE_SOL);
+  // Video der Lehrkraft zum Operator „bewerten“ (08.12.2026): Kennung und Titel wie auf YouTube, der Server nimmt es unverändert an
+  assert.deepEqual(W.WIPPE_JUDGE_VIDEO, { id: "ET63ODfFmPo", title: "Operatoren in der Sekundarstufe II: Bewerten" });
+  assert.ok(Object.isFrozen(W.WIPPE_JUDGE_VIDEO));
+  assert.deepEqual(r.tasks[1].videos, [{ id: "ET63ODfFmPo", title: "Operatoren in der Sekundarstufe II: Bewerten" }]);
+  assert.deepEqual(videosOut(r.tasks[1].videos), r.tasks[1].videos);
+  assert.equal(r.tasks[0].videos, undefined, "die Wippe selbst bekommt kein Video");
+  assert.equal(NO_TT.test(W.WIPPE_JUDGE_VIDEO.title), false);
   // Inhalt des Infokastens: Operator „bewerten“ nach Hessen, Aufbau, Sach- und Werturteil, Unterschied zu „beurteilen“
   const boxText = W.WIPPE_BOX.body.map((p) => p.map((r) => r.t).join("")).join("\n");
   for (const s of ["Operatorenliste des Landes Hessen", "zusätzlich deine eigenen Maßstäbe begründet darlegen", "1. Einleitung", "4. Sachurteil", "5. Werturteil", "6. Fazit",
@@ -178,4 +185,6 @@ test("Stellen im Skript: Schreibbereich, Abgabe mit Bild, Lehrkraft, Checkliste,
   const go = body('$("b-wippe-go").addEventListener("click"', "\n});\n");
   assert.ok(go.includes("addRow(WIPPE_TASK_TEXT(q), \"\", [], [], [], { type: \"wippe\", q });"));
   assert.ok(go.indexOf("addBoxRow(WIPPE_BOX)") < go.indexOf("addRow(WIPPE_JUDGE_TEXT(q), WIPPE_JUDGE_SOL"), "Infokasten vor der Bewertung");
+  assert.ok(go.includes("addRow(WIPPE_JUDGE_TEXT(q), WIPPE_JUDGE_SOL, img ? [img] : [], undefined, undefined, undefined, undefined, [{ ...WIPPE_JUDGE_VIDEO }]);"),
+    "Bewertungsaufgabe mit dem Video (eine Kopie – entfernbar wie jedes Video)");
 });
