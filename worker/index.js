@@ -16,7 +16,7 @@ import {
   PROVIDERS, DEFAULT_PROVIDER, AIError, PUBLIC_MSG, callAI, testKey, pickFallbacks, providerLabel,
   buildCheckMessages, normalizeCheck, checkAcceptor, CHECK_SCHEMA_GEMINI, buildHintMessages, normalizeHint, hintAcceptor, HINT_SCHEMA_GEMINI,
   buildSolutionMessages, normalizeSolution, solutionAcceptor, SOLUTION_SCHEMA_GEMINI, checkKind, ckTask, gapPrecheck, gapSolutionWords, NO_SOLUTION_NOTE,
-  WIPPE_FIXED, wippePrecheck,
+  WIPPE_FIXED, wippePrecheck, gapFilledList,
   TEST_MESSAGES, reserveSlot, skipQuery, skipStatements, gateKey, recipientLabel,
   CF_NO_BINDING, CF_DAILY_NEURONS, utcDay, nextUtcMidnight, recipientTransfer,
   buildChecklistMessages, normalizeChecklist, checklistAcceptor, CHECKLIST_SCHEMA_GEMINI,
@@ -1247,20 +1247,25 @@ function checkPlan(tasks, ck, answers, sel) {
   return sel.map((nr) => {
     const t = tasks[nr - 1], points = ckPoints(ck, nr - 1), kind = checkKind(t, points);
     if (kind === "list") return { nr, kind, points };
-    if (kind === "gap") { const pre = gapPrecheck(t, answers[nr - 1]); return { nr, kind, pre, ask: pre.flatMap((v, k) => (v === null ? [k + 1] : [])) }; }
+    if (kind === "gap") { const pre = gapPrecheck(t, answers[nr - 1]), filled = gapFilledList(t, answers[nr - 1]);
+      return { nr, kind, pre, filled, ask: pre.flatMap((v, k) => (v === null ? [k + 1] : [])) }; }
     // Argumentationswippe: feste Punkte + Punkte der Checkliste; die beiden Zählpunkte entscheidet der Server, alle übrigen die KI
     if (kind === "wippe") { const all = WIPPE_FIXED.concat(points.slice(0, LIMITS.wippeCheckPoints)), pre = wippePrecheck(answers[nr - 1]);
       return { nr, kind, points: all, pre, ask: all.flatMap((_, k) => (k < pre.length ? [] : [k + 1])) }; }
     return { nr, kind: null };
   });
 }
-// Ergebnis je Aufgabe (Format v2): {kind:"list", points, ok, ai} | {kind:"gap", ok, reveal?, ai} | {note} – die Wippe kommt als Liste an
+/* Ergebnis je Aufgabe (Format v2): {kind:"list", points, ok, wrong, ai} | {kind:"gap", ok, wrong, reveal?, ai} | {note} – die Wippe kommt als Liste
+   an. ok = erfüllt (grün); wrong = angesprochen, aber falsch (rot; Wunsch der Lehrkraft vom 09.12.2026); weder noch = fehlt noch (orange). Ältere
+   Seiten lesen nur ok. Lückentext: eine ausgefüllte Lücke, die nicht stimmt, ist falsch, eine leere fehlt; Argumentationswippe: zu wenige
+   Argumente auf einer Seite fehlen (der Server zählt), ob sie auf der passenden Seite liegen, entscheidet die KI. */
 function checkResult(p, aiMap, reveal, tasks) {
   const m = aiMap.get(p.nr) || new Map();
-  if (p.kind === "list") return { kind: "list", points: p.points, ok: p.points.map((_, k) => m.get(k + 1) === true), ai: true };
-  if (p.kind === "wippe") return { kind: "list", points: p.points, ok: p.points.map((_, k) => (k < p.pre.length ? p.pre[k] : m.get(k + 1) === true)), ai: true };
+  if (p.kind === "list") return { kind: "list", points: p.points, ok: p.points.map((_, k) => m.get(k + 1) === true), wrong: p.points.map((_, k) => m.get(k + 1) === "wrong"), ai: true };
+  if (p.kind === "wippe") return { kind: "list", points: p.points, ok: p.points.map((_, k) => (k < p.pre.length ? p.pre[k] : m.get(k + 1) === true)),
+    wrong: p.points.map((_, k) => k >= p.pre.length && m.get(k + 1) === "wrong"), ai: true };
   if (p.kind === "gap") {
-    const ok = p.pre.map((v, k) => (v === null ? m.get(k + 1) === true : v)), r = { kind: "gap", ok, ai: p.ask.length > 0 };
+    const ok = p.pre.map((v, k) => (v === null ? m.get(k + 1) === true : v)), r = { kind: "gap", ok, wrong: ok.map((x, k) => !x && p.filled[k]), ai: p.ask.length > 0 };
     if (reveal) { const words = gapSolutionWords(tasks[p.nr - 1]); r.reveal = ok.map((x, k) => (x ? null : words[k] || null)); }
     return r;
   }
@@ -1355,8 +1360,9 @@ async function routeHint(c, code, body, tasks, ck, answers, only, meta, aiRow) {
   const reveal = kind === "gap" && !!meta.tries && meta.tries[nr - 1] >= LIMITS.gapCheckMax ? gapSolutionWords(t).map((w, k) => (meta.hint.ok[k] ? null : w)) : null;
   const { entries, skipOf } = await studentEntries(c, body, aiRow);
   const refund = await countAll(c, [{ kind: "feedback" }, { kind: "feedback_chars", weight: Math.max(1, answers[nr - 1].length) }, { kind: "sheet_feedback", key: code }]);
-  const info = kind === "list" ? { kind, points, ok: meta.hint.ok } : kind === "wippe" ? { kind: "list", points: WIPPE_FIXED.concat(own), ok: meta.hint.ok }
-    : { kind, ok: meta.hint.ok, reveal };
+  const wrong = meta.hint.wrong;
+  const info = kind === "list" ? { kind, points, ok: meta.hint.ok, wrong } : kind === "wippe" ? { kind: "list", points: WIPPE_FIXED.concat(own), ok: meta.hint.ok, wrong }
+    : { kind, ok: meta.hint.ok, wrong, reveal };
   const messages = buildHintMessages(tasks, nr, answers[nr - 1], info, ck && ck.grade);
   const { out, err } = await askAI(c, entries, skipOf, messages, { temperature: 0.3, geminiSchema: HINT_SCHEMA_GEMINI, accept: hintAcceptor(), outTokens: 700 });
   if (!out) throw aiFail(err, refund);

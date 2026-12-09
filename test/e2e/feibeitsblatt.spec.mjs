@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inflateSync, deflateSync } from "node:zlib";
 import { createHash, pbkdf2Sync, hkdfSync, createDecipheriv } from "node:crypto";
-import { expectedChecklist, expectedCheck, expectedHint, expectedSolution, parsePrompt } from "../mock-ai.mjs";
+import { expectedChecklist, expectedCheck, expectedCheckState, expectedHint, expectedSolution, parsePrompt } from "../mock-ai.mjs";
 import { WIPPE_FIXED } from "../../worker/ai.js";
 import jsQR from "jsqr";
 import { deriveTeacherKeys, makeEnvelope, openPrivateKey, openEnvelope, deriveLiveKeys, openLive } from "../smoke.mjs";
@@ -15,7 +15,7 @@ import { makePng } from "../png.mjs";
 import { escHull, b64url, overviewPdf } from "../escape-fixture.mjs";
 import { MOCK_URL, MOCK_PORT, BASE_URL } from "./env.mjs";
 import {
-  UNKNOWN_CODE_MSG, NO_SOLUTION_NOTE, GREEN, RED, openPage, closePage, confirmDialog, teacherLogin,
+  UNKNOWN_CODE_MSG, NO_SOLUTION_NOTE, GREEN, RED, CK_ORANGE, openPage, closePage, confirmDialog, teacherLogin,
   lineHeightOf, gapAfterTask, mockState, mockReset, mockMode, mockRequests, mockCount, d1Query, scanState, isYouTubeUrl,
   LIVE_OFF_MSG, LIVE_SETUP_FAIL, liveUnavailable, chooseGroupHost, fillGroup, startGroupHost, openGroupSheet, joinGroup, startGroupLocal,
   bEdit, bDone,
@@ -120,11 +120,13 @@ const SUBMIT_HINT_FB = "Abgegeben werden beide Fassungen: deine Antworten vom er
 // Abgabe-Dialog mit KI-Feedback (nach der Abgabe geht nichts mehr an die KI)
 const SUBMIT_DLG_FB = "Nach der Abgabe kannst du deine Antworten nicht mehr ändern. Abgegeben werden deine erste Fassung (vom ersten KI-Feedback) und deine überarbeitete Fassung – samt deinen KI-Feedbacks. An die KI wird dabei nichts gesendet.\n" + SUBMIT_AFTER;
 // Hinweise unter dem KI-Feedback (Checkliste)
-const CK_REVISE = "Grün markierte Punkte erfüllt deine Antwort schon, rot markierte (mit der Sanduhr) fehlen noch. Baue die fehlenden Punkte ein und lass deine Antwort danach erneut prüfen. " +
+const CK_REVISE = "Grün markierte Punkte erfüllt deine Antwort schon. Orange markierte (mit dem Fragezeichen) fehlen noch, bei rot markierten (mit dem Kreuz) steht in deiner Antwort noch etwas Falsches. Ergänze und verbessere deine Antwort und lass sie danach erneut prüfen. " +
   "Wenn du fertig bist, klicke auf „Abgeben“ – abgegeben werden deine Antworten vom ersten KI-Feedback und deine überarbeiteten Antworten.";
-const ckNoteOf = (oks, used, max = 5) => { const miss = oks.filter((x) => !x).length, left = max - used;
-  return !miss ? "Deine Antwort erfüllt alle Punkte der Checkliste – prima!" + (left ? " Du kannst trotzdem noch an ihr feilen." : "")
-    : "Baue die rot markierten Punkte noch in deine Antwort ein. " + (left ? `Danach kannst du sie noch ${left === 1 ? "einmal" : left + "-mal"} von der KI prüfen lassen.` : "Eine weitere KI-Prüfung gibt es zu dieser Aufgabe nicht mehr."); };
+// Hinweis unter der Checkliste: oks = erfüllt je Punkt, wrong = angesprochen, aber falsch je Punkt (sonst fehlt er noch)
+const ckNoteOf = (oks, used, max = 5, wrong = []) => { const bad = oks.filter((x, k) => !x && wrong[k]).length, miss = oks.filter((x, k) => !x && !wrong[k]).length, left = max - used;
+  return !miss && !bad ? "Deine Antwort erfüllt alle Punkte der Checkliste – prima!" + (left ? " Du kannst trotzdem noch an ihr feilen." : "")
+    : (miss ? "Ergänze die orange markierten Punkte – sie fehlen noch in deiner Antwort. " : "") + (bad ? "Verbessere die rot markierten Punkte – dazu steht in deiner Antwort noch etwas Falsches. " : "") +
+      (left ? `Danach kannst du sie noch ${left === 1 ? "einmal" : left + "-mal"} von der KI prüfen lassen.` : "Eine weitere KI-Prüfung gibt es zu dieser Aufgabe nicht mehr."); };
 const DONE_PREP = "Deine Lösungen werden vorbereitet …";
 // Abgabe-Dialog ohne KI-Feedback, wenn das KI-Feedback nicht möglich war (Grund) – bei der Abgabe geht nichts an die KI
 const NO_FB_TAIL = " Du kannst es später noch einmal versuchen oder jetzt ohne KI-Feedback abgeben – ohne dass dir daraus ein Nachteil entsteht.\nNach der Abgabe kannst du deine Antworten nicht mehr ändern. Deine Antworten gehen verschlüsselt an deine Lehrkraft; sie sieht, dass das KI-Feedback nicht möglich war. Bei der Abgabe geht nichts an die KI.\n" + SUBMIT_AFTER;
@@ -380,7 +382,8 @@ const checkOf = (page, n) => page.$eval("#fb-" + n, (box) => ({
   hintBtn: !!box.querySelector(".ck-hint-btn"),
 }));
 // erwartete Punkte einer Prüfung (Mock-KI): [erfüllt?, Punkt, Text für Screenreader]
-const ckItems = (points, answer) => expectedCheck(points, answer).map((ok, k) => [ok, points[k], ok ? "Erfüllt: " : "Fehlt noch: "]);
+// je Punkt [erfüllt?, Text, Wort für Screenreader] – grün „Erfüllt“, orange „Fehlt noch“, rot „Angesprochen, aber falsch“ (Mock: „falsch <Schlüsselwort>“)
+const ckItems = (points, answer) => expectedCheckState(points, answer).map((st, k) => [st === "ok", points[k], st === "ok" ? "Erfüllt: " : st === "wrong" ? "Angesprochen, aber falsch: " : "Fehlt noch: "]);
 // Checkliste der Mock-KI zu den Aufgaben des Haupt-Blattes (TASKS) – Aufgaben ohne Auftrag: aus der Aufgabenstellung
 const CK_MAIN = TASKS.map((t) => expectedChecklist(t.solution || t.text));
 
@@ -1813,7 +1816,7 @@ test("2 Schüler:in A: Code → Einzelarbeit → Angaben → Schreiben, Einfüge
   await requestFeedback(page, async () => { await expectOnlyTtShort(page, "Dialog vor dem KI-Feedback"); fbDlg = await page.locator("#dlg-text").textContent(); });
   expect(fbDlg).toContain(FB_VOLUNTARY);
   expect(fbDlg).toContain("„" + aiProvider + RECIPIENT_SUFFIX + "“");
-  expect(fbDlg).toContain("Die KI vergleicht deine Antwort mit der Checkliste deiner Lehrkraft und zeigt dir, was schon passt (grün) und was noch fehlt (rot). Zu jeder Aufgabe kannst du dir bis zu 5-mal ein KI-Feedback holen (beim Lückentext 3-mal) – nach jedem auch ausführlichere Hinweise.");
+  expect(fbDlg).toContain("Die KI vergleicht deine Antwort mit der Checkliste deiner Lehrkraft und zeigt dir, was schon passt (grün), was noch fehlt (orange) und wo noch etwas Falsches steht (rot). Zu jeder Aufgabe kannst du dir bis zu 5-mal ein KI-Feedback holen (beim Lückentext 3-mal) – nach jedem auch ausführlichere Hinweise.");
   const fbReq = await s.calls((r) => r.path === "/api/feedback");
   expect(fbReq).toHaveLength(1);
   expect(fbReq[0].status).toBe(200);
@@ -1830,21 +1833,22 @@ test("2 Schüler:in A: Code → Einzelarbeit → Angaben → Schreiben, Einfüge
   for (const t of TASKS.slice(0, 2)) expect(user).toContain("Erwartungen der Lehrkraft (nur zur Beurteilung):\n<<<\n" + t.solution + "\n>>>");
   for (const pts of CK_MAIN) expect(user).toContain("Checkliste (Punkte 1 bis " + pts.length + "):\n<<<\n" + pts.map((x, k) => (k + 1) + ". " + x).join("\n") + "\n>>>");
   expect(user.lastIndexOf("Checkliste (Punkte")).toBeLessThan(user.indexOf("Antworten der Schülerin bzw. des Schülers:\n\n### Antwort zu Aufgabe 1\n<<<\n" + A.first[0] + "\n>>>"));
-  expect(user.endsWith("\n\nGib für jede der 3 Aufgaben (Nummern: 1, 2, 3) als JSON zurück, welche Punkte erfüllt sind und welche fehlen.")).toBe(true);
+  expect(user.endsWith("\n\nGib für jede der 3 Aufgaben (Nummern: 1, 2, 3) als JSON zurück, welche Punkte erfüllt sind, welche fehlen und welche falsch sind.")).toBe(true);
   expect(ms.requests[0].messages[0].role).toBe("system");
-  expect(ms.requests[0].messages[0].content).toContain('{"aufgaben":[{"nr":1,"erfuellt":[1,3],"fehlt":[2]}]}');
+  expect(ms.requests[0].messages[0].content).toContain('{"aufgaben":[{"nr":1,"erfuellt":[1,3],"fehlt":[2],"falsch":[4]}]}');
   expect(prompt).toContain(JSON.stringify("Material zur Aufgabe (von der Lehrkraft bereitgestellt):\n<<<\nLies zuerst den Textauszug und dann diese Seite:\nHinweis: Quelle 2 – Verlag\n>>>").slice(1, -1));   // prompt ist JSON-kodiert
   expect(prompt).not.toContain(LINK_URL);
 
-  // je Aufgabe: Kopf mit der Zahl der Prüfungen, die Punkte grün (Haken) bzw. rot (Sanduhr), ein Hinweis und „Ausführlichere Hinweise erhalten“
+  // je Aufgabe: Kopf mit der Zahl der Prüfungen, die Punkte grün (Häkchen) bzw. orange (Fragezeichen), ein Hinweis und „Ausführlichere Hinweise erhalten“
   expect(expectedCheck(CK_MAIN[0], A.first[0])).toEqual([false, true, false]);   // Plausibilität der Testdaten
   for (let n = 1; n <= 3; n++) {
     const f = await checkOf(page, n), oks = expectedCheck(CK_MAIN[n - 1], A.first[n - 1]);
     expect(f, "Aufgabe " + n).toEqual({ visible: true, head: "Checkliste deiner Lehrkraft – Prüfung 1 von 5", items: ckItems(CK_MAIN[n - 1], A.first[n - 1]), note: ckNoteOf(oks, 1), hint: null, hintBtn: true });
   }
   await expect(page.locator("#fb-1 li.ck-ok")).toHaveCSS("color", GREEN);
-  await expect(page.locator("#fb-1 li.ck-miss").first()).toHaveCSS("color", RED);
+  await expect(page.locator("#fb-1 li.ck-miss").first()).toHaveCSS("color", CK_ORANGE);
   await expect(page.locator("#fb-1 li.ck-ok svg.ck-ico")).toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator("#fb-1 li.ck-miss svg.ck-ico circle.ck-dot").first()).toBeAttached();   // Fragezeichen
   await expect(page.locator("#ckb-1")).toHaveText("Ausführlichere Hinweise erhalten");
   await expect(page.locator("#ckb-1")).toHaveAccessibleName("Ausführlichere Hinweise erhalten – Aufgabe 1");
   // maschinenlesbare KI-Kennzeichnung (Art. 50 Abs. 2 KI-VO): Boxen mit einem Urteil der KI; die Antwort ebenso
@@ -3993,7 +3997,7 @@ test("4 Lehrkraft: Anmelden → Abgaben eingeklappt (4 Spalten, sortiert) → Au
   expect(await aiMarks(fb1(0))).toEqual(["true", "feedback", AI_SOURCE]);   // KI-Kennzeichnung auch hier
   expect(await aiMarks(fb1(2))).toEqual(["true", "feedback", AI_SOURCE]);
   await expect(fb1(0).locator("li.ck-ok").first()).toHaveCSS("color", GREEN);
-  await expect(fb1(0).locator("li.ck-miss").first()).toHaveCSS("color", RED);
+  await expect(fb1(0).locator("li.ck-miss").first()).toHaveCSS("color", CK_ORANGE);
   await expect(det).not.toContainText("ngesprochen");
   // keine finale KI-Rückmeldung (und kein Vermerk dazu)
   await expect(det.locator(".dfinal, .dfb2")).toHaveCount(0);
@@ -8827,19 +8831,22 @@ test("7r Lösungen und Checklisten-Abgleich: Lehrkraft legt ein Blatt an (Jahrga
   for (let n = 1; n <= 3; n++) await expect(page.locator("#fbt-btn-" + n)).toHaveText(CK_BTN_FIRST);
   await mockReset();
   const dlgText = await (async () => { let x = ""; await requestFeedback(page, async () => { x = await page.locator("#dlg-text").textContent(); }); return x; })();
-  expect(dlgText).toContain("Die KI vergleicht deine Antwort mit der Checkliste deiner Lehrkraft und zeigt dir, was schon passt (grün) und was noch fehlt (rot).");
+  expect(dlgText).toContain("Die KI vergleicht deine Antwort mit der Checkliste deiner Lehrkraft und zeigt dir, was schon passt (grün), was noch fehlt (orange) und wo noch etwas Falsches steht (rot).");
   const fb1 = JSON.parse((await s.calls((r) => r.path === "/api/feedback"))[0].reqBody);
   expect(fb1).toMatchObject({ only: [1, 2, 3], v: 2, tries: [1, 1, 1] });
-  // Aufgabe 1: rot, was fehlt (Sanduhr), grün, was passt (Haken)
+  // Aufgabe 1: orange, was fehlt (Fragezeichen), grün, was passt (Häkchen); Lückentext: rot, was eingesetzt, aber falsch ist (Kreuz)
   const TAB1 = "Folge | Region\nMeeresspiegel steigt | Küsten";
   expect(await checkOf(page, 1)).toEqual({ visible: true, head: "Checkliste deiner Lehrkraft – Prüfung 1 von 5", items: ckItems(CKR1, R1a), note: ckNoteOf([true, false, false], 1), hint: null, hintBtn: true });
   expect(expectedCheck(CKR1, R1a)).toEqual([true, false, false]);
   expect(await checkOf(page, 2)).toMatchObject({ head: "Checkliste deiner Lehrkraft – Prüfung 1 von 5", items: ckItems(draft2, TAB1) });
   // Lückentext: je Lücke ein Punkt mit dem eingesetzten Wort
   expect(await checkOf(page, 3)).toMatchObject({ head: "Deine Lücken – Prüfung 1 von 3",
-    items: [[false, "Lücke 1: „Sauerstoff“", "Fehlt noch: "], [false, "Lücke 2: „Holz“", "Fehlt noch: "]], note: "Ändere die rot markierten Lücken. Du hast noch zwei Versuche." });
-  await expect(page.locator("#fb-1 li.ck-miss").first()).toHaveCSS("color", RED);
+    items: [[false, "Lücke 1: „Sauerstoff“", "Falsches Wort: "], [false, "Lücke 2: „Holz“", "Falsches Wort: "]], note: "Ändere die rot markierten Lücken. Du hast noch zwei Versuche." });
+  await expect(page.locator("#fb-1 li.ck-miss").first()).toHaveCSS("color", CK_ORANGE);
   await expect(page.locator("#fb-1 li.ck-ok")).toHaveCSS("color", GREEN);
+  await expect(page.locator("#fb-3 li.ck-wrong")).toHaveCount(2);
+  await expect(page.locator("#fb-3 li.ck-wrong").first()).toHaveCSS("color", RED);
+  await expect(page.locator("#fb-3 li.ck-wrong svg.ck-ico circle")).toHaveCount(0);   // Kreuz, kein Fragezeichen
   const checkPrompt = (await mockRequests("check"))[0].messages.find((m) => m.role === "user").content;
   expect(checkPrompt).toContain("Checkliste (Punkte 1 bis 3):\n<<<\n" + CKR1.map((x, k) => (k + 1) + ". " + x).join("\n") + "\n>>>");
   expect(checkPrompt).toContain("Zu beurteilende Lücken (je Zeile „Lücke n: eingesetztes Wort“):\n<<<\nLücke 1: Sauerstoff\nLücke 2: Holz\n>>>");
@@ -8862,13 +8869,13 @@ test("7r Lösungen und Checklisten-Abgleich: Lehrkraft legt ein Blatt an (Jahrga
   await gaps.nth(0).fill("CO2");
   await gaps.nth(1).fill("Holzkohle");
   await checkAgain(page, 3);
-  expect(await checkOf(page, 3)).toMatchObject({ head: "Deine Lücken – Prüfung 2 von 3", items: [[true, "Lücke 1: „CO2“", "Erfüllt: "], [false, "Lücke 2: „Holzkohle“", "Fehlt noch: "]],
+  expect(await checkOf(page, 3)).toMatchObject({ head: "Deine Lücken – Prüfung 2 von 3", items: [[true, "Lücke 1: „CO2“", "Erfüllt: "], [false, "Lücke 2: „Holzkohle“", "Falsches Wort: "]],
     note: "Ändere die rot markierten Lücken. Du hast noch einen Versuch – danach wird dir das richtige Wort vorgesagt." });
   await gaps.nth(1).fill("Erdöl");
   await checkAgain(page, 3);
   expect(JSON.parse((await s.calls((r) => r.path === "/api/feedback")).at(-1).reqBody)).toMatchObject({ only: [3], tries: [0, 0, 3] });
-  expect(await checkOf(page, 3)).toMatchObject({ head: "Deine Lücken – Prüfung 3 von 3", items: [[true, "Lücke 1: „CO2“", "Erfüllt: "], [false, "Lücke 2: „Erdöl“ – richtig ist: „Kohle“", "Fehlt noch: "]],
-    note: "Bei den rot markierten Lücken steht jetzt das richtige Wort. Setze es ein, bevor du abgibst." });
+  expect(await checkOf(page, 3)).toMatchObject({ head: "Deine Lücken – Prüfung 3 von 3", items: [[true, "Lücke 1: „CO2“", "Erfüllt: "], [false, "Lücke 2: „Erdöl“ – richtig ist: „Kohle“", "Falsches Wort: "]],
+    note: "Bei den Lücken, die noch nicht stimmen, steht jetzt das richtige Wort. Setze es ein, bevor du abgibst." });
   await expect(page.locator("#fbt-btn-3")).toHaveText("Keine KI-Prüfung mehr übrig");
   await expect(page.locator("#fbt-btn-3")).toBeDisabled();
   await gaps.nth(1).fill("Kohle");
@@ -9077,7 +9084,7 @@ test("7t KI-Feedback je Aufgabe: Buttons „KI-Feedback nur zu dieser Aufgabe“
   expect(expectedCheck(P[0], ANS.a1)).toEqual([false, false, true]);
   expect(expectedCheck(P[0], ANS.a1 + ANS.rev1)).toEqual([false, true, true]);
   expect(expectedCheck(P[1], A2T)).toEqual([true, true, false]);
-  const CK_HOW = "Die KI vergleicht deine Antwort mit der Checkliste deiner Lehrkraft und zeigt dir, was schon passt (grün) und was noch fehlt (rot). " +
+  const CK_HOW = "Die KI vergleicht deine Antwort mit der Checkliste deiner Lehrkraft und zeigt dir, was schon passt (grün), was noch fehlt (orange) und wo noch etwas Falsches steht (rot). " +
     "Zu jeder Aufgabe kannst du dir bis zu 5-mal ein KI-Feedback holen (beim Lückentext 3-mal) – nach jedem auch ausführlichere Hinweise.";
   const listN = (a) => (a.length === 1 ? String(a[0]) : a.slice(0, -1).join(", ") + " und " + a[a.length - 1]);
   const rsTo = (nums) => RS_MOCK.replace("Deine Antworten gehen", nums.length === 1 ? "Nur deine Antwort zu Aufgabe " + nums[0] + " geht" : "Nur deine Antworten zu den Aufgaben " + listN(nums) + " gehen");
@@ -9833,7 +9840,7 @@ test("7v Lückentext: Lehrkraft wählt die Variante (mit Bausteinen bzw. ohne Vo
   expect(prompt).not.toMatch(/### Aufgabe 1|Loire|Seine|Gallien\n/);   // Aufgabe 1 (Bausteine) und „Gallien“ hat der Server allein entschieden
   expect(await checkOf(page, 1)).toMatchObject({ head: "Deine Lücken – Prüfung 1 von 3", items: [[true, "Lücke 1: „Paris“", "Erfüllt: "], [true, "Lücke 2: „Seine“", "Erfüllt: "]],
     note: "Alle Lücken stimmen – prima!" });
-  expect(await checkOf(page, 2)).toMatchObject({ head: "Deine Lücken – Prüfung 1 von 3", items: [[true, "Lücke 1: „Gallien“", "Erfüllt: "], [false, "Lücke 2: „Metropole“", "Fehlt noch: "]],
+  expect(await checkOf(page, 2)).toMatchObject({ head: "Deine Lücken – Prüfung 1 von 3", items: [[true, "Lücke 1: „Gallien“", "Erfüllt: "], [false, "Lücke 2: „Metropole“", "Falsches Wort: "]],
     note: "Ändere die rot markierten Lücken. Du hast noch zwei Versuche." });
   expect(await aiMarks(page.locator("#fb-1"))).toEqual([null, null, null]);   // ohne KI entschieden: nicht als KI-Inhalt gekennzeichnet
   expect(await aiMarks(page.locator("#fb-2"))).toEqual(["true", "feedback", AI_SOURCE]);

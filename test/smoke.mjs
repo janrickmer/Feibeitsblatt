@@ -637,15 +637,15 @@ async function main() {
     assert.ok(sentUser.startsWith("Aufgaben, Material und Checklisten der Lehrkraft (Nummern: 1, 3):\n\n### Aufgabe 1\n"), sentUser);
     assert.ok(sentUser.includes("Erwartungen der Lehrkraft (nur zur Beurteilung):\n<<<\n" + tasks[2].solution + "\n>>>\nCheckliste (Punkte 1 bis 1):\n<<<\n1. Du erklärst die Verdunstung durch Wärme.\n>>>\n\n" +
       "Antworten der Schülerin bzw. des Schülers:\n\n### Antwort zu Aufgabe 1\n"), sentUser);
-    assert.ok(sentUser.endsWith("\n\nGib für jede der 2 Aufgaben (Nummern: 1, 3) als JSON zurück, welche Punkte erfüllt sind und welche fehlen."), sentUser);
-    assert.ok(mock.state.requests[0].messages[0].content.includes('{"aufgaben":[{"nr":1,"erfuellt":[1,3],"fehlt":[2]}]}'));
+    assert.ok(sentUser.endsWith("\n\nGib für jede der 2 Aufgaben (Nummern: 1, 3) als JSON zurück, welche Punkte erfüllt sind, welche fehlen und welche falsch sind."), sentUser);
+    assert.ok(mock.state.requests[0].messages[0].content.includes('{"aufgaben":[{"nr":1,"erfuellt":[1,3],"fehlt":[2],"falsch":[4]}]}'));
     assert.deepEqual(mock.state.requests[0].response_format, { type: "json_object" });
     assert.equal(mock.state.requests[0].temperature, 0);
     // v:2 (aktuelle Seite): je Punkt erfüllt oder nicht
     r = await api("POST", "/api/feedback", { code, answers, v: 2, tries: [1, 0, 1] }); feedbackCount++;
     assert.equal(r.status, 200, r.text);
     assert.deepEqual(r.json, { ok: true, v: 2, aiGenerated: true, digitalSourceType: r.json.digitalSourceType, results: [
-      { kind: "list", points: CK_MAIN[0], ok: [false, true, false], ai: true }, { note: NO_CK_NOTE }, { kind: "list", points: CK_MAIN[2], ok: [false], ai: true }] });
+      { kind: "list", points: CK_MAIN[0], ok: [false, true, false], wrong: [false, false, false], ai: true }, { note: NO_CK_NOTE }, { kind: "list", points: CK_MAIN[2], ok: [false], wrong: [false], ai: true }] });
     expectErr(await api("POST", "/api/feedback", { code, answers: ["a"] }), 400, "bad_answers"); feedbackCount++;
     expectErr(await api("POST", "/api/feedback", { code, answers: ["a".repeat(8001), "", ""] }), 400, "too_long"); feedbackCount++;
     expectErr(await api("POST", "/api/feedback", { code, answers: [1, "", ""] }), 400, "bad_answers"); feedbackCount++;
@@ -688,7 +688,7 @@ async function main() {
     assert.match(r.json.digitalSourceType, /\/trainedAlgorithmicMedia$/);
     assert.deepEqual(mock.state.requests.map((q) => q.kind), ["hint"]);
     const sentHint = mock.state.requests[0].messages[1].content;
-    assert.ok(sentHint.includes("Einfärbung der Checkliste nach der Prüfung:\n<<<\n1. erfüllt (grün)\n2. erfüllt (grün)\n3. noch nicht erfüllt (rot)\n>>>"), sentHint);
+    assert.ok(sentHint.includes("Einfärbung der Checkliste nach der Prüfung:\n<<<\n1. erfüllt (grün)\n2. erfüllt (grün)\n3. fehlt noch (orange)\n>>>"), sentHint);
     assert.ok(sentHint.includes("<<<\n" + rest[0] + "\n>>>"), sentHint);
     expectErr(await api("POST", "/api/feedback", { code, answers: rest, v: 2, mode: "hint", only: [1], hint: { ok: [true, true] } }), 409, "checklist_changed"); feedbackCount++;
     expectErr(await api("POST", "/api/feedback", { code, answers: ["", "", ""], v: 2, mode: "hint", only: [1], hint: { ok: [true, true, false] } }), 400, "bad_answers"); feedbackCount++;
@@ -724,12 +724,12 @@ async function main() {
       mock.reset();
       r = await api("POST", "/api/feedback", { code: gc, answers: ["Lücke 1: lutetia\nLücke 2: Seine", "Lücke 1: blau\nLücke 2: rot"], v: 2 }); feedbackCount++;
       assert.equal(r.status, 200, r.text);
-      assert.deepEqual(r.json, { ok: true, v: 2, results: [{ kind: "gap", ok: [true, true], ai: false }, { kind: "gap", ok: [true, false], ai: false }], aiGenerated: false });
+      assert.deepEqual(r.json, { ok: true, v: 2, results: [{ kind: "gap", ok: [true, true], wrong: [false, false], ai: false }, { kind: "gap", ok: [true, false], wrong: [false, true], ai: false }], aiGenerated: false });
       // ein anderes Wort ohne Vorgaben beurteilt die KI (Mock: dieselben ersten vier Buchstaben); die 3. Prüfung sagt die richtigen Wörter vor
       const ga = ["Lücke 1: Pariis\nLücke 2: Rhein", "Lücke 1: blau\nLücke 2: rot"];
       r = await api("POST", "/api/feedback", { code: gc, answers: ga, v: 2, tries: [3, 3] }); feedbackCount++;
       assert.equal(r.status, 200, r.text);
-      assert.deepEqual(r.json.results, [{ kind: "gap", ok: [true, false], ai: true, reveal: [null, "Seine"] }, { kind: "gap", ok: [true, false], ai: false, reveal: [null, "grün"] }]);
+      assert.deepEqual(r.json.results, [{ kind: "gap", ok: [true, false], wrong: [false, true], ai: true, reveal: [null, "Seine"] }, { kind: "gap", ok: [true, false], wrong: [false, true], ai: false, reveal: [null, "grün"] }]);
       assert.equal(r.json.aiGenerated, true);
       assert.equal(mock.state.requests.length, 1);
       const gu = mock.state.requests[0].messages[1].content;
@@ -965,7 +965,7 @@ async function main() {
       mock.reset();
       r = await api("POST", "/api/feedback", { code: wc, answers: [wa, ""], only: [1], v: 2 }); feedbackCount++;
       assert.equal(r.status, 200, r.text);
-      assert.deepEqual(r.json.results, [{ kind: "list", points: WIPPE_FIXED, ok: [true, false, false], ai: true }, null]);
+      assert.deepEqual(r.json.results, [{ kind: "list", points: WIPPE_FIXED, ok: [true, false, false], wrong: [false, false, true], ai: true }, null]);   // zu wenig Contra: fehlt; falsche Seite: falsch
       assert.equal(mock.state.requests.length, 1);
       const wu = mock.state.requests[0].messages[1].content;
       assert.ok(wu.includes("Argumentationswippe zur Urteilsfrage:\n<<<\n" + WQ + "\n>>>"), wu);
@@ -988,7 +988,7 @@ async function main() {
       r = await api("GET", "/api/sheet/" + wc);
       assert.deepEqual(r.json.sheet.aiTasks, [1, 2]);
       r = await api("POST", "/api/feedback", { code: wc, answers: [wa, ""], only: [1], v: 2 }); feedbackCount++;
-      assert.deepEqual(r.json.results[0], { kind: "list", points: WIPPE_FIXED.concat(["Du nennst die Mitbestimmung."]), ok: [true, false, false, true], ai: true });
+      assert.deepEqual(r.json.results[0], { kind: "list", points: WIPPE_FIXED.concat(["Du nennst die Mitbestimmung."]), ok: [true, false, false, true], wrong: [false, false, true, false], ai: true });
       // Abgabe mit dem Bild der Wippe (JPEG als data:-URL wie ein Foto): Umschläge über 400 KB auch bei Blättern mit Wippe
       const img = "data:image/jpeg;base64,/9j/" + b64(crypto.getRandomValues(new Uint8Array(60000))).repeat(5).slice(0, 4 * 90000);
       const wPayload = { v: 1, stage: "final", sheetCode: wc, person: { vorname: "Wim", nachname: "Pe", geburtsdatum: "--05-06", klasse: "9c" },

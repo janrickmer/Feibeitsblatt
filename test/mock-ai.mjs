@@ -7,8 +7,9 @@
 //
 // Prüf-Regel (KI-Feedback = Abgleich mit der Checkliste, erkannt an CHECK_MARK im System-Prompt): Ein Punkt gilt als erfüllt, wenn die
 // Antwort sein letztes bedeutungstragendes Wort (≥ 4 Buchstaben, kein Füllwort) enthält (ohne Groß-/Kleinschreibung) – keyWord sagt es
-// voraus (expectedCheck). Eine Lücke, die die KI beurteilen soll (der Server entscheidet Eindeutiges selbst), gilt als erfüllt, wenn das
-// Wort mit denselben vier Buchstaben beginnt wie eine Lösung (kleine Tippfehler).
+// voraus (expectedCheck); steht davor das Wort „falsch“ („… falsch Treibhauseffekt …“), ist er angesprochen, aber falsch (expectedCheckState).
+// Eine Lücke, die die KI beurteilen soll (der Server entscheidet Eindeutiges selbst), gilt als erfüllt, wenn das Wort mit denselben vier
+// Buchstaben beginnt wie eine Lösung (kleine Tippfehler), sonst als falsch.
 // Hinweise (HINT_MARK): ein Satz je nach Einfärbung (expectedHint). Lösungsteil (SOLUTION_MARK): je Aufgabe „Musterlösung der Mock-KI zu
 // Aufgabe n.“, Sachlage und ein Fachbegriff (expectedSolution).
 // Checklisten-Regel (CHECKLIST_MARK): je Zeile der Erwartungen (einzeilig: je Satz, ≤ 8; ohne Erwartungen die Aufgabenstellung) ein Punkt
@@ -77,14 +78,20 @@ export function keyWord(point) {
   const w = words(point).filter((x) => x.length >= 4 && !STOP.has(x.toLowerCase()));
   return w.length ? w[w.length - 1] : words(point).pop() || "";
 }
-// erwartetes Ergebnis einer Prüfung: je Punkt erfüllt, wenn die Antwort das Schlüsselwort enthält (ohne Groß-/Kleinschreibung). Argumentationswippe:
-// der Punkt zur passenden Seite (WIPPE_SIDE_START) ist erfüllt, solange kein Argument „falsche Seite“ enthält (so markieren Tests ein falsch gelegtes)
+/* erwartetes Ergebnis einer Prüfung je Punkt: "ok" (erfüllt), wenn die Antwort das Schlüsselwort enthält (ohne Groß-/Kleinschreibung), "wrong"
+   (angesprochen, aber falsch), wenn direkt davor „falsch“ steht, sonst "miss" (fehlt noch). Argumentationswippe: der Punkt zur passenden Seite
+   (WIPPE_SIDE_START) ist falsch, sobald ein Argument „falsche Seite“ enthält (so markieren Tests ein falsch gelegtes), ohne Argument fehlt er.
+   expectedCheck = nur erfüllt ja/nein. */
 export const WIPPE_SIDE_START = "Jedes Argument liegt auf der passenden Seite";
 export const mockWippeSideOk = (answer) => !/falschen? seite/i.test(String(answer || ""));
-export const expectedCheck = (points, answer) => points.map((p) => {
-  if (String(p).startsWith(WIPPE_SIDE_START)) return mockWippeSideOk(answer);
-  const k = keyWord(p).toLowerCase(); return !!k && String(answer || "").toLowerCase().includes(k);
+export const expectedCheckState = (points, answer) => points.map((p) => {
+  const a = String(answer || "").toLowerCase();
+  if (String(p).startsWith(WIPPE_SIDE_START)) return !a.trim() ? "miss" : mockWippeSideOk(answer) ? "ok" : "wrong";
+  const k = keyWord(p).toLowerCase();
+  if (!k || !a.includes(k)) return "miss";
+  return a.includes("falsch " + k) ? "wrong" : "ok";
 });
+export const expectedCheck = (points, answer) => expectedCheckState(points, answer).map((x) => x === "ok");
 // Lückentext: „Lücke n: Lösung (ebenfalls richtig: a, b)“ je Zeile → [{n, ok: [richtige Wörter, klein]}]; ohne Block null
 function gapSolutions(text) {
   if (!text) return null;
@@ -98,20 +105,20 @@ export const mockGapOk = (word, solutions) => solutions.some((w) => w.slice(0, 4
 export function mockCheck(blocks) {
   return {
     aufgaben: blocks.map((b) => {
-      const erfuellt = [], fehlt = [];
+      const erfuellt = [], fehlt = [], falsch = [];
       if (b.asked && b.gaps) {
-        for (const [n, w] of b.asked) { const g = b.gaps.find((x) => x.n === n); (g && mockGapOk(w, g.ok) ? erfuellt : fehlt).push(n); }
-      } else expectedCheck(b.points, b.answer).forEach((ok, k) => (ok ? erfuellt : fehlt).push(b.pointNrs[k] || k + 1));
-      return { nr: b.nr, erfuellt, fehlt };
+        for (const [n, w] of b.asked) { const g = b.gaps.find((x) => x.n === n); (g && mockGapOk(w, g.ok) ? erfuellt : falsch).push(n); }
+      } else expectedCheckState(b.points, b.answer).forEach((st, k) => (st === "ok" ? erfuellt : st === "wrong" ? falsch : fehlt).push(b.pointNrs[k] || k + 1));
+      return { nr: b.nr, erfuellt, fehlt, falsch };
     }),
   };
 }
-// Hinweise: ein Satz je nach Einfärbung (Zeilen „n. erfüllt (grün)“ bzw. „Lücke n: noch nicht erfüllt (rot)“)
+// Hinweise: ein Satz je nach Einfärbung (Zeilen „n. erfüllt (grün)“, „… fehlt noch (orange)“ bzw. „Lücke n: angesprochen, aber falsch (rot)“)
 export const expectedHint = (ok) => (ok.every(Boolean) ? "Super – alles passt: Du hast alle Punkte der Checkliste erfüllt."
-  : "Hinweis der Mock-KI: " + ok.filter(Boolean).length + " von " + ok.length + " Punkten sind erfüllt. Ergänze die roten Punkte in deiner Antwort.");
+  : "Hinweis der Mock-KI: " + ok.filter(Boolean).length + " von " + ok.length + " Punkten sind erfüllt. Ergänze die orangen und korrigiere die roten Punkte in deiner Antwort.");
 export function mockHint(user) {
-  const state = grab(String(user), "Einfärbung der Checkliste nach der Prüfung:").split("\n").filter((l) => /erfüllt/.test(l));
-  return { hinweis: expectedHint(state.map((l) => !/noch nicht erfüllt/.test(l))) };
+  const state = grab(String(user), "Einfärbung der Checkliste nach der Prüfung:").split("\n").filter((l) => /\((grün|orange|rot)\)$/.test(l.trim()));
+  return { hinweis: expectedHint(state.map((l) => /\(grün\)$/.test(l.trim()))) };
 }
 // Lösungsteil: Aufgaben aus dem Schlusssatz („Musterlösungen zu den Aufgaben 1, 3, …“)
 export const expectedSolution = (nrs) => ({ tasks: nrs.map((n) => ({ n, text: "Musterlösung der Mock-KI zu Aufgabe " + n + "." })),

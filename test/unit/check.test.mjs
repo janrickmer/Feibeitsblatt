@@ -10,7 +10,7 @@ const i = html.indexOf("/* CHECK:BEGIN"), j = html.indexOf("/* CHECK:END */");
 const block = html.slice(i, j);
 const NAMES = "CHECK_MAX, GAP_CHECK_MAX, CK_POINTS, CK_POINT, CK_HINT, CK_GAPS, CK_WORD, ckIsRec, ckMax, ckUsed, ckLeft, ckLast, ckClean, ckAdd, ckAddHint, ckMerge, ckUnion, ckChecked, " +
   "ckBtnText, ckBtnAria, CK_ALL_FIRST, CK_ALL_AGAIN, CK_ALL_DONE, CK_HINT_BTN, CK_HINT_HEAD, ckHead, ckNote, ckItemText, CK_HOW, ckDialog, ckNothing, CK_SAME_ONE, ckFinText, CK_REVISE, " +
-  "CK_ED_HINT, ckArrived, CK_NO_LIST, ckPdfCount, CK_PDF_NOTE, ckSig";
+  "CK_ED_HINT, ckArrived, CK_NO_LIST, ckPdfCount, CK_PDF_NOTE, ckSig, ckState, ckSr, ckPdfMark, ckTally, CK_OK_SR, CK_MISS_SR, CK_WRONG_SR, CK_WRONG_GAP_SR";
 const C = new Function(block + "\nreturn { " + NAMES + " };")();
 const NO_TT = /Tippzeit|misst|Messung|gemessen|Zeitmess|Schreibprozess|widersprech|Widerspruch|Schalter|Haken/i;
 const AT = "2026-12-02T10:00:00.000Z", AT2 = "2026-12-02T10:05:00.000Z", AT3 = "2026-12-02T10:09:00.000Z";
@@ -131,15 +131,22 @@ test("check: Texte – Knöpfe, Hinweis unter der Checkliste (Lückentext: noch 
   assert.equal(C.ckBtnText(5, 0), "Keine KI-Prüfung mehr übrig");
   assert.equal(C.ckBtnAria(2, 0, 5), "KI-Feedback nur zu dieser Aufgabe – Aufgabe 2");
   const g1 = C.ckAdd(null, { kind: "gap", ok: [true, false] }, AT);
-  assert.equal(C.ckNote(g1), "Ändere die rot markierten Lücken. Du hast noch zwei Versuche.");
-  const g2 = C.ckAdd(g1, { kind: "gap", ok: [true, false] }, AT2);
+  assert.equal(C.ckNote(g1), "Fülle die orange markierten Lücken noch aus. Du hast noch zwei Versuche.");   // ohne wrong: die Lücke fehlt noch
+  const g2 = C.ckAdd(g1, { kind: "gap", ok: [true, false], wrong: [false, true] }, AT2);
   assert.equal(C.ckNote(g2), "Ändere die rot markierten Lücken. Du hast noch einen Versuch – danach wird dir das richtige Wort vorgesagt.");
+  assert.equal(C.ckNote(C.ckAdd(null, { kind: "gap", ok: [false, false, true], wrong: [true, false, false] }, AT)),
+    "Fülle die orange markierten Lücken noch aus. Ändere die rot markierten Lücken. Du hast noch zwei Versuche.");
   const g3 = C.ckAdd(g2, { kind: "gap", ok: [true, false], reveal: [null, "Licht"] }, AT3);
-  assert.equal(C.ckNote(g3), "Bei den rot markierten Lücken steht jetzt das richtige Wort. Setze es ein, bevor du abgibst.");
+  assert.equal(C.ckNote(g3), "Bei den Lücken, die noch nicht stimmen, steht jetzt das richtige Wort. Setze es ein, bevor du abgibst.");
   assert.equal(C.ckItemText(g3, C.ckLast(g3), 1, "Lampe"), "Lücke 2: „Lampe“ – richtig ist: „Licht“");
   assert.equal(C.ckNote(C.ckAdd(null, { kind: "gap", ok: [true, true] }, AT)), "Alle Lücken stimmen – prima!");
   const l1 = C.ckAdd(null, { kind: "list", points: PTS, ok: [true, false] }, AT);
-  assert.equal(C.ckNote(l1), "Baue die rot markierten Punkte noch in deine Antwort ein. Danach kannst du sie noch 4-mal von der KI prüfen lassen.");
+  assert.equal(C.ckNote(l1), "Ergänze die orange markierten Punkte – sie fehlen noch in deiner Antwort. Danach kannst du sie noch 4-mal von der KI prüfen lassen.");
+  const lw = C.ckAdd(null, { kind: "list", points: PTS.concat("Du nennst die Folge."), ok: [false, false, true], wrong: [true, false, false] }, AT);
+  assert.equal(C.ckNote(lw), "Ergänze die orange markierten Punkte – sie fehlen noch in deiner Antwort. Verbessere die rot markierten Punkte – dazu steht in deiner Antwort " +
+    "noch etwas Falsches. Danach kannst du sie noch 4-mal von der KI prüfen lassen.");
+  assert.equal(C.ckNote(C.ckAdd(null, { kind: "list", points: PTS, ok: [true, false], wrong: [false, true] }, AT)),
+    "Verbessere die rot markierten Punkte – dazu steht in deiner Antwort noch etwas Falsches. Danach kannst du sie noch 4-mal von der KI prüfen lassen.");
   assert.match(C.ckNote(C.ckAdd(null, { kind: "list", points: PTS, ok: [true, true] }, AT)), /^Deine Antwort erfüllt alle Punkte der Checkliste – prima!/);
   assert.equal(C.ckHead(l1), "Checkliste deiner Lehrkraft – Prüfung 1 von 5");
   assert.equal(C.ckHead(g1), "Deine Lücken – Prüfung 1 von 3");
@@ -153,7 +160,9 @@ test("check: Texte – Knöpfe, Hinweis unter der Checkliste (Lückentext: noch 
   assert.ok(d.text.startsWith("Aufgabe 3 geht diesmal nicht mit (noch leer oder seit dem letzten KI-Feedback unverändert).\nFREIWILLIG\nWER\n"));
   const all = [C.ckBtnText(0, 5), C.ckBtnText(2, 3), C.ckBtnText(5, 0), C.CK_ALL_FIRST, C.CK_ALL_AGAIN, C.CK_ALL_DONE, C.CK_HINT_BTN, C.CK_HINT_HEAD, C.ckHead(l1), C.ckNote(l1), C.ckNote(g1),
     C.ckNote(g2), C.ckNote(g3), C.CK_HOW, d.text, d.title, C.ckNothing([1], [2]), C.ckNothing([1], []), C.CK_SAME_ONE, C.ckFinText(true, ""), C.ckFinText(false, ""), C.CK_REVISE, C.CK_ED_HINT,
-    C.ckArrived([2], to), C.CK_NO_LIST, C.ckPdfCount(l1), C.CK_PDF_NOTE];
+    C.ckArrived([2], to), C.CK_NO_LIST, C.ckPdfCount(l1), C.CK_PDF_NOTE, C.ckNote(lw), C.CK_OK_SR, C.CK_MISS_SR, C.CK_WRONG_SR, C.CK_WRONG_GAP_SR];
+  assert.ok(C.CK_HOW.startsWith("Die KI vergleicht deine Antwort mit der Checkliste deiner Lehrkraft und zeigt dir, was schon passt (grün), was noch fehlt (orange) und wo noch etwas Falsches steht (rot)."));
+  assert.ok(C.CK_REVISE.startsWith("Grün markierte Punkte erfüllt deine Antwort schon. Orange markierte (mit dem Fragezeichen) fehlen noch, bei rot markierten (mit dem Kreuz) steht in deiner Antwort noch etwas Falsches."));
   for (const x of all) {
     assert.doesNotMatch(x, NO_TT, x);
     assert.doesNotMatch(x, /\b(ihr|euer|eure\w*|euch)\b/i, x);
@@ -161,17 +170,46 @@ test("check: Texte – Knöpfe, Hinweis unter der Checkliste (Lückentext: noch 
   }
 });
 
-test("check: Stellen im Skript – Box mit Haken bzw. Sanduhr, Hinweise-Knopf, Zählung, Lösungs-PDF ohne finale KI-Rückmeldung", () => {
+test("check: drei Stufen je Punkt bzw. Lücke – erfüllt (grün), fehlt noch (orange), angesprochen, aber falsch (rot); w nur bei nicht erfüllten, ältere Prüfungen ohne w = fehlt", () => {
+  const r = C.ckAdd(null, { kind: "list", points: PTS.concat("C."), ok: [true, false, false], wrong: [true, true, false] }, AT);
+  assert.deepEqual(r.checks[0], { at: AT, ok: [true, false, false], w: [false, true, false] });   // ein erfüllter Punkt ist nie falsch
+  const c = C.ckLast(r);
+  assert.deepEqual([0, 1, 2].map((k) => C.ckState(c, k)), ["ok", "wrong", "miss"]);
+  assert.deepEqual(C.ckAdd(null, { kind: "list", points: PTS, ok: [true, false], wrong: [false, false] }, AT).checks[0], { at: AT, ok: [true, false] });   // keiner falsch → kein w
+  assert.deepEqual(C.ckAdd(null, { kind: "list", points: PTS, ok: [true, false], wrong: [true] }, AT).checks[0], { at: AT, ok: [true, false] });   // unbrauchbar → kein w
+  assert.deepEqual(C.ckAdd(null, { kind: "gap", ok: [false, false], wrong: [true, false] }, AT).checks[0], { at: AT, ok: [false, false], w: [true, false] });
+  // fremde Daten: w passend zu ok, sonst weg
+  assert.deepEqual(C.ckClean({ v: 2, kind: "list", points: PTS, checks: [{ at: AT, ok: [true, false], w: [true, true] }] }).checks[0], { at: AT, ok: [true, false], w: [false, true] });
+  assert.deepEqual(C.ckClean({ v: 2, kind: "list", points: PTS, checks: [{ at: AT, ok: [true, false], w: ["x", 1] }] }).checks[0], { at: AT, ok: [true, false] });
+  // ältere Prüfung ohne w: nicht erfüllt = fehlt noch
+  assert.equal(C.ckState({ ok: [false] }, 0), "miss");
+  // Zusammenführen (Live): w bleibt erhalten
+  const u = C.ckUnion(r, { v: 2, kind: "list", points: PTS.concat("C."), checks: [{ at: AT2, ok: [true, true, false] }] });
+  assert.deepEqual(u.checks.map((x) => x.w || null), [[false, true, false], null]);
+  // Screenreader, PDF-Zeilen, Verlauf der Lehrkraft
+  assert.deepEqual(["ok", "miss", "wrong"].map((st) => C.ckSr(st, false)), ["Erfüllt: ", "Fehlt noch: ", "Angesprochen, aber falsch: "]);
+  assert.equal(C.ckSr("wrong", true), "Falsches Wort: ");
+  assert.deepEqual(["ok", "miss", "wrong"].map((st) => C.ckPdfMark(st, false)), ["• erfüllt: ", "• fehlt noch: ", "• angesprochen, aber falsch: "]);
+  assert.equal(C.ckPdfMark("wrong", true), "• falsches Wort: ");
+  assert.equal(C.ckTally(c), "1 von 3 erfüllt, 1 falsch");
+  assert.equal(C.ckTally({ ok: [true, false] }), "1 von 2 erfüllt");
+});
+
+test("check: Stellen im Skript – Box mit Häkchen, Fragezeichen bzw. Kreuz, Hinweise-Knopf, Zählung, Lösungs-PDF ohne finale KI-Rückmeldung", () => {
   const body = (start, end) => { const a = html.indexOf(start), b = html.indexOf(end, a); assert.ok(a > 0 && b > a, start); return html.slice(a, b); };
   const box = body("function renderCheckBox(box, i) {", "\n}\n");
-  assert.ok(box.includes('h("li", { class: ok ? "ck-ok" : "ck-miss" }'));
+  assert.ok(box.includes("c0.appendChild(ckListDom(f, c, words));"));
+  const list = body("const ckListDom = ", "; }));\n");
+  assert.ok(list.includes('h("li", { class: "ck-" + st }') && list.includes("ckIcon(st)") && list.includes('text: ckSr(st, f.kind === "gap")'), list);
+  assert.ok(html.includes("fbEl.appendChild(ckListDom(f, c, null));"), "Lehrkraft-Ansicht mit derselben Liste");
+  assert.ok(html.includes(".ck-list li.ck-ok{color:var(--green)}") && html.includes(".ck-list li.ck-miss{color:var(--ck-miss)}") && html.includes(".ck-list li.ck-wrong{color:var(--red)}"));
+  assert.ok(html.includes("--ck-miss:#a65300;"));
   assert.ok(box.includes('class: "btn ghost small ck-hint-btn", id: "ckb-" + n, text: CK_HINT_BTN'));
   assert.ok(box.includes('markAi(box, "feedback", c.ai !== false);'));
-  assert.ok(html.includes(".ck-ok{") && html.includes(".ck-miss{"));
   // Hinweise: nur die geprüfte Fassung und die Einfärbung gehen an den Server
   const hint = body("async function requestHint(i) {", "\n}\n");
   assert.ok(hint.includes('mode: "hint"'));
-  assert.ok(hint.includes("hint: { ok: last.ok.slice() }"));
+  assert.ok(hint.includes("hint: last.w ? { ok: last.ok.slice(), wrong: last.w.slice() } : { ok: last.ok.slice() }"));
   // nach der Abgabe: keine finale KI-Rückmeldung mehr, stattdessen die Lösungen der Lehrkraft (POST /api/solution)
   assert.ok(!html.includes('id="done-fb"'));
   assert.ok(body("function loadSolution(sub) {", "\n}\n").includes('api("POST", "/api/solution", { body: { code: sub.code, attempt: sub.attempt, receivedAt: sub.serverAt }'));

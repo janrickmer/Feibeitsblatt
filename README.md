@@ -8,7 +8,8 @@ prüfen und bestätigen beides – auch später bei einem bestehenden Blatt mit 
 schlägt beides nur noch auf Ihren Klick als Notlösung vor. Mit dem Code öffnen die Schüler:innen das
 Arbeitsblatt, schreiben ihre Antworten (Einfügen ist erlaubt – Sie sehen eingefügten Text markiert), lassen Rechtschreibung und Grammatik prüfen und
 holen sich (freiwillig) ein KI-Feedback: Die KI gleicht ihre Antwort mit Ihrer bestätigten Checkliste ab – erfüllte Punkte
-erscheinen grün mit Haken, fehlende rot mit einer Sanduhr. Das geht je Aufgabe bis zu fünfmal (beim Lückentext dreimal),
+erscheinen grün mit einem Häkchen, fehlende orange mit einem Fragezeichen und angesprochene, aber falsche rot mit einem Kreuz.
+Das geht je Aufgabe bis zu fünfmal (beim Lückentext dreimal),
 einzeln zu einer Aufgabe oder für alle zusammen, nach jeder Prüfung auf Wunsch mit ausführlicheren Hinweisen. **Ohne bestätigte
 Checkliste gibt es zu Text- und Tabellenaufgaben kein KI-Feedback.** Die Schüler:innen überarbeiten ihre Antworten und geben ab;
 danach geht nichts mehr an eine KI, und sie laden ihre **Lösungs-PDF** herunter – mit ihren Antworten, Ihrer Checkliste, den
@@ -228,8 +229,9 @@ und auf der Seite „Impressum & Datenschutz“ (Link unten auf jeder Seite, sie
    vielleicht mit falschen dazwischen): Baustein antippen, dann die Lücke – oder ihn hineinziehen (Maus, Finger, Stift); per
    Tastatur dasselbe mit Enter. Eine gefüllte Lücke antippen legt ihren Baustein zurück. **Ohne Vorgaben** hat jede Lücke ein
    Eingabefeld (Enter springt zur nächsten; Einfügen ist erlaubt – in Lückentexten wird aber nichts gemessen, also auch nichts als eingefügt markiert); ein Wort mit gleicher Bedeutung zählt auch. Ob eine Lücke
-   stimmt, sagt nur das KI-Feedback: Jede Lücke ist ein Punkt, grün oder rot. Es gibt drei Prüfungen („Du hast noch zwei
-   Versuche.“); nach der dritten steht bei den rot markierten Lücken das richtige Wort. Die Lösungen bekommt der Browser sonst erst
+   stimmt, sagt nur das KI-Feedback: Jede Lücke ist ein Punkt – grün (stimmt), orange (noch leer) oder rot (ein Wort, das nicht
+   stimmt). Es gibt drei Prüfungen („Du hast noch zwei Versuche.“); nach der dritten steht bei den Lücken, die noch nicht stimmen, das
+   richtige Wort. Die Lösungen bekommt der Browser sonst erst
    nach der Abgabe (in der Lösungs-PDF). Keine Tippzeit-Messung, keine Rechtschreibprüfung.
    **Argumentationswippe:** Über der Wippe steht die Urteilsfrage. Ins Feld „Dein Argument“ schreibt man ein Argument, wählt
    unter „Gewicht“ aus, wie stark es ist – +1 bis +3 für Pro-Argumente (sprechen dafür), −1 bis −3 für Contra-Argumente
@@ -268,9 +270,12 @@ und auf der Seite „Impressum & Datenschutz“ (Link unten auf jeder Seite, sie
    kleine Button **„KI-Feedback nur zu dieser Aufgabe“** (bei nur einer solchen Aufgabe fehlt er, er wäre dasselbe wie der Button
    unten). Er schickt nur die Antwort zu dieser einen Aufgabe an die KI; ist das Feld noch leer, sagt die Seite „Schreibe zuerst
    eine Antwort zu Aufgabe n.“ und sendet nichts. **So sieht das KI-Feedback aus:** Unter der Antwort erscheint „Checkliste
-   deiner Lehrkraft – Prüfung 1 von 5“ mit allen Punkten der Checkliste: Erfüllte Punkte stehen **grün mit einem Haken** da,
-   fehlende **rot mit einer kleinen Sanduhr**; darunter z. B. „Baue die rot markierten Punkte noch in deine Antwort ein. Danach
-   kannst du sie noch 4-mal von der KI prüfen lassen.“ Beim Lückentext ist jede Lücke ein Punkt („Deine Lücken – Prüfung 1 von
+   deiner Lehrkraft – Prüfung 1 von 5“ mit allen Punkten der Checkliste: Erfüllte Punkte stehen **grün mit einem Häkchen** da,
+   fehlende (auch nur angedeutete oder halbe) **orange mit einem Fragezeichen**, und Punkte, die die Antwort anspricht, zu denen sie
+   aber etwas Falsches sagt, **rot mit einem Kreuz** (Wunsch der Lehrkraft vom 09.12.2026; vorher war alles Nicht-Erfüllte rot mit
+   einer Sanduhr); darunter z. B. „Ergänze die orange markierten Punkte – sie fehlen noch in deiner Antwort. Verbessere die rot
+   markierten Punkte – dazu steht in deiner Antwort noch etwas Falsches. Danach kannst du sie noch 4-mal von der KI prüfen lassen.“
+   Bei der Argumentationswippe sind zu wenige Argumente auf einer Seite orange, ein Argument auf der falschen Seite rot. Beim Lückentext ist jede Lücke ein Punkt („Deine Lücken – Prüfung 1 von
    3“, „Ändere die rot markierten Lücken. Du hast noch zwei Versuche.“); nach der dritten Prüfung steht bei falschen Lücken das
    richtige Wort. Es zählt der Inhalt, nicht der Wortlaut; Noten gibt es nie. Nach jeder Prüfung holt **„Ausführlichere Hinweise
    erhalten“** auf Wunsch einen kurzen Text der KI (höchstens fünf Sätze): warum die Punkte so gefärbt sind, was noch fehlt oder
@@ -301,8 +306,8 @@ und auf der Seite „Impressum & Datenschutz“ (Link unten auf jeder Seite, sie
    kommen erst mit der Abgabe. Unter dem Button unten steht klein und ausgegraut, welche Daten dabei wohin gehen (siehe
    [Datenschutz](#datenschutz)).
 7. **Überarbeiten und abgeben.** Nach dem Feedback folgt der Hinweis, die Antworten zu überarbeiten: „Grün markierte Punkte
-   erfüllt deine Antwort schon, rot markierte (mit der Sanduhr) fehlen noch. Baue die fehlenden Punkte ein und lass deine
-   Antwort danach erneut prüfen. …“ Nach einer Rückfrage wird die Abgabe im Browser verschlüsselt und gesendet: erste Fassung
+   erfüllt deine Antwort schon. Orange markierte (mit dem Fragezeichen) fehlen noch, bei rot markierten (mit dem Kreuz) steht
+   in deiner Antwort noch etwas Falsches. Ergänze und verbessere deine Antwort und lass sie danach erneut prüfen. …“ Nach einer Rückfrage wird die Abgabe im Browser verschlüsselt und gesendet: erste Fassung
    (vom ersten KI-Feedback), überarbeitete Fassung und alle KI-Prüfungen samt ausführlicheren Hinweisen (bei Aufgaben ohne
    eigenes Feedback ist die erste Fassung die abgegebene). Der Dialog sagt: „An die KI wird dabei nichts gesendet.“ und „Nach
    der Abgabe kannst du deine Lösungen herunterladen.“ **Das KI-Feedback ist freiwillig:** „Abgeben“ geht jederzeit (nur ein
@@ -511,7 +516,8 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    Checkliste** (Schritt 4): Es übernimmt alle Ihre Vorschläge, macht jeden prüfbar und konkret – mit den erwarteten Inhalten,
    z. B. „Du nennst den Anstieg der Mieten als Folge.“ statt „Du nennst zwei Folgen.“ – und ergänzt, was für eine gute Antwort
    fehlt; dazu schreibt es die Musterlösungen. Beim KI-Feedback gleicht eine KI die Antworten nur mit der **bestätigten
-   Checkliste** ab – je Punkt erfüllt (grün) oder noch nicht (rot); Ihre Vorschläge helfen ihr dabei als Erwartung. Eigene
+   Checkliste** ab – je Punkt erfüllt (grün), fehlt noch (orange) oder angesprochen, aber falsch (rot); Ihre Vorschläge helfen ihr
+   dabei als Erwartung. Eigene
    Worte, Umschreibungen und andere passende Beispiele zählen genauso wie Ihre Formulierung. Auf Wunsch erklärt die KI nach
    jeder Prüfung in höchstens fünf Sätzen, wie die Einfärbung zustande kommt und was noch fehlt; die richtige Lösung – auch
    einzelne Begriffe oder Zahlen daraus – verrät sie dabei nicht, außer Sie erlauben es in Ihren Vorschlägen ausdrücklich
@@ -726,8 +732,8 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    1 Erstversuch ohne Überarbeitung“. Aufgeklappt sehen Sie je Aufgabe eine Tabelle mit Spalte 1 „Erste Eingabe
    (vor dem KI-Feedback)“ und Spalte 2 „Eingabe nach dem KI-Feedback“ (bei einem Erstversuch steht dort „(noch
    nicht überarbeitet)“), darunter klein das KI-Feedback, das die Schülerin bzw. der Schüler gesehen hat: „KI-Feedback: 3 von
-   5 Prüfungen (zuletzt am …)“, die Checkliste bei der letzten Prüfung (erfüllte Punkte grün mit Haken, fehlende rot mit
-   Sanduhr), der Verlauf („Prüfung 1: 2 von 4 erfüllt · Prüfung 2: …“) und die ausführlicheren Hinweise, die die KI dazu
+   5 Prüfungen (zuletzt am …)“, die Checkliste bei der letzten Prüfung (erfüllte Punkte grün mit Häkchen, fehlende orange mit
+   Fragezeichen, angesprochene, aber falsche rot mit Kreuz), der Verlauf („Prüfung 1: 2 von 4 erfüllt, 1 falsch · Prüfung 2: …“) und die ausführlicheren Hinweise, die die KI dazu
    gegeben hat. Wurde das KI-Feedback nur zu einzelnen Aufgaben geholt (Button „KI-Feedback nur zu dieser Aufgabe“, siehe
    Schüler:innen, Schritt 6), haben nur diese Aufgaben zwei Spalten; die übrigen zeigen in einer Abgabe eine Spalte
    „Abgegebene Fassung (ohne KI-Feedback zum Überarbeiten)“ und im Erstversuch „(zu dieser Aufgabe noch kein KI-Feedback –
@@ -1912,8 +1918,8 @@ Worker-Adresse und über GitHub Pages), ob es abspielt: Die Tests ersetzen YouTu
 ### KI-Feedback mit der Checkliste und Lösungen nach der Abgabe
 
 Seit dem 02.12.2026 (Wunsch der Lehrkraft) **gleicht die KI die Antworten nur noch mit der bestätigten Checkliste ab**
-(siehe [So arbeiten Schüler:innen, Schritt 6](#so-arbeiten-schülerinnen)): erfüllte Punkte grün mit Haken, fehlende rot mit
-Sanduhr, je Aufgabe bis zu fünf Prüfungen (beim Lückentext drei, danach werden die richtigen Wörter vorgesagt), nach jeder auf
+(siehe [So arbeiten Schüler:innen, Schritt 6](#so-arbeiten-schülerinnen)): erfüllte Punkte grün mit Häkchen, fehlende orange mit
+Fragezeichen, angesprochene, aber falsche rot mit Kreuz (seit dem 09.12.2026; vorher alles Nicht-Erfüllte rot mit Sanduhr), je Aufgabe bis zu fünf Prüfungen (beim Lückentext drei, danach werden die richtigen Wörter vorgesagt), nach jeder auf
 Wunsch ausführlichere Hinweise. Das ersetzt das bisherige KI-Feedback mit Stichpunkten („Das gelingt dir schon“, „Tipps zum
 Überarbeiten“, je Aufgabe einmal) und die **finale KI-Rückmeldung nach der Abgabe** (08.11. bis 02.12.2026: vorausgewählt,
 abwählbar, mit einer Wartezeit von 30, 60 oder 90 Sekunden und vom Server verschlüsselt zur Abgabe gelegt). **Nach der Abgabe
@@ -2092,7 +2098,7 @@ Schüler:innen.
 > Video geladen hat. Ausgedruckte Arbeitsblätter verlinken ein Video per QR-Code direkt auf YouTube.]
 > Das KI-Feedback ist freiwillig: Wer kein KI-Feedback möchte, gibt ohne ab, und daraus entsteht kein Nachteil. Fordert
 > die Schülerin bzw. der Schüler es an, vergleicht eine KI die Antwort mit der Checkliste der Lehrkraft und zeigt, welche
-> Punkte schon erfüllt sind und welche noch fehlen – zu jeder Aufgabe bis zu fünfmal (beim Lückentext dreimal), auf Wunsch
+> Punkte schon erfüllt sind, welche noch fehlen und wo noch etwas Falsches steht – zu jeder Aufgabe bis zu fünfmal (beim Lückentext dreimal), auf Wunsch
 > mit ausführlicheren Hinweisen. Dafür werden nur die Antworttexte der geprüften Aufgaben (ohne Namen und Angaben zur
 > Person) zusammen mit den Aufgaben, dem Material, der Checkliste und den Vorgaben der Lehrkraft an den KI-Dienst [z. B.
 > Cloudflare Workers AI – Cloudflare, Inc., USA, derselbe Anbieter, der den Server betreibt] gesendet; nur wenn
@@ -2456,8 +2462,8 @@ Buchstaben) enthält (`keyWord`/`expectedCheck` in `test/mock-ai.mjs`).
 
 **KI-Feedback mit der Checkliste und Lösungen nach der Abgabe:** Die reinen Hilfsfunktionen des Browsers stehen im Block
 `CHECK:BEGIN … CHECK:END` von `index.html` (Unit-Test `test/unit/check.test.mjs`: Datensatz je Aufgabe mit allen Prüfungen,
-Zusammenführen, Texte). Server: `POST /api/feedback` mit `v: 2` liefert je Aufgabe, welche Punkte erfüllt sind (Lückentext je
-Lücke; ältere Seiten ohne `v` bekommen das frühere Format), `mode: "hint"` die ausführlicheren Hinweise zu genau einer Aufgabe,
+Zusammenführen, Texte). Server: `POST /api/feedback` mit `v: 2` liefert je Aufgabe, welche Punkte erfüllt sind (`ok`) und welche
+angesprochen, aber falsch (`wrong`; die übrigen fehlen noch) – Lückentext je Lücke; ältere Seiten ohne `v` bekommen das frühere Format, `mode: "hint"` die ausführlicheren Hinweise zu genau einer Aufgabe,
 `final: true` älterer Seiten → 409 `final_gone`; `POST /api/solution` liefert nach der Abgabe Checkliste, Lösungsteil und die
 Lösungen von Lückentexten und Weltkarten; der Lösungsteil liegt in der Tabelle `sheet_solutions` (Lehrkraft-Routen
 `…/sheets/:code/solution`). Prompts und Auswertung prüft `test/unit/ai.test.mjs`, die Routen `test/unit/worker.test.mjs`.

@@ -132,7 +132,10 @@ test("validateOnly: null = all tasks; otherwise unique 1-based task numbers, sor
 test("validateFeedbackMeta: v:2 = Abgleich mit der Checkliste (ohne v ältere Seiten), mode check/hint (Hinweise nur mit v:2 und ok je Punkt), tries je Aufgabe", () => {
   assert.deepEqual(validateFeedbackMeta({}, 3), { v2: false, mode: "check", tries: null, hint: null });
   assert.deepEqual(validateFeedbackMeta({ v: 2, tries: [1, 0, 3] }, 3), { v2: true, mode: "check", tries: [1, 0, 3], hint: null });
-  assert.deepEqual(validateFeedbackMeta({ v: 2, mode: "hint", hint: { ok: [true, false], extra: 1 } }, 3), { v2: true, mode: "hint", tries: null, hint: { ok: [true, false] } });
+  assert.deepEqual(validateFeedbackMeta({ v: 2, mode: "hint", hint: { ok: [true, false], extra: 1 } }, 3), { v2: true, mode: "hint", tries: null, hint: { ok: [true, false], wrong: null } });
+  // wrong (angesprochen, aber falsch) je Punkt – nur bei nicht erfüllten; falsche Länge oder Art → 400
+  assert.deepEqual(validateFeedbackMeta({ v: 2, mode: "hint", hint: { ok: [true, false, false], wrong: [true, true, false] } }, 3).hint, { ok: [true, false, false], wrong: [false, true, false] });
+  for (const wrong of [[true], [1, 0], "ja"]) assert.throws(() => validateFeedbackMeta({ v: 2, mode: "hint", hint: { ok: [true, false], wrong } }, 3), /Unbekannte Art/);
   for (const body of [{ v: 1 }, { v: "2" }, { v: 2, mode: "final" }, { mode: "hint", hint: { ok: [true] } }, { v: 2, mode: "hint" }, { v: 2, mode: "hint", hint: { ok: [] } },
     { v: 2, mode: "hint", hint: { ok: [1] } }, { v: 2, mode: "hint", hint: { ok: Array(41).fill(true) } }, { v: 2, tries: [1, 2] }, { v: 2, tries: [1, 2, -1] }, { v: 2, tries: [1, 2, 1.5] },
     { v: 2, tries: "1" }]) rejectsWith(() => validateFeedbackMeta(body, 3), "bad_request");

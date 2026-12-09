@@ -4,7 +4,7 @@ Schreibeditor mit Aufgabencodes (Design und Tippzeit-Messung wie im Feiditor –
 des Datenschutzhinweises nennt die Messung in einem Satz, Widerspruch per Schalter im eigenen Abschnitt des ausführlichen Hinweises): Lehrkraft legt Aufgaben +
 Vorschläge für die Checkliste an (was eine gute Antwort enthalten soll; intern `solution`, bis 02.12.2026 „Auftrag an die KI“; Aufgabenstellung und Material formatierbar; vor und hinter Aufgaben
 Infokästen mit Titel, formatiertem Text und zarter Hintergrundfarbe, siehe Infokästen; bis zu 3 YouTube-Videos je Aufgabe unter dem Material, geladen erst nach Klick; Antwort als Textfeld, Tabelle, Weltkarten-Zuordnung, Foto bzw. Zeichnung (direkt auf einer weißen Fläche), Lückentext oder Argumentationswippe – meist mit einer Bewertungsaufgabe dahinter, siehe Argumentationswippe und Bewertung) → Code → Einzel- oder Partner-/Gruppenarbeit (Gruppen live an einem oder mehreren Geräten mit Zugangswort und Zahlencode, siehe Live-Gruppenarbeit) → Schüler:innen schreiben (Einfügen erlaubt – die Lehrkraft sieht eingefügten Text markiert, siehe Tippzeit-Messung), LanguageTool-Prüfung, KI-Feedback (freiwillig: die KI gleicht die
-Antwort mit der bestätigten Checkliste der Lehrkraft ab – erfüllte Punkte grün mit Haken, fehlende rot mit Sanduhr –, je Aufgabe bis zu 5-mal, beim Lückentext
+Antwort mit der bestätigten Checkliste der Lehrkraft ab – erfüllte Punkte grün mit Häkchen, fehlende orange mit Fragezeichen, angesprochene, aber falsche rot mit Kreuz –, je Aufgabe bis zu 5-mal, beim Lückentext
 3-mal mit Vorsagen; einzeln per „KI-Feedback nur zu dieser Aufgabe“ oder zusammen; nach jeder Prüfung auf Wunsch „Ausführlichere Hinweise“; siehe KI-Feedback als
 Abgleich mit der Checkliste), überarbeiten, verschlüsselt abgeben (danach geht nichts mehr an die KI; die Lösungs-PDF enthält Antworten, Checkliste,
 Musterlösungen, Informationen zur Sachlage, Fachbegriffe und im Anhang das Material, siehe Lösungen nach der Abgabe); veröffentlichte Blätter bearbeitet die
@@ -256,29 +256,46 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Weltkarte und Foto nie (Punkte bei Foto-Aufgaben stehen nur in der Lösungs-PDF). Argumentationswippe immer: drei feste Punkte `WIPPE_FIXED` + bis zu
   5 eigene (siehe Argumentationswippe und Bewertung). `checkKind(t, points)` (ai.js) → `"list"` | `"gap"` | `"wippe"` | `null`;
   `aiTasks`/`aiFeedback` von `GET /api/sheet/:code` folgen daraus (LEFT JOIN auf die Checkliste, keine zusätzliche Abfrage).
-  **Server (`POST /api/feedback`):** `{code, answers, recipients, only, v: 2, tries?}` → `{ok, v: 2, results: [{kind:"list", points, ok:[Boolean]} |
-  {kind:"gap", ok, reveal?, ai} | {note} | null], aiGenerated, digitalSourceType}` (`validateFeedbackMeta`; `tries[i]` = die wievielte Prüfung –
-  nur der Browser zählt). Lückentext vorgeprüft ohne KI (`gapPrecheck`: ein Wort der Lehrkraft ohne Groß-/Kleinschreibung → richtig, leer bzw. ein
-  anderer Baustein → falsch, nur andere Wörter ohne Vorgaben fragt die KI); bringt die Anfrage die `LIMITS.gapCheckMax`-te Prüfung, stehen in
+  **Server (`POST /api/feedback`):** `{code, answers, recipients, only, v: 2, tries?}` → `{ok, v: 2, results: [{kind:"list", points, ok:[Boolean],
+  wrong:[Boolean], ai} | {kind:"gap", ok, wrong, reveal?, ai} | {note} | null], aiGenerated, digitalSourceType}` (`validateFeedbackMeta`; `tries[i]` =
+  die wievielte Prüfung – nur der Browser zählt). **Drei Stufen je Punkt bzw. Lücke** (Wunsch der Lehrkraft vom 09.12.2026: „grün mit dem Häkchen
+  bleibt …; orangene Schrift …, wenn etwas noch nicht benannt wurde … Fragezeichensymbol …; rote Schrift und ein X-Symbol …, was zwar angesprochen
+  wurde, aber falsch ist“): `ok` = erfüllt (grün), `wrong` = angesprochen, aber falsch (rot; nur bei nicht erfüllten), weder noch = fehlt noch
+  (orange) – auch nur angedeutet oder zum Teil (Entscheidung bei der Umsetzung, der Lehrkraft genannt); ältere Seiten lesen nur `ok` (rot wie früher).
+  Lückentext vorgeprüft ohne KI (`gapPrecheck`: ein Wort der Lehrkraft ohne Groß-/Kleinschreibung → richtig, leer → fehlt, ein anderer Baustein →
+  falsch; nur andere Wörter ohne Vorgaben fragt die KI – passt es nicht, ist es falsch; `gapFilledList`: ausgefüllt und nicht richtig = `wrong`);
+  Argumentationswippe: zu wenige Argumente auf einer Seite fehlen (der Server zählt), ein Argument auf der falschen Seite ist falsch (KI); bringt die
+  Anfrage die `LIMITS.gapCheckMax`-te Prüfung, stehen in
   `reveal` die richtigen Wörter falscher Lücken. Eine bestätigte Checkliste ohne Punkte zu einer gewählten Aufgabe → `{note: NO_CHECKLIST_NOTE}`
   (nicht gezählt). Eine Anfrage je Klick für alle gewählten Aufgaben (`buildCheckMessages`, System-Prompt `CHECK_SYSTEM` mit `CHECK_MARK`,
-  JSON `{"aufgaben":[{"nr":1,"erfuellt":[1,3],"fehlt":[2]}]}` → `normalizeCheck`/`checkAcceptor`; eine Nummer in beiden Listen gilt als nicht
-  erfüllt); im gecachten Präfix Aufgaben, Material, Infokästen, Checkliste, Auftrag (`expectText` „Erwartungen der Lehrkraft (nur zur
-  Beurteilung)“), dann die Antworten. **Hinweise** (`mode: "hint"`, `hint: {ok}`): genau eine Aufgabe (`only` mit einer Nummer), die geprüfte
+  JSON `{"aufgaben":[{"nr":1,"erfuellt":[1,3],"fehlt":[2],"falsch":[4]}]}` → `normalizeCheck` (je Punkt `true` | `false` | `"wrong"`)/`checkAcceptor`;
+  eine Nummer in mehreren Listen: „fehlt“ vor „falsch“ vor „erfuellt“ – nie grün, im Zweifel die mildere Markierung; `CHECK_SCHEMA_GEMINI` verlangt
+  alle drei Listen); im gecachten Präfix Aufgaben, Material, Infokästen, Checkliste, Auftrag (`expectText` „Erwartungen der Lehrkraft (nur zur
+  Beurteilung)“), dann die Antworten. **Hinweise** (`mode: "hint"`, `hint: {ok, wrong?}` – `wrong` gleich lang, nur bei nicht erfüllten, sonst 400;
+  ältere Seiten ohne `wrong`: jeder nicht erfüllte Punkt gilt als fehlend): genau eine Aufgabe (`only` mit einer Nummer), die geprüfte
   Antwort und die Einfärbung → `{ok, v: 2, hint}` (`HINT_SYSTEM` mit `HINT_MARK`: Fließtext ≤ `LIMITS.hintSentences` 5 Sätze/`hintChars` 900,
-  begründet die Einfärbung, nennt Fehlendes und Gelungenes, lobt bei allem Grün; nennt die richtige Antwort nur, wenn der Auftrag es erlaubt, beim
+  begründet die Einfärbung – bei orangen Punkten, was fehlt, bei roten, was nicht stimmt – (Zeilen „n. erfüllt (grün)“ / „fehlt noch (orange)“ /
+  „angesprochen, aber falsch (rot)“), nennt Gelungenes, lobt bei allem Grün; nennt die richtige Antwort nur, wenn der Auftrag es erlaubt, beim
   Lückentext nur schon vorgesagte Wörter; `cutSentences`); passt die Zahl der Punkte nicht mehr (Checkliste neu bestätigt) → 409
   `checklist_changed`. Anfragen ohne `v` (ältere, noch geöffnete Seiten) bekommen das Altformat `{covered, missing}` (`legacyResult`).
   `final: true` (finale KI-Rückmeldung älterer Seiten) → 409 `final_gone`, ohne D1, ohne KI, ohne Zählung. Jahrgangsstufe der Lerngruppe
   (`grade` in der Checkliste) geht in Hinweise, Checklisten- und Lösungsteil-Vorschläge (`gradeText`).
   **Browser (Block `/* CHECK:BEGIN` … `/* CHECK:END */`, reine Funktionen, `test/unit/check.test.mjs`):** Datensatz je Aufgabe in `S.feedback[i]`
-  `{v:2, kind:"list"|"gap", points | n, checks:[{at, ok, p?, reveal?, ai?:false, hint?:{text, at}}]}` (`ckClean` für fremde Daten, `ckAdd`,
+  `{v:2, kind:"list"|"gap", points | n, checks:[{at, ok, w?, p?, reveal?, ai?:false, hint?:{text, at}}]}` (`w` = angesprochen, aber falsch, nur bei nicht
+  erfüllten und nur, wenn einer falsch ist – `ckWrong`; ältere Prüfungen ohne `w`: nicht erfüllt = fehlt noch; `ckState` → "ok" | "miss" | "wrong")
+  (`ckClean` für fremde Daten, `ckAdd`,
   `ckAddHint`, `ckMerge` → erste Fassung bei der ersten Prüfung, `S.checked[i]` = Text bei der letzten Prüfung (Zwischenstand `checked`,
   `ckChecked`), `ckUnion` (Live)); `CHECK_MAX` 5 = `LIMITS.checkMax`, `GAP_CHECK_MAX` 3 = `gapCheckMax`. Ältere Datensätze `{covered, missing,
   note?}` bleiben lesbar (`normFb`); sie zählen nicht als Prüfung. `renderCheckBox`: `#fb-n` mit `p.ck-head` („Checkliste deiner Lehrkraft – Prüfung
-  1 von 5“ bzw. „Deine Lücken – …“), `ul.ck-list > li.ck-ok` (grün, SVG-Haken) bzw. `li.ck-miss` (rot, SVG-Sanduhr; `span.sr-only` „Erfüllt:“/„Fehlt
-  noch:“), `p.ck-note` (`ckNote`: Liste „Baue die rot markierten Punkte noch ein …“, Lückentext „Du hast noch zwei Versuche.“ / „… noch einen
-  Versuch – danach wird dir das richtige Wort vorgesagt.“ / vorgesagt), Knopf `#ckb-n` „Ausführlichere Hinweise erhalten“ (`requestHint`) bzw.
+  1 von 5“ bzw. „Deine Lücken – …“), `ckListDom` (auch in der Lehrkraft-Ansicht) = `ul.ck-list > li.ck-ok` (grün `--green`, SVG-Häkchen), `li.ck-miss` (orange `--ck-miss`
+  #a65300 – ≥ 4,5:1 auf `--paper2`, `--task-bg` und `--soft`; SVG-Fragezeichen mit `circle.ck-dot`) bzw. `li.ck-wrong` (rot `--red`, SVG-Kreuz);
+  `span.sr-only` per `ckSr` „Erfüllt:“/„Fehlt noch:“/„Angesprochen, aber falsch:“ (Lückentext „Falsches Wort:“)), `p.ck-note` (`ckNote`: Liste „Ergänze
+  die orange markierten Punkte – sie fehlen noch in deiner Antwort.“ / „Verbessere die rot markierten Punkte – dazu steht in deiner Antwort noch etwas
+  Falsches.“, Lückentext „Fülle die orange markierten Lücken noch aus.“ / „Ändere die rot markierten Lücken.“ + „Du hast noch zwei Versuche.“ / „… noch
+  einen Versuch – danach wird dir das richtige Wort vorgesagt.“ / „Bei den Lücken, die noch nicht stimmen, steht jetzt das richtige Wort. …“);
+  `CK_HOW` „… was schon passt (grün), was noch fehlt (orange) und wo noch etwas Falsches steht (rot).“, `CK_REVISE` nennt Fragezeichen und Kreuz;
+  Zwischenstand-PDF per `ckPdfMark` („• fehlt noch:“ / „• angesprochen, aber falsch:“), Verlauf der Lehrkraft per `ckTally` („2 von 4 erfüllt, 1
+  falsch“); `requestHint` schickt `w` als `hint.wrong` mit, Knopf `#ckb-n` „Ausführlichere Hinweise erhalten“ (`requestHint`) bzw.
   `#ckh-n` mit den Hinweisen (`markAi` `feedback-hint`), Statuszeile `#cks-n`. Knöpfe: `#fbt-btn-n` „KI-Feedback nur zu dieser Aufgabe“ → „Erneut
   prüfen lassen (noch k-mal)“ → „Keine KI-Prüfung mehr übrig“; `#fb-btn` „KI um ein Feedback bitten“ → „Antworten erneut prüfen lassen“ → „Keine
   KI-Prüfungen mehr übrig“ (`fbOpenNums`: Aufgaben mit Prüfungen übrig). Gesendet werden nur nicht leere, seit der letzten Prüfung geänderte
@@ -2228,7 +2245,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   `confirmChecklist(page, {solution})` bestätigt Checkliste und – mit `solution: true` – den Lösungsteil); `requestFeedback`/`checkAgain`/`checkOf`
   (Abgleich mit der Checkliste, warten auf den Fokus in `#fb-n`), `expectSolPdf`/`pdfTaskText` (Lösungs-PDF), `confirmDialog` ohne Kästchen
   (`check: "none"` prüft, dass es fehlt). Einfügen: Test 2 (Strg+V, synthetisches paste/drop/beforeinput, Ziehen – nichts gesperrt), 7c (Tabellenzelle),
-  7l (Markierung). E2E 7r: Lösungen und Checklisten-Abgleich (Jahrgangsstufe, Text, Tabelle, Lückentext, Bild, PDF-Datei, Video; grün/rot,
+  7l (Markierung). E2E 7r: Lösungen und Checklisten-Abgleich (Jahrgangsstufe, Text, Tabelle, Lückentext, Bild, PDF-Datei, Video; grün/orange/rot,
   Hinweise, fünf Prüfungen, Lückentext mit Vorsagen, `/api/solution`, Lösungs-PDF mit Kästen, Sachlage, Fachbegriffen und Anhang samt Seiten der
   PDF-Datei, Sperre nach den Lösungen). Die früheren Tests 7b und 7p (finale KI-Rückmeldung) sind entfallen. KI-Feedback je Aufgabe: Unit
   `fbtask.test.mjs` (Block FBTASK per `new Function`, Texte ohne Tippzeit-Wörter, `recipientSentence` ohne Argument unverändert, `ttDetail` je

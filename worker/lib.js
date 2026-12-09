@@ -252,7 +252,9 @@ export function validateFeedbackMeta(body, taskCount) {
   if (mode === "hint") {
     const h = body.hint;
     if (!isObj(h) || !Array.isArray(h.ok) || !h.ok.length || h.ok.length > Math.max(LIMITS.gapCount, LIMITS.checkPoints) || !h.ok.every((x) => typeof x === "boolean")) throw bad();
-    hint = { ok: h.ok.slice() };
+    // wrong (seit dem 09.12.2026): je Punkt bzw. Lücke „angesprochen, aber falsch“ – nur bei nicht erfüllten; ältere Seiten schicken keins
+    if (h.wrong != null && !(Array.isArray(h.wrong) && h.wrong.length === h.ok.length && h.wrong.every((x) => typeof x === "boolean"))) throw bad();
+    hint = { ok: h.ok.slice(), wrong: h.wrong ? h.wrong.map((x, k) => x && !h.ok[k]) : null };
   }
   return { v2, mode, tries, hint };
 }
