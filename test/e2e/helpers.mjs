@@ -9,7 +9,7 @@ import { E2E_STATE, MOCK_URL, ROOT } from "./env.mjs";
 
 export const UNKNOWN_CODE_MSG = "Zu diesem Code gibt es kein Feibeitsblatt. Bitte prüfe den Code.";
 export const NO_SOLUTION_NOTE = "Zu dieser Aufgabe gibt es kein KI-Feedback.";
-export const GREEN = "rgb(31, 107, 42)", RED = "rgb(179, 38, 30)";
+export const GREEN = "rgb(31, 107, 42)", RED = "rgb(179, 38, 30)", CK_ORANGE = "rgb(166, 83, 0)";   // CK_ORANGE = --ck-miss (KI-Feedback: fehlt noch)
 
 /* ---------- LanguageTool-Attrappe (Antwortformat wie /v2/check) ---------- */
 // [falsch, Vorschläge|null, Kategorie, Regel, typeName]

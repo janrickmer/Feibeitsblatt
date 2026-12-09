@@ -51,6 +51,7 @@
     --paper:#f7f4ec; --paper2:#fffdf8; --ink:#221f1a; --muted:#6f675a;
     --line:#ddd5c4; --accent:#6b4f2c; --accent2:#8a6a3c; --shadow:rgba(40,30,15,.10);
     --red:#b3261e; --green:#1f6b2a; --soft:#efe9dd;
+    --ck-miss:#a65300;   /* KI-Feedback: Punkt fehlt noch (orange; ≥ 4,5:1 auf --paper2, --task-bg und --soft) */
     --task-bg:#f6f1e6;   /* zart getönte Fläche je Aufgabe im Schreibbereich – etwas dunkler als das Blatt (--paper2), ohne Linie */
     /* Infokästen der Lehrkraft (Block BOX): zarte Flächen zur Auswahl – dieselben Töne stehen als BOX_PDF_RGB in den PDF-Dateien */
     --box-red:#fbe6e3; --box-orange:#fdecd9; --box-yellow:#fbf3cc; --box-green:#e4f1df; --box-blue:#e2edf8;
@@ -767,16 +768,17 @@
   .fb-ok{color:var(--green)}
   .fb-miss{color:var(--red)}
   .fb-note{color:var(--muted); font-size:13px; margin:4px 0 0}
-  /* KI-Feedback = Abgleich mit der Checkliste (Block CHECK): erfüllt grün mit Haken, noch nicht erfüllt rot mit Sanduhr – die Zeichen
-     unterscheiden sich auch ohne Farbe; Text dunkel genug auf --paper2 (Grün 6,8:1, Rot 6,2:1) */
+  /* KI-Feedback = Abgleich mit der Checkliste (Block CHECK): erfüllt grün mit Häkchen, fehlt noch orange mit Fragezeichen, angesprochen, aber
+     falsch rot mit Kreuz (Wunsch der Lehrkraft vom 09.12.2026) – die Zeichen unterscheiden sich auch ohne Farbe; Text dunkel genug auf --paper2
+     und --task-bg (Grün 6,5:1, Orange --ck-miss 5,3:1, Rot 6,4:1) */
   .ck-head{font-size:13px; font-weight:700; margin:2px 0 6px; color:var(--ink)}
   .ck-list{list-style:none; margin:0; padding:0}
   .ck-list li{display:flex; gap:8px; align-items:flex-start; margin:3px 0; line-height:1.45}
   .ck-list li.ck-ok{color:var(--green)}
-  .ck-list li.ck-miss{color:var(--red)}
+  .ck-list li.ck-miss{color:var(--ck-miss)}
+  .ck-list li.ck-wrong{color:var(--red)}
   .ck-ico{flex:none; width:18px; height:18px; margin-top:1px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
-  .ck-miss .ck-ico{stroke-width:1.6}
-  .ck-ico .ck-sand{fill:currentColor; stroke:none}
+  .ck-ico .ck-dot{fill:currentColor; stroke:none}
   .ck-note{margin:8px 0 0; font-size:13.5px; color:var(--ink)}
   .ck-hint-row{margin:8px 0 0}
   .ck-hint{margin:10px 0 0; padding:9px 12px; background:var(--soft); border-radius:8px}
@@ -4868,13 +4870,16 @@ const WAAGE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="3
 /* WIPPE:END */
 /* CHECK:BEGIN – KI-Feedback als Abgleich mit der Checkliste der Lehrkraft (Wunsch der Lehrkraft vom 02.12.2026), reine Funktionen ohne
  * Abhängigkeiten (test/unit/check.test.mjs liest diesen Block). Die KI prüft je Aufgabe, welche Punkte der bestätigten Checkliste die Antwort
- * schon erfüllt (grün, Haken) und welche noch nicht (rot, Sanduhr); beim Lückentext je Lücke. Je Aufgabe höchstens CHECK_MAX Prüfungen,
+ * schon erfüllt (grün, Häkchen), welche noch fehlen (orange, Fragezeichen) und welche sie anspricht, aber falsch (rot, Kreuz – seit dem
+ * 09.12.2026, Wunsch der Lehrkraft; vorher rot mit Sanduhr für alles Nicht-Erfüllte); beim Lückentext je Lücke (leer = fehlt, ein Wort, das
+ * nicht stimmt = falsch). Je Aufgabe höchstens CHECK_MAX Prüfungen,
  * beim Lückentext GAP_CHECK_MAX – die letzte sagt die richtigen Wörter der noch falschen Lücken vor; nach jeder Prüfung einmal
  * „Ausführlichere Hinweise“. Gezählt wird nur im Browser (Zwischenstand; wie früher „einmal“). Datensatz je Aufgabe (feedback[i] im Zustand,
  * Zwischenstand, Erstversuch, Abgabe, Live):
  *   {v:2, kind:"list"|"gap", points:[Text] (list: Punkte der letzten Prüfung) | n (gap: Zahl der Lücken),
- *    checks:[{at, ok:[Boolean], p?:[Text] (Punkte dieser Prüfung, falls sie sich seither geändert haben), reveal?:[Wort|null] (gap: die
- *    vorgesagten Wörter), hint?:{text, at}}]}
+ *    checks:[{at, ok:[Boolean], w?:[Boolean] (angesprochen, aber falsch – nur bei nicht erfüllten; fehlt bei älteren Prüfungen: dann gilt
+ *    jeder nicht erfüllte Punkt als fehlend), p?:[Text] (Punkte dieser Prüfung, falls sie sich seither geändert haben), reveal?:[Wort|null]
+ *    (gap: die vorgesagten Wörter), hint?:{text, at}}]}
  * Ältere Datensätze {covered, missing, note?} (KI-Feedback bis zum 02.12.2026) bleiben lesbar (normFb). */
 const CHECK_MAX = 5, GAP_CHECK_MAX = 3;   // = LIMITS.checkMax, LIMITS.gapCheckMax (worker/lib.js; der Unit-Test vergleicht)
 const CK_POINTS = 8, CK_POINT = 160, CK_HINT = 900, CK_GAPS = 40, CK_WORD = 80;   // = LIMITS.checkPoints, checkPoint, hintChars, gapCount, gapWord
@@ -4889,6 +4894,10 @@ const ckLine = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007
 const ckPts = (a) => (Array.isArray(a) ? a.slice(0, CK_POINTS).filter((x) => typeof x === "string").map((x) => ckLine(x, CK_POINT)).filter(Boolean) : []);
 const ckBools = (a, n) => Array.isArray(a) && a.length === n && a.every((x) => typeof x === "boolean");
 const ckReveal = (a, ok) => (Array.isArray(a) && a.length === ok.length ? a.map((w, k) => (!ok[k] && typeof w === "string" && w.trim() ? ckLine(w, CK_WORD) : null)) : null);
+// „angesprochen, aber falsch“ je Punkt bzw. Lücke (nur bei nicht erfüllten) → Liste oder null (keiner falsch bzw. unbrauchbar)
+const ckWrong = (a, ok) => { const w = ckBools(a, ok.length) ? a.map((x, k) => x && !ok[k]) : null; return w && w.some(Boolean) ? w : null; };
+// Zustand eines Punkts bzw. einer Lücke in einer Prüfung: "ok" (grün), "wrong" (rot) oder "miss" (orange)
+const ckState = (c, k) => (c.ok[k] ? "ok" : c.w && c.w[k] ? "wrong" : "miss");
 // fremde Daten (Zwischenstand, Live, Abgabe für die Lehrkraft) prüfen und kappen → Datensatz v2 oder null
 function ckClean(r) {
   if (!ckIsRec(r)) return null;
@@ -4899,7 +4908,8 @@ function ckClean(r) {
     if (!c || typeof c !== "object") continue;
     const p = !gap && Array.isArray(c.p) ? ckPts(c.p) : null, len = gap ? n : (p && p.length ? p : points).length;
     if (!ckBools(c.ok, len)) continue;
-    const o = { at: typeof c.at === "string" ? c.at.slice(0, 40) : "", ok: c.ok.slice() };
+    const o = { at: typeof c.at === "string" ? c.at.slice(0, 40) : "", ok: c.ok.slice() }, w = ckWrong(c.w, c.ok);
+    if (w) o.w = w;
     if (p && p.length) o.p = p;
     const rv = gap ? ckReveal(c.reveal, c.ok) : null;
     if (rv && rv.some(Boolean)) o.reveal = rv;
@@ -4910,7 +4920,7 @@ function ckClean(r) {
   if (!checks.length) return null;
   return gap ? { v: 2, kind: "gap", n, checks } : { v: 2, kind: "list", points, checks };
 }
-/* Ergebnis des Servers zu einer Aufgabe ({kind:"list", points, ok} | {kind:"gap", ok, reveal?}) an den bisherigen Datensatz anhängen → neuer
+/* Ergebnis des Servers zu einer Aufgabe ({kind:"list", points, ok, wrong?} | {kind:"gap", ok, wrong?, reveal?}) an den bisherigen Datensatz anhängen → neuer
    Datensatz oder null (unbrauchbar). Haben sich die Punkte seit früheren Prüfungen geändert (die Lehrkraft hat die Checkliste neu
    bestätigt), behalten die früheren Prüfungen ihre Punkte (p). Ein älterer Datensatz (Altformat) wird ersetzt. */
 function ckAdd(prev, r, at) {
@@ -4921,12 +4931,15 @@ function ckAdd(prev, r, at) {
     if (!points.length || !ckBools(r.ok, points.length)) return null;
     const same = (a, b) => a.length === b.length && a.every((x, k) => x === b[k]);
     const old = rec ? rec.checks.map((c) => (c.p || same(rec.points, points) ? c : Object.assign({}, c, { p: rec.points }))) : [];
-    return { v: 2, kind: "list", points, checks: old.concat({ at, ok: r.ok.slice() }) };
+    const c = { at, ok: r.ok.slice() }, w = ckWrong(r.wrong, r.ok);
+    if (w) c.w = w;
+    return { v: 2, kind: "list", points, checks: old.concat(c) };
   }
   if (r.kind === "gap") {
     const n = Array.isArray(r.ok) ? r.ok.length : 0;
     if (!n || n > CK_GAPS || !ckBools(r.ok, n)) return null;
-    const c = { at, ok: r.ok.slice() }, rv = ckReveal(r.reveal, r.ok);
+    const c = { at, ok: r.ok.slice() }, rv = ckReveal(r.reveal, r.ok), w = ckWrong(r.wrong, r.ok);
+    if (w) c.w = w;
     if (rv && rv.some(Boolean)) c.reveal = rv;
     if (r.ai === false) c.ai = false;   // der Server hat allein entschieden (eindeutige Wörter, Bausteine) – keine KI beteiligt
     return { v: 2, kind: "gap", n, checks: (rec && rec.n === n ? rec.checks : []).concat(c) };
@@ -4978,7 +4991,7 @@ function ckUnion(a, b) {
   const own = (rec) => rec.checks.map((c) => (rec.kind === "list" && !c.p && !same(rec.points, newer.points) ? Object.assign({}, c, { p: rec.points }) : c));
   const by = new Map();
   for (const c of own(a).concat(own(b))) {
-    const k = c.at + "|" + c.ok.map((x) => (x ? 1 : 0)).join("");
+    const k = c.at + "|" + c.ok.map((x, i) => (x ? 1 : c.w && c.w[i] ? 2 : 0)).join("");
     const o = by.get(k);
     if (!o || (!o.hint && c.hint)) by.set(k, c);
   }
@@ -4996,20 +5009,29 @@ const ckBtnAria = (n, used, left) => ckBtnText(used, left) + " – Aufgabe " + n
 const CK_ALL_FIRST = "KI um ein Feedback bitten", CK_ALL_AGAIN = "Antworten erneut prüfen lassen", CK_ALL_DONE = "Keine KI-Prüfungen mehr übrig";
 const CK_HINT_BTN = "Ausführlichere Hinweise erhalten";
 const CK_HINT_HEAD = "Ausführlichere Hinweise (von einer KI erzeugt)";
-const CK_OK_SR = "Erfüllt: ", CK_MISS_SR = "Fehlt noch: ";
+// für Screenreader ein Wort vor jedem Punkt bzw. jeder Lücke (Farbe und Zeichen sieht nicht jede:r)
+const CK_OK_SR = "Erfüllt: ", CK_MISS_SR = "Fehlt noch: ", CK_WRONG_SR = "Angesprochen, aber falsch: ", CK_WRONG_GAP_SR = "Falsches Wort: ";
+const ckSr = (st, gap) => (st === "ok" ? CK_OK_SR : st === "wrong" ? (gap ? CK_WRONG_GAP_SR : CK_WRONG_SR) : CK_MISS_SR);
+// Zwischenstand-PDF und Abschluss-PDF: Anfang der Zeile je Punkt bzw. Lücke
+const ckPdfMark = (st, gap) => "• " + (st === "ok" ? "erfüllt: " : st === "wrong" ? (gap ? "falsches Wort: " : "angesprochen, aber falsch: ") : "fehlt noch: ");
+// Lehrkraft, Verlauf: „2 von 4 erfüllt, 1 falsch“
+const ckTally = (c) => { const w = c.ok.filter((x, k) => !x && c.w && c.w[k]).length; return `${c.ok.filter(Boolean).length} von ${c.ok.length} erfüllt` + (w ? `, ${w} falsch` : ""); };
 // Kopf über der Checkliste: „Checkliste deiner Lehrkraft – Prüfung 2 von 5“ bzw. beim Lückentext „Deine Lücken – Prüfung 1 von 3“
 const ckHead = (f) => (f.kind === "gap" ? "Deine Lücken" : "Checkliste deiner Lehrkraft") + ` – Prüfung ${ckUsed(f)} von ${ckMax(f.kind)}`;
 const ckNum = (k) => (k === 2 ? "zwei" : k === 3 ? "drei" : k === 4 ? "vier" : String(k));
 // Hinweis unter der Checkliste nach der letzten Prüfung
 function ckNote(f) {
-  const c = ckLast(f), miss = c ? c.ok.filter((x) => !x).length : 0, left = ckLeft(f);
+  const c = ckLast(f), st = c ? c.ok.map((_, k) => ckState(c, k)) : [], left = ckLeft(f);
+  const miss = st.filter((x) => x === "miss").length, wrong = st.filter((x) => x === "wrong").length;
   if (f.kind === "gap") {
-    if (!miss) return "Alle Lücken stimmen – prima!";
-    if (c.reveal && c.reveal.some(Boolean)) return "Bei den rot markierten Lücken steht jetzt das richtige Wort. Setze es ein, bevor du abgibst.";
-    return "Ändere die rot markierten Lücken. " + (left > 1 ? `Du hast noch ${ckNum(left)} Versuche.` : left === 1 ? "Du hast noch einen Versuch – danach wird dir das richtige Wort vorgesagt." : "");
+    if (!miss && !wrong) return "Alle Lücken stimmen – prima!";
+    if (c.reveal && c.reveal.some(Boolean)) return "Bei den Lücken, die noch nicht stimmen, steht jetzt das richtige Wort. Setze es ein, bevor du abgibst.";
+    return (miss ? "Fülle die orange markierten Lücken noch aus. " : "") + (wrong ? "Ändere die rot markierten Lücken. " : "") +
+      (left > 1 ? `Du hast noch ${ckNum(left)} Versuche.` : left === 1 ? "Du hast noch einen Versuch – danach wird dir das richtige Wort vorgesagt." : "");
   }
-  if (!miss) return "Deine Antwort erfüllt alle Punkte der Checkliste – prima!" + (left ? " Du kannst trotzdem noch an ihr feilen." : "");
-  return "Baue die rot markierten Punkte noch in deine Antwort ein. " +
+  if (!miss && !wrong) return "Deine Antwort erfüllt alle Punkte der Checkliste – prima!" + (left ? " Du kannst trotzdem noch an ihr feilen." : "");
+  return (miss ? "Ergänze die orange markierten Punkte – sie fehlen noch in deiner Antwort. " : "") +
+    (wrong ? "Verbessere die rot markierten Punkte – dazu steht in deiner Antwort noch etwas Falsches. " : "") +
     (left ? `Danach kannst du sie noch ${left === 1 ? "einmal" : left + "-mal"} von der KI prüfen lassen.` : "Eine weitere KI-Prüfung gibt es zu dieser Aufgabe nicht mehr.");
 }
 // eine Zeile der Checkliste: Punkt bzw. „Lücke n“ (mit dem eingesetzten Wort, falls bekannt; vorgesagt: „richtig ist: …“)
@@ -5018,7 +5040,7 @@ function ckItemText(f, c, k, word) {
   const told = c.reveal && c.reveal[k];
   return "Lücke " + (k + 1) + (word ? ": „" + word + "“" : "") + (told ? " – richtig ist: „" + told + "“" : "");
 }
-const CK_HOW = `Die KI vergleicht deine Antwort mit der Checkliste deiner Lehrkraft und zeigt dir, was schon passt (grün) und was noch fehlt (rot). Zu jeder Aufgabe kannst du dir bis zu ${CHECK_MAX}-mal ein KI-Feedback holen (beim Lückentext ${GAP_CHECK_MAX}-mal) – nach jedem auch ausführlichere Hinweise.`;
+const CK_HOW = `Die KI vergleicht deine Antwort mit der Checkliste deiner Lehrkraft und zeigt dir, was schon passt (grün), was noch fehlt (orange) und wo noch etwas Falsches steht (rot). Zu jeder Aufgabe kannst du dir bis zu ${CHECK_MAX}-mal ein KI-Feedback holen (beim Lückentext ${GAP_CHECK_MAX}-mal) – nach jedem auch ausführlichere Hinweise.`;
 /* Dialog vor der ersten Prüfung einer Aufgabe (nums = alle Aufgaben dieser Anfrage, skipped = leere bzw. seit der letzten Prüfung
    unveränderte Aufgaben, die nicht mitgehen; who = recipientSentence(nums)) – Freiwilligkeit, Empfänger, Erstversuch */
 function ckDialog(nums, skipped, vol, who, to) {
@@ -5035,7 +5057,7 @@ const CK_SAME_ONE = "Du hast deine Antwort seit dem letzten KI-Feedback nicht ve
 const ckFinText = (has, vol) => (has
   ? `Hast du deine Antworten überarbeitet, kannst du sie erneut von der KI prüfen lassen – zu jeder Aufgabe bis zu ${CHECK_MAX}-mal (beim Lückentext ${GAP_CHECK_MAX}-mal). ${vol}`
   : `Wenn du alle Aufgaben bearbeitet hast, kannst du die KI um ein Feedback bitten – sie vergleicht deine Antworten mit der Checkliste deiner Lehrkraft. ${vol}`);
-const CK_REVISE = "Grün markierte Punkte erfüllt deine Antwort schon, rot markierte (mit der Sanduhr) fehlen noch. Baue die fehlenden Punkte ein und lass deine Antwort danach erneut prüfen. " +
+const CK_REVISE = "Grün markierte Punkte erfüllt deine Antwort schon. Orange markierte (mit dem Fragezeichen) fehlen noch, bei rot markierten (mit dem Kreuz) steht in deiner Antwort noch etwas Falsches. Ergänze und verbessere deine Antwort und lass sie danach erneut prüfen. " +
   "Wenn du fertig bist, klicke auf „Abgeben“ – abgegeben werden deine Antworten vom ersten KI-Feedback und deine überarbeiteten Antworten.";
 const CK_ED_HINT = "Du hast KI-Feedback erhalten. Überarbeite deine Antworten mithilfe der Checkliste und gib danach ganz unten ab.";
 const ckArrived = (nums, to) => `Dein KI-Feedback ${to(nums)} ist da – es steht ${nums.length === 1 ? "" : "jeweils "}unter deiner Antwort.`;
@@ -9975,11 +9997,11 @@ const SOL_PDF_NONE_T = "Zu diesem Feibeitsblatt gibt es (noch) keinen bestätigt
 const solGapText = (parts, words) => (Array.isArray(parts) && Array.isArray(words) && words.some(Boolean) ? gapReadable(parts, gapText(words)) : "");
 const solMapLines = (list) => (Array.isArray(list) ? list.filter((x) => x && x.label).map((x) => x.label + " → " + (x.countries.length ? x.countries.join(" / ") : "–")) : []);
 /* Letzte KI-Prüfung einer Aufgabe in einer PDF-Datei (Zwischenstand, Stand der Gruppenarbeit, Abschluss-PDF einer gescheiterten Abgabe):
-   Überschrift, je Punkt bzw. Lücke „erfüllt“ / „fehlt noch“, die ausführlicheren Hinweise und wie oft geprüft wurde */
+   Überschrift, je Punkt bzw. Lücke „erfüllt“ / „fehlt noch“ / „angesprochen, aber falsch“, die ausführlicheren Hinweise und wie oft geprüft wurde */
 function pdfCheckLines(pg, f, checkedText, grey) {
   const c = ckLast(f), words = f.kind === "gap" ? gapVals(String(checkedText || ""), f.n) : null;
   pg.para(ckHead(f) + (c.ai !== false ? " (von einer KI geprüft):" : ":"), 10.5, true);
-  c.ok.forEach((ok, k) => pg.para((ok ? "• erfüllt: " : "• fehlt noch: ") + ckItemText(f, c, k, words && words[k]), 10.5, false, { indent: 10 }));
+  c.ok.forEach((_, k) => pg.para(ckPdfMark(ckState(c, k), f.kind === "gap") + ckItemText(f, c, k, words && words[k]), 10.5, false, { indent: 10 }));
   if (c.hint) { pg.gap(3); pg.para(CK_HINT_HEAD + ":", 10.5, true); pg.para(c.hint.text, 10.5, false, { indent: 10 }); }
   pg.gap(3); pg.para(ckPdfCount(f), 10, false, grey);
 }
@@ -10946,12 +10968,16 @@ function renderSteps() {
 // Feedback-Dialoge und Abgabe-Dialog sagen es mit denselben Worten
 const FB_VOLUNTARY = "Das KI-Feedback ist freiwillig – du kannst auch ohne KI-Feedback abgeben, ohne dass dir daraus ein Nachteil entsteht.";
 const SUBMIT_AFTER = "Nach der Abgabe kannst du deine Lösungen herunterladen.";
-// Haken (erfüllt) bzw. Sanduhr (fehlt noch) vor einem Punkt der Checkliste – Farbe aus der Schrift (currentColor), für Screenreader ein Wort davor
-const ckIcon = (ok) => svgEl("svg", { class: "ck-ico", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false" }, ok
+// Häkchen (erfüllt), Fragezeichen (fehlt noch) bzw. Kreuz (angesprochen, aber falsch) vor einem Punkt der Checkliste – Farbe aus der Schrift
+// (currentColor), für Screenreader ein Wort davor (ckSr)
+const ckIcon = (st) => svgEl("svg", { class: "ck-ico", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false" }, st === "ok"
   ? [svgEl("path", { d: "M2.8 8.6 L6.4 12.1 L13.2 4.2" })]
-  : [svgEl("path", { d: "M4 1.8 H12 M4 14.2 H12" }), svgEl("path", { d: "M5 1.8 C5 5.2 8 6.2 8 8 C8 9.8 5 10.8 5 14.2 M11 1.8 C11 5.2 8 6.2 8 8 C8 9.8 11 10.8 11 14.2" }),
-    svgEl("path", { class: "ck-sand", d: "M6.3 12.9 C6.6 11.4 8 10.6 8 10.6 C8 10.6 9.4 11.4 9.7 12.9 Z" })]);
-/* Box unter einer Aufgabe: Checkliste der letzten Prüfung (grün mit Haken bzw. rot mit Sanduhr), der Hinweis darunter, „Ausführlichere
+  : st === "wrong" ? [svgEl("path", { d: "M4 4 L12 12 M12 4 L4 12" })]
+  : [svgEl("path", { d: "M5.4 5.4 C5.4 2.4 10.6 2.4 10.6 5.4 C10.6 7.6 8 7.7 8 10" }), svgEl("circle", { class: "ck-dot", cx: "8", cy: "13.4", r: "1.25" })]);
+// Liste der Punkte bzw. Lücken einer Prüfung (Schüler:innen und Lehrkraft gleich): li.ck-ok | li.ck-miss | li.ck-wrong
+const ckListDom = (f, c, words) => h("ul", { class: "ck-list" }, c.ok.map((_, k) => { const st = ckState(c, k);
+  return h("li", { class: "ck-" + st }, [ckIcon(st), h("span", { class: "sr-only", text: ckSr(st, f.kind === "gap") }), h("span", { class: "ck-text", text: ckItemText(f, c, k, words && words[k]) })]); }));
+/* Box unter einer Aufgabe: Checkliste der letzten Prüfung (grün mit Häkchen, orange mit Fragezeichen, rot mit Kreuz), der Hinweis darunter, „Ausführlichere
    Hinweise erhalten“ bzw. die Hinweise; ältere Rückmeldungen (Altformat) wie früher. Neu gebaut wird nur der Inhalt (box._c) – die
    Statuszeile (box._st) bleibt; hatte ein Knopf darin den Fokus, bekommt ihn das neu gebaute Gegenstück. */
 function renderCheckBox(box, i) {
@@ -10965,8 +10991,7 @@ function renderCheckBox(box, i) {
   const c = ckLast(f), n = i + 1, words = f.kind === "gap" ? gapVals((S.checked && S.checked[i]) || "", f.n) : null;
   markAi(box, "feedback", c.ai !== false);
   c0.appendChild(h("p", { class: "ck-head", text: ckHead(f) }));
-  c0.appendChild(h("ul", { class: "ck-list" }, c.ok.map((ok, k) => h("li", { class: ok ? "ck-ok" : "ck-miss" },
-    [ckIcon(ok), h("span", { class: "sr-only", text: ok ? CK_OK_SR : CK_MISS_SR }), h("span", { class: "ck-text", text: ckItemText(f, c, k, words && words[k]) })]))));
+  c0.appendChild(ckListDom(f, c, words));
   c0.appendChild(h("p", { class: "ck-note", text: ckNote(f) }));
   if (c.hint) c0.appendChild(markAi(h("div", { class: "ck-hint", id: "ckh-" + n, tabindex: "-1" }, [h("p", { class: "ck-hint-head", text: CK_HINT_HEAD }), h("p", { class: "ck-hint-text", text: c.hint.text })]), "feedback-hint", true));
   else {
@@ -11267,7 +11292,7 @@ async function requestHint(i) {
   try {
     const recipients = (S.sheet.aiRecipients || []).map((x) => x.id);
     const r = await api("POST", "/api/feedback", { body: { code: S.code, answers: S.tas.map((_, k) => (k === i ? text : "")), recipients, only: [i + 1], v: 2, mode: "hint",
-      hint: { ok: last.ok.slice() }, tries: S.tas.map((_, k) => (k === i ? ckUsed(rec) : 0)), sv: S.sheet.version }, timeout: 120000, signal: S.fbAbort.signal });
+      hint: last.w ? { ok: last.ok.slice(), wrong: last.w.slice() } : { ok: last.ok.slice() }, tries: S.tas.map((_, k) => (k === i ? ckUsed(rec) : 0)), sv: S.sheet.version }, timeout: 120000, signal: S.fbAbort.signal });
     if (run !== S.fbRun) return;
     if (!r || typeof r.hint !== "string" || !r.hint.trim()) throw new ApiError("bad_result");
     // die Prüfung kann inzwischen eine neuere sein (Live-Gruppenarbeit): nur ablegen, wenn es noch dieselbe ist
@@ -13430,9 +13455,8 @@ function buildDetail(s, older) {
       const c = ckLast(f);
       fbEl.appendChild(h("p", { class: "fb-head", text: `KI-Feedback: ${ckUsed(f)} von ${ckMax(f.kind)} Prüfungen` + (c.at && toDate(c.at) ? ` (zuletzt am ${fmtDT(c.at)})` : "") }));
       fbEl.appendChild(h("p", { class: "fb-note", text: f.kind === "gap" ? "Lücken bei der letzten Prüfung:" : "Checkliste bei der letzten Prüfung:" }));
-      fbEl.appendChild(h("ul", { class: "ck-list" }, c.ok.map((ok, k) => h("li", { class: ok ? "ck-ok" : "ck-miss" },
-        [ckIcon(ok), h("span", { class: "sr-only", text: ok ? CK_OK_SR : CK_MISS_SR }), h("span", { class: "ck-text", text: ckItemText(f, c, k, null) })]))));
-      if (f.checks.length > 1) fbEl.appendChild(h("p", { class: "fb-note", text: "Verlauf: " + f.checks.map((x, k) => `Prüfung ${k + 1}: ${x.ok.filter(Boolean).length} von ${x.ok.length} erfüllt`).join(" · ") }));
+      fbEl.appendChild(ckListDom(f, c, null));
+      if (f.checks.length > 1) fbEl.appendChild(h("p", { class: "fb-note", text: "Verlauf: " + f.checks.map((x, k) => `Prüfung ${k + 1}: ${ckTally(x)}`).join(" · ") }));
       f.checks.forEach((x, k) => { if (x.hint) fbEl.appendChild(h("p", { class: "fb-note", text: `Ausführlichere Hinweise zu Prüfung ${k + 1} (von einer KI erzeugt): ${x.hint.text}` })); });
     } else if (f) {   // zu verschiedenen Zeitpunkten angefordert (einzelne Aufgaben): der Zeitpunkt je Aufgabe
       fbEl.appendChild(h("p", { class: "fb-head", text: "Angezeigtes KI-Feedback" + (atsDiffer && p.feedbackAts[i] ? ` (am ${fmtDT(p.feedbackAts[i])})` : "") }));

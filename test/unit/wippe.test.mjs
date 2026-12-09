@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { validateAnswerSpec, validateSheetInput, teacherAnswer, publicAnswer, validateChecklist, LIMITS, InputError } from "../../worker/lib.js";
 import { checkKind, ckTask, solutionTask, WIPPE_FIXED, WIPPE_MIN, wippeArgs, wippePrecheck, wippeAiText, buildCheckMessages, buildHintMessages,
   buildSolutionMessages, buildChecklistMessages, CHECK_SYSTEM } from "../../worker/ai.js";
-import { parsePrompt, mockCheck, expectedCheck, WIPPE_SIDE_START } from "../mock-ai.mjs";
+import { parsePrompt, mockCheck, expectedCheck, expectedCheckState, WIPPE_SIDE_START } from "../mock-ai.mjs";
 
 const Q = "Ist das Bundesverfassungsgericht zu mächtig?";
 
@@ -93,13 +93,16 @@ test("Prompt der Prüfung: Urteilsfrage und Regel im Aufgabenblock, nur die Punk
   assert.equal(/\(\+3\)|\(−2\)|\+3|−2/.test(u), false, "keine Gewichte im Prompt");
   // die Mock-KI antwortet mit den Nummern aus dem Prompt
   const blocks = parsePrompt(u);
-  assert.deepEqual(mockCheck(blocks), { aufgaben: [{ nr: 1, erfuellt: [3], fehlt: [4] }] });
+  assert.deepEqual(mockCheck(blocks), { aufgaben: [{ nr: 1, erfuellt: [3], fehlt: [4], falsch: [] }] });
   assert.deepEqual(expectedCheck(points.slice(2), wippeAiText(answer)), [true, false]);
   assert.deepEqual(expectedCheck([WIPPE_FIXED[2]], "Pro: das liegt auf der falschen Seite"), [false]);
+  assert.deepEqual(expectedCheckState([WIPPE_FIXED[2]], "Pro: das liegt auf der falschen Seite"), ["wrong"]);   // falsche Seite = angesprochen, aber falsch
+  assert.deepEqual(expectedCheckState([WIPPE_FIXED[2]], ""), ["miss"]);   // noch kein Argument = fehlt
+  assert.ok(u.includes("ist der Punkt zur passenden Seite falsch; gibt es noch gar kein Argument, fehlt er."), u);
   // Hinweise: Einfärbung aller Punkte, Antwort ohne Gewichte
   const hint = buildHintMessages(tasks, 1, answer, { kind: "list", points, ok: [false, true, true, false] }, 9)[1].content;
   assert.ok(hint.includes("Argumentationswippe zur Urteilsfrage:\n<<<\n" + Q), hint);
-  assert.ok(hint.includes("1. noch nicht erfüllt (rot)\n2. erfüllt (grün)\n3. erfüllt (grün)\n4. noch nicht erfüllt (rot)"), hint);
+  assert.ok(hint.includes("1. fehlt noch (orange)\n2. erfüllt (grün)\n3. erfüllt (grün)\n4. fehlt noch (orange)"), hint);
   assert.ok(hint.includes("<<<\nPro: Es kann Gesetze für nichtig erklären.\nContra: Seine Richter werden vom Parlament gewählt.\n>>>"), hint);
   assert.equal(/\(\+3\)|\(−2\)/.test(hint), false);
 });

@@ -6,7 +6,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import worker from "../../worker/index.js";
-import { startMockAI, expectedCheck, expectedChecklist, expectedHint, expectedSolution, mockAIBinding, parsePrompt } from "../mock-ai.mjs";
+import { startMockAI, expectedCheck, expectedCheckState, expectedChecklist, expectedHint, expectedSolution, mockAIBinding, parsePrompt } from "../mock-ai.mjs";
 import { RATE, LIMITS, cleanFileName, sha256Hex, bucketOf, sealSecret, REPLACE_WINDOW_MS } from "../../worker/lib.js";
 import { nextUtcMidnight, TTL, CHECK_SYSTEM, HINT_SYSTEM, SOLUTION_SYSTEM, CHECKLIST_SYSTEM, buildCheckMessages, NO_SOLUTION_NOTE, WIPPE_FIXED } from "../../worker/ai.js";
 import { makePng } from "../png.mjs";
@@ -82,9 +82,9 @@ const tasks = [
 const CK = [["Du nennst das Licht.", "Du nennst die Chloroplasten.", "Du nennst den Sauerstoff."], []];
 const NO_CK_NOTE = "Zu dieser Aufgabe hat deine Lehrkraft (noch) keine Checkliste bestätigt – deshalb gibt es hier kein KI-Feedback.";
 const AI_SOURCE = "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia";
-// Erwartete Ergebnisse je Aufgabe: Format v2 ({kind:"list", points, ok, ai}) bzw. das Altformat {covered, missing} für ältere, noch geöffnete
-// Seiten (Anfrage ohne v); ohne bestätigte Punkte der Hinweis
-const v2List = (points, answer) => ({ kind: "list", points, ok: expectedCheck(points, answer), ai: true });
+// Erwartete Ergebnisse je Aufgabe: Format v2 ({kind:"list", points, ok, wrong, ai}) bzw. das Altformat {covered, missing} für ältere, noch
+// geöffnete Seiten (Anfrage ohne v); ohne bestätigte Punkte der Hinweis
+const v2List = (points, answer) => ({ kind: "list", points, ok: expectedCheck(points, answer), wrong: expectedCheckState(points, answer).map((x) => x === "wrong"), ai: true });
 const oldList = (points, answer) => { const ok = expectedCheck(points, answer); return { covered: points.filter((_, k) => ok[k]), missing: points.filter((_, k) => !ok[k]) }; };
 const OLD_NOTE = { covered: [], missing: [], note: NO_SOLUTION_NOTE };
 const oldResults = (cks, answers) => cks.map((p, i) => (p && p.length ? oldList(p, answers[i]) : OLD_NOTE));
@@ -806,14 +806,19 @@ test("KI-Feedback: eine KI-Anfrage gleicht die Antwort mit der bestätigten Chec
     mock.reset();
     r = await call("POST", "/api/feedback", { body: { code, answers, v: 2 } });
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual(r.json, { ok: true, v: 2, results: [{ kind: "list", points: CK[0], ok: [true, false, false], ai: true }, { note: NO_CK_NOTE }],
+    assert.deepEqual(r.json, { ok: true, v: 2, results: [{ kind: "list", points: CK[0], ok: [true, false, false], wrong: [false, false, false], ai: true }, { note: NO_CK_NOTE }],
       aiGenerated: true, digitalSourceType: AI_SOURCE });
     assert.deepEqual(r.json.results, v2Results(CK, answers));
     assert.equal(mock.state.requests.length, 1);
     // alle Punkte erfüllt; tries (die wievielte Prüfung) ändert bei Text und Tabelle nichts
     r = await call("POST", "/api/feedback", { body: { code, answers: ["Licht, Chloroplasten und SAUERSTOFF", "egal"], v: 2, tries: [5, 0] } });
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual(r.json.results, [{ kind: "list", points: CK[0], ok: [true, true, true], ai: true }, { note: NO_CK_NOTE }]);
+    assert.deepEqual(r.json.results, [{ kind: "list", points: CK[0], ok: [true, true, true], wrong: [false, false, false], ai: true }, { note: NO_CK_NOTE }]);
+    // angesprochen, aber falsch (Mock: „falsch <Schlüsselwort>“) → wrong; fehlt → weder ok noch wrong; ältere Seiten bekommen es als „missing“
+    r = await call("POST", "/api/feedback", { body: { code, answers: ["Licht und falsch Sauerstoff", "egal"], v: 2 } });
+    assert.deepEqual(r.json.results[0], { kind: "list", points: CK[0], ok: [true, false, false], wrong: [false, false, true], ai: true });
+    r = await call("POST", "/api/feedback", { body: { code, answers: ["Licht und falsch Sauerstoff", "egal"] } });
+    assert.deepEqual(r.json.results[0], { covered: [CK[0][0]], missing: [CK[0][1], CK[0][2]] });
     // unbekannte Art der Anfrage → 400, nichts an die KI
     mock.reset();
     for (const extra of [{ v: 1 }, { v: 2, mode: "final" }, { v: 2, tries: [1] }, { v: 2, tries: [1, 100] }]) {
@@ -857,7 +862,7 @@ test("KI-Feedback je Aufgabe (only): nur die gewählte Aufgabe geht an die KI (d
     assert.equal(mock.state.requests.length, 1); assert.equal(mock.state.requests[0].kind, "check");
     let u = userMsg();
     assert.ok(u.startsWith("Aufgaben, Material und Checklisten der Lehrkraft (Nummern: 3):\n\n### Aufgabe 3\n"), u);
-    assert.ok(u.endsWith("\n\nGib für jede der 1 Aufgaben (Nummern: 3) als JSON zurück, welche Punkte erfüllt sind und welche fehlen."), u);
+    assert.ok(u.endsWith("\n\nGib für jede der 1 Aufgaben (Nummern: 3) als JSON zurück, welche Punkte erfüllt sind, welche fehlen und welche falsch sind."), u);
     assert.match(u, /^### Antwort zu Aufgabe 3$/m);
     assert.doesNotMatch(u, /Photosynthese|Meinung|Stoffe|^### (Antwort zu )?Aufgabe [124]$/m);   // weder Aufgabe noch Antwort der übrigen
     assert.deepEqual(parsePrompt(u).map((b) => [b.nr, b.points]), [[3, jCk[2]]]);
@@ -868,7 +873,7 @@ test("KI-Feedback je Aufgabe (only): nur die gewählte Aufgabe geht an die KI (d
     mock.reset();
     r = await fb(["", "", "Weil die Sonne scheint.", ""], [3], { v: 2 });
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual(r.json.results, [null, null, { kind: "list", points: jCk[2], ok: [false], ai: true }, null]);
+    assert.deepEqual(r.json.results, [null, null, { kind: "list", points: jCk[2], ok: [false], wrong: [false], ai: true }, null]);
     assert.equal(head(userMsg()), head(u)); assert.notEqual(userMsg(), u);
     // „KI-Feedback nur zu Aufgabe 4“ (Tabelle): mit den Spalten vor der Antwort
     mock.reset();
@@ -1059,9 +1064,9 @@ test("Lückentext: KI-Feedback immer (ohne Checkliste) – Eindeutiges entscheid
       mock.reset();
       r = await fb(["Lücke 1: paris\nLücke 2: Seine", "Lücke 1: blau\nLücke 2: rot", ""]);
       assert.equal(r.status, 200, r.text);
-      assert.deepEqual(r.json, { ok: true, v: 2, results: [{ kind: "gap", ok: [true, true], ai: false }, { kind: "gap", ok: [true, false], ai: false }, { note: NO_CK_NOTE }], aiGenerated: false });
-      r = await fb(["Lücke 1: Lutetia", "", ""]);   // leere Lücken: nicht erfüllt
-      assert.deepEqual(r.json.results, [{ kind: "gap", ok: [true, false], ai: false }, { kind: "gap", ok: [false, false], ai: false }, { note: NO_CK_NOTE }]);
+      assert.deepEqual(r.json, { ok: true, v: 2, results: [{ kind: "gap", ok: [true, true], wrong: [false, false], ai: false }, { kind: "gap", ok: [true, false], wrong: [false, true], ai: false }, { note: NO_CK_NOTE }], aiGenerated: false });
+      r = await fb(["Lücke 1: Lutetia", "", ""]);   // leere Lücken: fehlen noch (nicht falsch)
+      assert.deepEqual(r.json.results, [{ kind: "gap", ok: [true, false], wrong: [false, false], ai: false }, { kind: "gap", ok: [false, false], wrong: [false, false], ai: false }, { note: NO_CK_NOTE }]);
       // Altformat (ältere Seiten): je Lücke ein Satz
       r = await call("POST", "/api/feedback", { body: { code: c, answers: ["Lücke 1: Lutetia", "Lücke 1: blau\nLücke 2: grün", ""] }, ip });
       assert.deepEqual(r.json, { ok: true, aiGenerated: false, results: [
@@ -1076,7 +1081,7 @@ test("Lückentext: KI-Feedback immer (ohne Checkliste) – Eindeutiges entscheid
     const a = ["Lücke 1: Pariis\nLücke 2: Rhein", "Lücke 1: blau", ""];
     r = await fb(a);
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual(r.json, { ok: true, v: 2, results: [{ kind: "gap", ok: [true, false], ai: true }, { kind: "gap", ok: [true, false], ai: false }, { note: NO_CK_NOTE }],
+    assert.deepEqual(r.json, { ok: true, v: 2, results: [{ kind: "gap", ok: [true, false], wrong: [false, true], ai: true }, { kind: "gap", ok: [true, false], wrong: [false, false], ai: false }, { note: NO_CK_NOTE }],
       aiGenerated: true, digitalSourceType: AI_SOURCE });
     assert.equal(mock.state.requests.length, 1);
     const u = mock.state.requests[0].messages[1].content;
@@ -1087,11 +1092,11 @@ test("Lückentext: KI-Feedback immer (ohne Checkliste) – Eindeutiges entscheid
     assert.deepEqual((await counts()).map((n, i) => n - c0[i]), [1, a[0].length, 1]);   // gezählt nur die Antwort, die zur KI ging
     // die 3. Prüfung (tries) bringt die richtigen Wörter der noch falschen Lücken mit – auch beim Lückentext mit Bausteinen; vorher nicht
     r = await fb(a, { tries: [2, 2, 0] });
-    assert.deepEqual(r.json.results.slice(0, 2), [{ kind: "gap", ok: [true, false], ai: true }, { kind: "gap", ok: [true, false], ai: false }]);
+    assert.deepEqual(r.json.results.slice(0, 2), [{ kind: "gap", ok: [true, false], wrong: [false, true], ai: true }, { kind: "gap", ok: [true, false], wrong: [false, false], ai: false }]);
     r = await fb(a, { tries: [3, 4, 0] });
-    assert.deepEqual(r.json.results.slice(0, 2), [{ kind: "gap", ok: [true, false], ai: true, reveal: [null, "Seine"] }, { kind: "gap", ok: [true, false], ai: false, reveal: [null, "grün"] }]);
+    assert.deepEqual(r.json.results.slice(0, 2), [{ kind: "gap", ok: [true, false], wrong: [false, true], ai: true, reveal: [null, "Seine"] }, { kind: "gap", ok: [true, false], wrong: [false, false], ai: false, reveal: [null, "grün"] }]);
     r = await fb(a, { tries: [3, 0, 0], only: [2] });   // nur der Lückentext mit Bausteinen: keine KI
-    assert.deepEqual(r.json, { ok: true, v: 2, results: [null, { kind: "gap", ok: [true, false], ai: false }, null], aiGenerated: false });
+    assert.deepEqual(r.json, { ok: true, v: 2, results: [null, { kind: "gap", ok: [true, false], wrong: [false, false], ai: false }, null], aiGenerated: false });
     // Hinweise zu einem Lückentext: die Einfärbung je Lücke; nach der 3. Prüfung stehen die vorgesagten Wörter im Prompt
     mock.reset();
     r = await fb(a, { mode: "hint", only: [1], hint: { ok: [true, false] }, tries: [3, 0, 0] });
@@ -1099,7 +1104,7 @@ test("Lückentext: KI-Feedback immer (ohne Checkliste) – Eindeutiges entscheid
     assert.deepEqual(r.json, { ok: true, v: 2, hint: expectedHint([true, false]), aiGenerated: true, digitalSourceType: AI_SOURCE });
     const h = mock.state.requests[0].messages[1].content;
     assert.equal(mock.state.requests[0].kind, "hint");
-    assert.ok(h.includes("Einfärbung der Checkliste nach der Prüfung:\n<<<\nLücke 1: erfüllt (grün)\nLücke 2: noch nicht erfüllt (rot)\n>>>\nBereits vorgesagt:\n<<<\nLücke 2: Seine\n>>>"), h);
+    assert.ok(h.includes("Einfärbung der Checkliste nach der Prüfung:\n<<<\nLücke 1: erfüllt (grün)\nLücke 2: fehlt noch (orange)\n>>>\nBereits vorgesagt:\n<<<\nLücke 2: Seine\n>>>"), h);
     mock.reset();
     r = await fb(a, { mode: "hint", only: [1], hint: { ok: [true, false] }, tries: [2, 0, 0] });
     assert.equal(r.status, 200, r.text);
@@ -1142,24 +1147,24 @@ test("Argumentationswippe: KI-Feedback immer (feste Punkte) – zwei Argumente j
   mock.reset();
   r = await fb([a, ""], { only: [1] });
   assert.equal(r.status, 200, r.text);
-  assert.deepEqual(r.json, { ok: true, v: 2, results: [{ kind: "list", points: WIPPE_FIXED, ok: [false, true, true], ai: true }, null],
+  assert.deepEqual(r.json, { ok: true, v: 2, results: [{ kind: "list", points: WIPPE_FIXED, ok: [false, true, true], wrong: [false, false, false], ai: true }, null],
     aiGenerated: true, digitalSourceType: AI_SOURCE });
   assert.equal(mock.state.requests.length, 1);
   const u = mock.state.requests[0].messages[1].content;
   assert.ok(u.includes("Argumentationswippe zur Urteilsfrage:\n<<<\n" + Q + "\n>>>"), u);
   assert.ok(u.includes("<<<\nPro: Es kann Gesetze für nichtig erklären.\nContra: Seine Richter werden vom Parlament gewählt.\nContra: Es schützt die Grundrechte.\n>>>"), u);
   assert.equal(/\(\+3\)|\(−2\)|\(−1\)|mindestens zwei Argumente/.test(u), false, "keine Gewichte und keine Zählpunkte an die KI");
-  // ein Argument auf der falschen Seite (die Mock-KI erkennt „falsche Seite“)
+  // ein Argument auf der falschen Seite (die Mock-KI erkennt „falsche Seite“): angesprochen, aber falsch (rot)
   r = await fb(["Pro (+1): Eins.\nPro (+2): Liegt auf der falschen Seite.\nContra (−1): Drei.\nContra (−3): Vier.", ""], { only: [1] });
-  assert.deepEqual(r.json.results[0], { kind: "list", points: WIPPE_FIXED, ok: [true, true, false], ai: true });
+  assert.deepEqual(r.json.results[0], { kind: "list", points: WIPPE_FIXED, ok: [true, true, false], wrong: [false, false, true], ai: true });
   // eigene Punkte der Checkliste: höchstens 5 zur Wippe, sie kommen hinter die festen
   const six = Array.from({ length: 6 }, (_, k) => "Du nennst Punkt " + k + ".");
   r = await call("PUT", "/api/teacher/sheets/" + c + "/checklist", { auth, body: { ai: false, tasks: [{ n: 1, points: six }, { n: 2, points: ["Du nennst die Grundrechte."] }] } });
   assert.equal(r.status, 400); assert.equal(r.json.error, "Aufgabe 1: höchstens 5 eigene Punkte.");
   await confirmChecklist(c, [["Du nennst die Grundrechte."], ["Du nennst die Grundrechte."]]);
   r = await fb([a, "Die Grundrechte sind wichtig."]);
-  assert.deepEqual(r.json.results, [{ kind: "list", points: WIPPE_FIXED.concat("Du nennst die Grundrechte."), ok: [false, true, true, true], ai: true },
-    { kind: "list", points: ["Du nennst die Grundrechte."], ok: [true], ai: true }]);
+  assert.deepEqual(r.json.results, [{ kind: "list", points: WIPPE_FIXED.concat("Du nennst die Grundrechte."), ok: [false, true, true, true], wrong: [false, false, false, false], ai: true },
+    { kind: "list", points: ["Du nennst die Grundrechte."], ok: [true], wrong: [false], ai: true }]);
   r = await call("GET", "/api/sheet/" + c);
   assert.deepEqual(r.json.sheet.aiTasks, [1, 2]);
   // Hinweise: alle Punkte samt der festen; die Zahl muss stimmen
@@ -1168,7 +1173,7 @@ test("Argumentationswippe: KI-Feedback immer (feste Punkte) – zwei Argumente j
   assert.equal(r.status, 200, r.text);
   assert.deepEqual(r.json, { ok: true, v: 2, hint: expectedHint([false, true, true, true]), aiGenerated: true, digitalSourceType: AI_SOURCE });
   const h = mock.state.requests[0].messages[1].content;
-  assert.ok(h.includes("1. noch nicht erfüllt (rot)\n2. erfüllt (grün)\n3. erfüllt (grün)\n4. erfüllt (grün)"), h);
+  assert.ok(h.includes("1. fehlt noch (orange)\n2. erfüllt (grün)\n3. erfüllt (grün)\n4. erfüllt (grün)"), h);
   assert.equal(/\(\+3\)|\(−2\)/.test(h), false);
   r = await fb([a, ""], { mode: "hint", only: [1], hint: { ok: [false, true, true] } });
   assert.equal(r.status, 409); assert.equal(r.json.code, "checklist_changed");
@@ -1207,10 +1212,17 @@ test("Ausführlichere Hinweise (mode hint, nur mit v:2): genau eine Aufgabe, ihr
     assert.equal(q.kind, "hint"); assert.equal(q.temperature, 0.3); assert.equal(q.messages[0].content, HINT_SYSTEM);
     assert.ok(u.startsWith("Aufgabe, Material und Checkliste der Lehrkraft:\n\n### Aufgabe 1\nAufgabenstellung:\n<<<\nErkläre die Photosynthese.\n>>>\n" +
       "Erwartungen der Lehrkraft (nur zur Beurteilung):\n<<<\nVerrate die Lösung nicht.\n>>>\nCheckliste der Lehrkraft:\n<<<\n1. Du nennst das Licht.\n2. Du nennst die Chloroplasten.\n3. Du nennst den Sauerstoff.\n>>>\n" +
-      "Lerngruppe: Klasse 8 (Sekundarstufe I)\n\nEinfärbung der Checkliste nach der Prüfung:\n<<<\n1. erfüllt (grün)\n2. noch nicht erfüllt (rot)\n3. noch nicht erfüllt (rot)\n>>>\n"), u);
+      "Lerngruppe: Klasse 8 (Sekundarstufe I)\n\nEinfärbung der Checkliste nach der Prüfung:\n<<<\n1. erfüllt (grün)\n2. fehlt noch (orange)\n3. fehlt noch (orange)\n>>>\n"), u);
     assert.ok(u.endsWith("Antwort der Schülerin bzw. des Schülers (so wurde sie geprüft):\n<<<\nPflanzen brauchen Licht.\n>>>\n\nSchreibe deine Erklärung (höchstens fünf Sätze) als JSON."), u);
     assert.equal(u.includes("Deine Meinung"), false);
     assert.deepEqual((await counts()).map((n, i) => n - c0[i]), [1, answers[0].length, 1], "gezählt wie eine Prüfung");
+    // angesprochen, aber falsch (wrong je Punkt) → „(rot)“; ein falsches wrong (andere Länge) → 400
+    mock.reset();
+    r = await hint({ hint: { ok: [true, false, false], wrong: [false, false, true] } });
+    assert.equal(r.status, 200, r.text);
+    assert.ok(mock.state.requests[0].messages[1].content.includes("\n<<<\n1. erfüllt (grün)\n2. fehlt noch (orange)\n3. angesprochen, aber falsch (rot)\n>>>\n"));
+    r = await hint({ hint: { ok: [true, false, false], wrong: [true] } });
+    assert.equal(r.status, 400, r.text);
     // alles erfüllt → kurzes Lob
     r = await hint({ hint: { ok: [true, true, true] } });
     assert.equal(r.status, 200, r.text); assert.equal(r.json.hint, expectedHint([true, true, true]));
