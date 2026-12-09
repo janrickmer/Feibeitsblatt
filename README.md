@@ -444,7 +444,10 @@ Auf Wunsch des Betreibers (24.11.2026) arbeiten Gruppen **live zusammen** – an
    sich der Schreibbereich.
 2. **Dazuschalten:** Die anderen öffnen Feibeitsblatt, geben den Code des Feibeitsblattes ein, wählen „Partner- /
    Gruppenarbeit“ → „Ich schalte mich dazu“ und geben Zugangswort und Zahlencode ein (Groß- und Kleinschreibung sind
-   egal) → „Zum Feibeitsblatt“. Eigene Angaben machen sie nicht.
+   egal) → „Zum Feibeitsblatt“. Eigene Angaben machen sie nicht. **Die Gruppensprecherin bzw. der Gruppensprecher muss
+   dafür nicht online sein:** Der gemeinsame Stand liegt verschlüsselt auf dem Server, nicht auf ihrem bzw. seinem Gerät.
+   Wer Code, Zugangswort und Zahlencode kennt, sieht den gespeicherten Stand und bearbeitet ihn live mit den anderen
+   weiter – auch wenn das Gerät, das die Gruppenarbeit begonnen hat, längst geschlossen ist (Browser-Test 2d).
 3. **Gemeinsam schreiben:** Zugangswort und Zahlencode stehen immer oben in der Kopfzeile (so kann sich jederzeit noch
    jemand dazuschalten), daneben „Live verbunden · n Geräte“. **In einer Aufgabe schreibt immer nur ein Gerät:** Wer zu
    tippen beginnt, hält die Aufgabe; die anderen sehen den Text mitwachsen und darunter „Hier schreibt gerade jemand aus

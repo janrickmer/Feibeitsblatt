@@ -2041,6 +2041,10 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   fügt Absätze bzw. einen Listenpunkt ein (keine eigene Überschrift, `privacyShortText` unverändert); `renderPrivacy` ersetzt im Live-Modus
   die Sätze zum Zwischenstand durch `LIVE_PRIV_ED`; „Impressum & Datenschutz“: `section#legal-live` „Partner- und Gruppenarbeit live“
   (`renderLegalLive`, nach `#legal-photo`). Offen für den Betreiber: README „Live-Gruppenarbeit“, „Weiter vom Betreiber zu prüfen“.
+  **Ohne Gruppensprecher:in** (Frage der Lehrkraft vom 09.12.2026): Der Stand liegt im Raum, nicht beim Gerät, das ihn angelegt hat – Dazuschalten
+  braucht nur Code, Zugangswort und Zahlencode (`join` + `init` mit `meta` aus dem Raum); schließt ein Gerät, gibt der Raum seine Sperren und
+  Zusagen frei (`webSocketClose`). E2E 2d: Sprecher:in schreibt und schließt die Seite, zwei weitere Geräte bearbeiten den Stand gemeinsam live,
+  ein späteres Gerät sieht alles.
   **Tests:** `liveclient.test.mjs` (Wortliste, Würfeln, Normalisierung, Takt, Ableitung und Wert-Format gegen smoke.mjs, Prüfung
   entschlüsselter Werte, `liveReconcile`, `liveSolOut`/`liveCleanSol` samt größter Abgabe, Texte, Stellen im Skript); E2E 2c (eigenes
   Blatt mit Text, Tabelle, Text und Foto, wird gelöscht; zwei bzw. drei Kontexte; Gerät B über `liveWire` = `context.routeWebSocket` –

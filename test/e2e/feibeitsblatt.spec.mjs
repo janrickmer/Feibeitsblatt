@@ -2980,6 +2980,104 @@ test("2c Live-Gruppenarbeit: Gruppensprecher:in bekommt Zugangswort und Zahlenco
   await closePage(t);
 });
 
+/* ---------- 2d Live-Gruppenarbeit ohne Gruppensprecher:in (Frage der Lehrkraft vom 09.12.2026) ----------
+   Der gemeinsame Stand liegt verschlüsselt im Raum auf dem Server: Wer den Code des Blattes, das Zugangswort und den Zahlencode kennt, kann ihn
+   lesen und live bearbeiten – auch wenn die Gruppensprecherin bzw. der Gruppensprecher die Seite längst geschlossen hat. */
+test("2d Live-Gruppenarbeit ohne Gruppensprecher:in: Sprecher:in schreibt und schließt die Seite → zwei Geräte schalten sich nur mit Code, Zugangswort und Zahlencode dazu, sehen den gespeicherten Stand und bearbeiten ihn gemeinsam live (Vorschau, Sperre, Freigabe); Neuladen und ein späteres Gerät sehen alles", async ({ browser }) => {
+  test.setTimeout(240_000);
+  // eigenes Blatt (zwei Textaufgaben, ohne KI-Feedback) – am Ende gelöscht
+  const t = await openPage(browser), tp = t.page;
+  await teacherLogin(tp, PW);
+  await tp.click("#t-new");
+  await tp.fill("#b-title", "Live ohne Sprecher");
+  await tp.fill("#bq-1", "Was ist ein Gewissen?");
+  await tp.fill("#bq-2", "Nenne ein Beispiel aus eurem Alltag.");
+  await clickGen(tp);
+  await expect(tp.locator("#b-result")).toBeVisible();
+  const shown = (await tp.locator("#b-res-code").textContent()).trim();
+  const A1 = "Das Gewissen ist eine innere Stimme.", B1 = " Es meldet sich, wenn wir Unrecht tun.", B2 = "Ich habe eine Fundsache abgegeben.", C2 = " Das fiel mir nicht leicht.";
+
+  /* ---- Gerät A (Sprecher:in): Gruppe anlegen, schreiben, speichern lassen, Seite schließen ---- */
+  const a = await openPage(browser), A = a.page;
+  await enterCode(A, shown);
+  const { word, num } = await startGroupHost(A, ["NoaNo", "EliEl", "KimKi"], "9a");
+  await openGroupSheet(A);
+  await typeAt(A, "#a-1", A1);
+  await expect(A.locator("#save-state")).toHaveText("Live gespeichert", { timeout: 20_000 });
+  await closePage(a);
+
+  /* ---- Gerät B schaltet sich dazu (niemand sonst ist verbunden): der gespeicherte Stand ist da und lässt sich bearbeiten ---- */
+  const b = await openPage(browser), B = b.page;
+  await enterCode(B, shown);
+  await joinGroup(B, word, num);
+  await expect(B.locator("#screen-editor")).toHaveClass(/active/, { timeout: 30_000 });
+  await expect(B.locator("#live-state")).toHaveText("Live verbunden · nur dieses Gerät");
+  await expect(B.locator("#who-name")).toHaveText("NoaNo, EliEl, KimKi · Klasse 9a");
+  await expect(B.locator("#a-1")).toHaveValue(A1);
+  await expect.poll(() => B.$eval("#a-1", (e) => e.readOnly), { timeout: 15_000 }).toBe(false);   // keine Sperre des geschlossenen Geräts
+  await expect(B.locator("#lh-1")).toHaveText("");
+  await expect(B.locator("#submit-btn")).toBeEnabled();
+  await typeAt(B, "#a-1", B1);
+  await typeAt(B, "#a-2", B2);
+  await expect(B.locator("#save-state")).toHaveText("Live gespeichert", { timeout: 20_000 });
+
+  /* ---- Gerät C schaltet sich dazu: sieht den Stand von A und B; beide sehen das Tippen des anderen live ---- */
+  const c = await openPage(browser), C = c.page;
+  await enterCode(C, shown);
+  await joinGroup(C, word, num);
+  await expect(C.locator("#screen-editor")).toHaveClass(/active/, { timeout: 30_000 });
+  await expect(C.locator("#a-1")).toHaveValue(A1 + B1);
+  await expect(C.locator("#a-2")).toHaveValue(B2);
+  await expect(C.locator("#live-state")).toHaveText("Live verbunden · 2 Geräte");
+  await expect(B.locator("#live-state")).toHaveText("Live verbunden · 2 Geräte", { timeout: 15_000 });
+  // C schreibt in Aufgabe 2, sobald B sie freigegeben hat (in einer Aufgabe schreibt immer nur ein Gerät – einige Sekunden nach der letzten
+  // Eingabe ist sie wieder frei): B sieht den Text mitwachsen, die Aufgabe ist dort gesperrt (mit Hinweis) …
+  await expect.poll(() => C.$eval("#a-2", (e) => e.readOnly), { timeout: 20_000 }).toBe(false);
+  await expect(C.locator("#lh-2")).toHaveText("");
+  await typeAt(C, "#a-2", C2, { delay: 30 });
+  await expect(B.locator("#a-2")).toHaveValue(B2 + C2, { timeout: 15_000 });
+  await expect(B.locator("#lh-2")).toHaveText(LIVE_HINT_WRITE);
+  expect(await B.$eval("#a-2", (e) => e.readOnly)).toBe(true);
+  // … während B gleichzeitig in Aufgabe 1 weiterschreibt (C sieht es)
+  await typeAt(B, "#a-1", " Man kann es nicht abschalten.");
+  await expect(C.locator("#a-1")).toHaveValue(A1 + B1 + " Man kann es nicht abschalten.", { timeout: 15_000 });
+  // nach einer Pause ist Aufgabe 2 auf B wieder frei, und B ergänzt sie – C sieht es
+  await expect(B.locator("#lh-2")).toHaveText("", { timeout: 20_000 });
+  expect(await B.$eval("#a-2", (e) => e.readOnly)).toBe(false);
+  await typeAt(B, "#a-2", " Danach ging es mir gut.");
+  await expect(C.locator("#a-2")).toHaveValue(B2 + C2 + " Danach ging es mir gut.", { timeout: 15_000 });
+  await expect(B.locator("#save-state")).toHaveText("Live gespeichert", { timeout: 20_000 });
+  await expect(C.locator("#save-state")).toHaveText("Live gespeichert", { timeout: 20_000 });
+  const ALL1 = A1 + B1 + " Man kann es nicht abschalten.", ALL2 = B2 + C2 + " Danach ging es mir gut.";
+
+  /* ---- C lädt neu („Weiterarbeiten“), B schließt; ein viertes Gerät sieht später alles ---- */
+  await C.reload();
+  await expect(C.locator("#resume-btn")).toBeVisible();
+  await C.click("#resume-btn");
+  await expect(C.locator("#screen-editor")).toHaveClass(/active/, { timeout: 30_000 });
+  await expect(C.locator("#a-1")).toHaveValue(ALL1);
+  await expect(C.locator("#a-2")).toHaveValue(ALL2);
+  await closePage(b);
+  await closePage(c);
+  const d = await openPage(browser), D = d.page;
+  await enterCode(D, shown);
+  await joinGroup(D, word, num);
+  await expect(D.locator("#screen-editor")).toHaveClass(/active/, { timeout: 30_000 });
+  await expect(D.locator("#live-state")).toHaveText("Live verbunden · nur dieses Gerät");
+  await expect(D.locator("#a-1")).toHaveValue(ALL1);
+  await expect(D.locator("#a-2")).toHaveValue(ALL2);
+  expect(await D.$eval("#a-2", (e) => e.readOnly)).toBe(false);
+  await closePage(d);
+
+  // aufräumen: das Blatt löschen – der Raum der Gruppe verschwindet mit ihm
+  await tp.click("#b-res-back");
+  await expect(tp.locator("#t-sel-code")).toHaveText(shown);
+  await tp.click("#t-del-sheet");
+  await confirmDialog(tp, "Feibeitsblatt löschen?");
+  await expect(tp.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");
+  await closePage(t);
+});
+
 test("3 Schüler:in B (andere Angaben) gibt ebenfalls ab – vorher schlägt eine KI-Anfrage fehl", async ({ browser }) => {
   const s = await openPage(browser);
   const { page } = s;
