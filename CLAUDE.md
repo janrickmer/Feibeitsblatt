@@ -16,7 +16,8 @@ sichern und mit neuem Code wieder laden (z. B. für Parallelklassen) oder als an
 Checkliste drucken; ein Blatt kann auch das Finale eines Escape-Rooms sein (Ankunft per Link oder Überblick-PDF, siehe
 Escape-Room-Anbindung); eine Zwischenstand-PDF kann auch Unterricks direkt übergeben (siehe Zwischenstand-PDF aus Unterricks); auf Klick
 „Zwischenstand sichern (online und als PDF-Datei)“ liegt der Zwischenstand zusätzlich verschlüsselt auf dem Server und lässt sich mit dem
-Zwischenstand-Code (rot oben in der PDF) auf der Startseite wieder laden (siehe Online-Zwischenstand). Privates, nicht kommerzielles Angebot: verantwortlich ist der Betreiber (fest in `index.html`), keine
+Zwischenstand-Code (rot oben in der PDF) auf der Startseite wieder laden (siehe Online-Zwischenstand); bei Einzelarbeit geht der Zwischenstand außerdem
+etwa alle 30 Sekunden verschlüsselt an die Lehrkraft und steht in ihrer Übersicht grau (siehe Laufender Zwischenstand). Privates, nicht kommerzielles Angebot: verantwortlich ist der Betreiber (fest in `index.html`), keine
 Schule; Seite „Impressum & Datenschutz“ (`#impressum`). Oberfläche und Doku deutsch;
 Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografische Anführungszeichen („…“).
 
@@ -100,6 +101,10 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   {main, reserve, cloudflare}` (je Eintrag `entryUsage`, `null` ohne Eintrag: `{provider, day, requests, tokens, resetAt (nächstes
   0:00 UTC), limits: "neurons"|"requests"|null}`, Workers AI dazu `neurons`/`neuronLimit`, Groq `rate: [{model, limit, left, resetAt,
   at}]` – siehe Verbrauch je KI); `/ai/test` bei Workers AI `usage` (prompt/completion/reasoning_tokens, nie Inhalt).
+  **Laufender Zwischenstand (Server):** `POST /api/progress {code, attempt (16 Hex), envelope}` → `{ok, receivedAt}` | `{ok, skipped:true, receivedAt}`
+  (innerhalb `LIMITS.progressGapMs` 20 s) | `{ok, done:true}` (Abgabe derselben Bearbeitung liegt vor); Lehrkraft `GET …/submissions?list=1` → `{list:[{id,
+  receivedAt, stage}]}` (ohne Umschläge, `no-store`) und `?ids=1,2` (`validateIdList`, 1–`LIMITS.progressIds` 8) → `{submissions, rest}`; `/sheets` liefert je
+  Blatt `liveCount` – siehe Laufender Zwischenstand.
   **Online-Zwischenstand (Server):** `PUT /api/draft {id (64 Hex), code, envelope {v:1, iv, ct}}` → `{ok, savedAt, expiresAt, days: 30}`
   (gespeichert unter `sha256("draft|" + id)`; erneutes Sichern ersetzt; über 400 KB nur bei Blättern mit Foto-Aufgabe, nie über 1000 KB;
   409 `too_many_drafts` bei `LIMITS.draftsPerSheet` 600 bzw. `draftSheetBytes` 40 MB je Blatt), `POST /api/draft/load {id}` → `{ok, code,
@@ -118,7 +123,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   gesicherte Zwischenstände; gelöscht nach `LIMITS.draftDays` 30 Tagen in `cleanupStatements` und mit dem Blatt), `live_rooms(rid PK,
   sheet_code, created_at)` + Index `(sheet_code)` (Verzeichnis der Live-Gruppenarbeiten – kein Inhalt, keine Namen; der Stand liegt im
   Durable Object),
-  `submissions(id, sheet_code, received_at, envelope, stage TEXT DEFAULT 'final', attempt TEXT, final_at INTEGER, final_env TEXT)` + Indizes
+  `submissions(id, sheet_code, received_at, envelope, stage TEXT DEFAULT 'final' (bzw. 'first', 'live'), attempt TEXT, final_at INTEGER, final_env TEXT)` + Indizes
   (`sheet_code, id`, `sheet_code, attempt` und `received_at` für die Löschfrist), `sheet_images(id, sheet_code, task, pos, mode, mime,
   w, h, bytes, data TEXT = Base64, created_at)` + Index (`sheet_code, task, pos`), `rate_limits`, `ai_gate`,
   `ai_skip`, `ai_usage(day 'YYYY-MM-DD' UTC, provider = Schlüssel des Eintrags (`e.key`: erster Anbieter bzw. `provider#r`,
@@ -2057,6 +2062,40 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Feedback nicht (eine zweite Anfrage ist dann möglich); schließt das abgebende Gerät, bevor die Lösungen nachgereicht sind,
   holt die Abgabe-Ansicht sie selbst (nur binnen `REPLACE_WINDOW_MS` nach der Abgabe); Fehlversuche und Gründe des KI-Feedbacks
   (`S.fbFails`, `S.fbUnavailable`) gelten je Gerät.
+- **Laufender Zwischenstand bei Einzelarbeit (Wunsch der Lehrkraft vom 10.12.2026: „Wenn jemand in Einzelarbeit startet, ein Feibeitsblatt zu
+  bearbeiten, soll dieser Zwischenstand live alle 30 Sekunden gespeichert werden, sodass die Lehrkraft das einsehen kann. In der Übersicht sind diese
+  Abgaben bei der Lehrkraft nur durch graue Schrift sichtbar.“; Entscheidungen: „Antworten mit Tippzeiten, ohne Fotos“, „Sichtbarer Hinweis, ohne
+  Abschalten“, „Automatisch alle 30 s“, „Ersetzt, sonst Löschfrist“):** **Server:** `routeProgress` – Umschlag wie Abgaben (≤ `LIMITS.envelopeBytes`),
+  `validateProgressMeta`; eine Zeile `stage 'live'` je Bearbeitung (`attempt`), Ersetzen höchstens alle `progressGapMs` 20 s, Einfügen nur ohne Zeile `live`/
+  `final` derselben Bearbeitung (bedingter INSERT), zählt `RATE.progress_new` 600/h, prüft die Grenze je Blatt (409 `too_many_submissions`); `finalStmt` und
+  das Nachsehen in `routeSubmit` übergehen `live`; die Abgabe (stage final) löscht die Zeile `live` derselben Bearbeitung im selben Batch (`dropLiveStmt`); ein
+  Erstversuch ändert sie nicht. Löschfrist wie alle Einträge (ab dem letzten Senden). **Browser (Schüler:innen):** `PROGRESS_MS` (30 000; nur Tests:
+  `window.FEIBEITSBLATT_PROGRESS_MS`, `0` = aus, dann nennen ihn auch die Texte nicht – `PROG_ON`), `PROG`, `progFor()` (Einzelarbeit: nicht `S.live`, nicht
+  `isGroup`), `progWanted()`, `progStart` (in `openEditor` neben `svStart`; blendet `p#prog-note` `PROG_NOTE` ein), `progStop` (`clearEditor`, neue
+  Bearbeitung), `progTick` (Intervall und `visibilitychange` → hidden; nur bei geändertem `sig` = Texte + Widerspruch, vor dem ersten Zeichen nichts;
+  Nutzlast `{v:1, stage:"live", sheetCode, sheetTitle, tids, sv, person, answers:[{first:null, final}], feedback:null, submittedAt:null, savedAt, typing}` –
+  Textform aus `answersNow`, **nie Fotos, KI-Feedback, erste Fassung oder Escape-Daten**; Tippzeiten `{v:1, answers:[{first:null, final}]}` bzw.
+  `ttOptOutPayload()`, zu groß → ohne, noch zu groß → nicht gesendet; Fehler still; `done` → Stopp; `S.progSent` im Zwischenstand). Der Schalter gegen die
+  Messung sendet gleich neu (`setTimeout(progTick, 0)`). **Texte** (Block vor `PRIV_IHR`, `test/unit/progress.test.mjs`; nur Einzelarbeit, „du“; außer
+  `PROG_PRIV.data(true)`/`ttEffect` ohne Tippzeit-Wörter): `PROG_NOTE` (Kopf des Schreibbereichs), `PROG_SHORT` (Kurzfassung `privacyShortText`, nur
+  `!group && PROG_ON`, vor dem Satz zum Online-Sichern), `KLASSE_HINT_PROG` (statisches `#p-klasse-hint` und Einzelarbeit; die bisherigen `KLASSE_HINT_AI`/
+  `_NO_AI` nur noch ohne `PROG_ON`), `PROG_ED` (statt „… nur auf diesem Gerät (…) – “ in `renderPrivacy`), `PROG_PRIV` (purpose „Wozu“, teacher Lehrkraft-Punkt,
+  basis Buchst. b „(auch der online gesicherte und der laufende, …)“, data unter „Welche Daten?“ als letzter Absatz, stay unter „Wie lange“, choice statt
+  `draftChoice`, rights, ttEffect hinter `TT_SWITCH_EFFECT`, cancel im Dialog „Zwischenstand löschen?“), `DRAFT_STAY_PROG`; `ttOut`/`ttWhere` und der
+  Tippzeiten-Satz unter „Wie lange“ nennen den laufenden Zwischenstand. `privacyNoticeDom(…, {progress})` (`pg` nur ohne `group`): Schreibbereich
+  `progFor()`, Angaben `PROG_ON && !g`, Vorschau und „Impressum & Datenschutz“ `PROG_ON`. **Lehrkraft:** `openSubEntry` (Entschlüsseln je Eintrag, stage
+  `first`/`final`/`live`), `placeSubs` (`T.subsAll`, `T.subsKnown`), `.st-live` (`--muted`, normale Stärke) an allen Zellen, `tr.row-live`, sr-only „Laufender
+  Zwischenstand – noch nicht abgegeben“, `subsSummary(finals, firsts, lives)`, Legende `#t-subs-legend-live` (nur mit laufenden), Liste der Blätter grau „+n“
+  (`liveCount`); `buildDetail` (`isLive`): `.dmeta.st-live` „Laufender Zwischenstand – noch nicht abgegeben, zuletzt gesendet am …“, `.dlive`
+  `LIVE_DETAIL_HINT`, eine Spalte „Aktueller Stand (noch nicht abgegeben)“ mit Tippzeiten-Färbung, kein KI-Feedback, keine Escape-Daten, keine Lösungs-PDF;
+  `deleteEntry` „Der laufende Zwischenstand von …“ (ohne ausgeblendete Erstversuche); „Alle Abgaben löschen“ nennt laufende. **Aktualisieren:**
+  `subsRefresh(manual)` alle `SUBS_REFRESH_MS` (= `PROGRESS_MS`) und bei Rückkehr in den Tab: `?list=1`, Neues/Geändertes über `?ids=` (je `SUBS_IDS_MAX` 8,
+  `rest` danach), merge → `placeSubs`/`renderSubs`, aufgeklappte Zeilen (`data-sid`) und Fokus auf einer Zeile bleiben; automatisch nicht bei offenem Dialog,
+  Vergrößerung, verborgener Seite oder Fokus in aufgeklappten Details; `T.subsRun` (loadSubs bricht ein laufendes ab); `#t-subs-refresh` „Jetzt
+  aktualisieren“, `#t-subs-auto` „Zuletzt aktualisiert um …“. **D1-Budget:** ~2–3 geschriebene Zeilen je Senden (README, Kapazität). **Weiter vom Betreiber
+  zu prüfen** (README): Buchst. b ohne Abschaltmöglichkeit, Tippzeiten schon vor der Abgabe, Löschen durch Schüler:innen. **Tests:** worker/lib (Route,
+  Drossel, Ersetzen durch die Abgabe, `done`, `list`/`ids`), `progress.test.mjs`, Smoke-Schritt „Laufender Zwischenstand“, E2E 3i (`openPage(browser,
+  {progress})`; alle übrigen E2E-Tests mit `progress: 0`).
 - **Frontend-Regeln:** Nutzerdaten nur per `textContent`/DOM-APIs, **nie `innerHTML` mit fremden Daten**.
   Einfügen ist seit dem 02.12.2026 erlaubt (keine Sperre mehr, kein `PASTE_MSG`); erkannt wird es wie unter Tippzeit-Messung beschrieben
   (`pastedInput`: `typedTooBig` – ein `insertText` über 40 Zeichen / mehrere Wörter ab 20 Zeichen / mit Zeilenumbruch gilt als Zwischenablage
@@ -2071,7 +2110,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   stehen Größe und „herunterladen“ der Dateiknöpfe in eigener Zeile); im
   Schreibmodus scrollt nur `.paperwrap`, nichts liegt über der Schreibfläche (Abgeben ohne KI-Feedback: eigener Punkt
   unten). Zwischenstand in `localStorage` unter `feibeitsblatt:draft:<SHA-256>` (`draftKeyFor`: Code|Kürzel|Geburtstag|
-  Klasse, Gruppe Code|gruppe|sortierte Kürzel|Klasse; Schlüssel ohne Klartext-Angaben; 7 Tage; nur auf Klick zusätzlich verschlüsselt auf dem Server, siehe Online-Zwischenstand), `feibeitsblatt:last` für „Weiterschreiben?“ auf der Startseite,
+  Klasse, Gruppe Code|gruppe|sortierte Kürzel|Klasse; Schlüssel ohne Klartext-Angaben; 7 Tage; nur auf Klick zusätzlich verschlüsselt auf dem Server, siehe Online-Zwischenstand; bei Einzelarbeit außerdem laufend verschlüsselt an die Lehrkraft, siehe Laufender Zwischenstand), `feibeitsblatt:last` für „Weiterschreiben?“ auf der Startseite,
   „Abbrechen und Zwischenstand löschen“ in der Topbar (der Dialog nennt einen schon gesendeten Erstversuch – „sie kann den Eintrag löschen“ –, bei laufender Anfrage „Was schon gesendet wurde, hat der KI-Dienst bereits erhalten.“ und einen online gesicherten Stand, der dabei bleibt – `dcCancelText`); alle Zugriffe in try/catch, nach Abgabe löschen. Was sich nicht
   speichern lässt (Speicher voll/gesperrt), hält `heldDrafts` im Arbeitsspeicher (neuer als der gespeicherte Stand; `draftStored`
   liest, `delDraft` löscht beides, `saveDraft` liefert `ok`; `openEditor` speichert so einen Stand sofort erneut und zeigt sonst
@@ -2171,7 +2210,8 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   (kein `$`/`S`/`h`/`document`), `test/unit/fbtask.test.mjs`; nicht reine Helfer `perTaskOn`, `fbOpenNums`, `fbDoneAll`, `fbUi`, `syncFbButtons` vor
   `renderSteps`.
 - **Rate-Limits** (`rate_limits`, festes Fenster, `rlHit` atomar per Upsert … RETURNING; außerdem `draft` 300/h und `draft_bytes`
-  60 MB/h je IP für online gesicherte Zwischenstände, `live_create` 120/h je IP für neue Live-Gruppenarbeiten – unbekannte Zwischenstand-Codes
+  60 MB/h je IP für online gesicherte Zwischenstände, `live_create` 120/h je IP für neue Live-Gruppenarbeiten, `progress_new` 600/h je IP für neue laufende
+  Zwischenstände (Ersetzen zählt nicht, gedrosselt auf einmal je 20 s) – unbekannte Zwischenstand-Codes
   und unbekannte Räume zählen als `lookup_miss`): `door`, `auth`
   10/15 min und `auth_all` 200/h (nur Fehlversuche – richtige Codes/Passwörter gehen **immer** durch, laufende
   Sitzungen ebenso; über dem Limit bremst `requireTeacher` Fehlversuche um 2 s), `lookup_miss` 30/10 min (gültige

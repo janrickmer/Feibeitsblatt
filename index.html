@@ -204,6 +204,7 @@
   .pdfrow .fhint{margin:6px 0 0}
   .st-first{color:#b85c00; font-weight:600}   /* Erstversuch ohne Überarbeitung */
   .st-final{color:var(--green); font-weight:600}   /* Abgabe nach der Überarbeitung */
+  .st-live{color:var(--muted); font-weight:400}   /* laufender Zwischenstand bei Einzelarbeit (noch nicht abgegeben) – nur graue Schrift */
   .grpbadge{display:inline-block; margin-left:6px; padding:0 7px; border:1px solid var(--line); border-radius:999px; background:var(--soft);
     font-family:var(--sans); font-size:11.5px; font-weight:600; line-height:1.6; color:var(--muted); white-space:nowrap; vertical-align:1px}   /* Partner- / Gruppenarbeit in der Liste */
   .legend{font-family:var(--sans); font-size:12.5px; color:var(--muted); margin:4px 0 8px}
@@ -1689,8 +1690,10 @@
         <div class="subhead">
           <h3>Abgaben</h3>
           <button type="button" class="btn ghost small" id="t-expand-all">Alle aufklappen</button>
+          <button type="button" class="btn ghost small" id="t-subs-refresh">Jetzt aktualisieren</button>
         </div>
         <p class="batchsum" id="t-subs-sum"></p>
+        <p class="batchhint" id="t-subs-auto"></p>
         <p class="batchhint hidden" id="t-subs-retention"></p>
         <p class="legend hidden" id="t-subs-legend"><span class="st-final">Grün</span> = Abgabe nach der Überarbeitung · <span class="st-first">Orange</span> = Erstversuch ohne Überarbeitung (nur KI-Feedback angefordert, noch nicht abgegeben)</p>
         <div class="ttbox hidden" id="t-tt">
@@ -5590,7 +5593,7 @@ const PROG_PRIV = {
   rights: "Deinen laufenden Zwischenstand kann deine Lehrkraft lesen und löschen – wende dich dafür an sie oder an den Betreiber.",
   // Widerspruch gegen die Tippzeit-Messung (hinter TT_SWITCH_EFFECT, nur Einzelarbeit)
   ttEffect: `Deinen laufenden Zwischenstand bei deiner Lehrkraft ersetzt sie beim nächsten Senden durch einen ohne Tippzeiten; die alte Fassung bleibt verschlüsselt noch ${BACKUP_DAYS} in der Datensicherung der Datenbank.`,
-  cancel: " Deinen laufenden Zwischenstand hat deine Lehrkraft schon verschlüsselt bekommen; er bleibt bei ihr, bis sie ihn löscht oder die Löschfrist abläuft.",
+  cancel: " Deinen laufenden Zwischenstand hat deine Lehrkraft schon verschlüsselt bekommen; er bleibt dort, bis sie ihn löscht oder die Löschfrist abläuft.",
 };
 // § 25-Satz und Speicherort im ausführlichen Hinweis: der Stand mit dem Zwischenstand-Code ist ein anderer als der laufende
 const DRAFT_STAY_PROG = DRAFT_STAY.replace("wird er zusätzlich verschlüsselt auf dem Server gespeichert.", "wird er zusätzlich – mit einem Schlüssel aus deinem Zwischenstand-Code – verschlüsselt auf dem Server gespeichert.");
@@ -13168,7 +13171,8 @@ function renderSheets() {
       h("td", { class: "nowrap hide-s", text: fmtDT(s.createdAt) }),
       h("td", { class: "num hide-s", text: String(s.taskCount ?? "–") }),
       h("td", { class: "num" }, [String(s.submissionCount ?? "–"),
-        s.firstCount > 0 ? h("span", { class: "st-first", title: `${s.firstCount === 1 ? "1 Erstversuch" : s.firstCount + " Erstversuche"} ohne Überarbeitung (nur KI-Feedback angefordert)` }, [" +" + s.firstCount, h("span", { class: "sr-only", text: s.firstCount === 1 ? " Erstversuch ohne Überarbeitung" : " Erstversuche ohne Überarbeitung" })]) : null])
+        s.firstCount > 0 ? h("span", { class: "st-first", title: `${s.firstCount === 1 ? "1 Erstversuch" : s.firstCount + " Erstversuche"} ohne Überarbeitung (nur KI-Feedback angefordert)` }, [" +" + s.firstCount, h("span", { class: "sr-only", text: s.firstCount === 1 ? " Erstversuch ohne Überarbeitung" : " Erstversuche ohne Überarbeitung" })]) : null,
+        s.liveCount > 0 ? h("span", { class: "st-live", title: `${s.liveCount === 1 ? "1 laufender Zwischenstand" : s.liveCount + " laufende Zwischenstände"} (noch nicht abgegeben)` }, [" +" + s.liveCount, h("span", { class: "sr-only", text: s.liveCount === 1 ? " laufender Zwischenstand" : " laufende Zwischenstände" })]) : null])
     ]);
     const pick = () => selectSheet(s.code);
     tr.addEventListener("click", pick);
@@ -13199,7 +13203,8 @@ async function selectSheet(code) {
   $("t-sel-tasks").textContent = ""; $("t-sel-det").open = false;
   $("t-subs-body").textContent = ""; $("t-subs-sum").textContent = "";
   setStatus($("t-del-status"), "", ""); setStatus($("t-export-status"), "", "");
-  T.selSheet = null; T.subs = []; T.subsHidden = []; $("t-subs-legend").classList.add("hidden"); $("t-tt").classList.add("hidden");
+  T.selSheet = null; T.subs = []; T.subsHidden = []; T.subsAll = null; T.subsKnown = null; $("t-subs-auto").textContent = "";
+  $("t-subs-legend").classList.add("hidden"); $("t-tt").classList.add("hidden");
   setStatus($("t-subs-status"), "Abgaben werden geladen und entschlüsselt …", "busy");
   try {
     const r = await TA("/api/teacher/sheets/" + encodeURIComponent(code));
@@ -13239,6 +13244,7 @@ const subWho = (x) => !x.p ? "" : isGroup(x.p.person) ? [x.p.person.klasse, "gru
   : [x.p.person.klasse, x.p.person.nachname, x.p.person.vorname, bdayOf(x.p.person.geburtsdatum) || x.p.person.geburtsdatum].map((v) => String(v || "").toLocaleLowerCase("de-DE")).join("|");
 async function loadSubs() {
   const code = T.sel, st = $("t-subs-status");
+  T.subsRun = (T.subsRun || 0) + 1; T.subsBusy = false;   // ein laufendes Aktualisieren (subsRefresh) gilt nicht mehr
   setStatus(st, "Abgaben werden geladen und entschlüsselt …", "busy");
   try {
     // seitenweise laden (der Server liefert höchstens 50 Abgaben je Antwort)
@@ -13253,95 +13259,113 @@ async function loadSubs() {
       setStatus(st, `Abgaben werden geladen und entschlüsselt … (${list.length})`, "busy");
     }
     const out = [];
-    for (const s of list) {
-      let p = null;
-      try {
-        p = await Crypto.open(T.priv, s.envelope);
-        if (!p || typeof p !== "object" || !p.person || typeof p.person !== "object" || !Array.isArray(p.answers)) p = null;
-        else {   // nur plausible Größen anzeigen (ein manipulierter Umschlag darf den Browser nicht lahmlegen)
-          const cut = (v, n) => String(v == null ? "" : v).slice(0, n);
-          p.person = isGroup(p.person)   // Partner- / Gruppenarbeit: höchstens GROUP_MAX Kürzel
-            ? { gruppe: p.person.gruppe.slice(0, GROUP_MAX).map((k) => cut(k, 20)), klasse: cut(p.person.klasse, 20) }
-            : { vorname: cut(p.person.vorname, 20), nachname: cut(p.person.nachname, 20), geburtsdatum: cut(p.person.geburtsdatum, 10), klasse: cut(p.person.klasse, 20) };
-          // Antwortart Foto: photo nur als geprüftes JPEG (data:-URL, höchstens PHOTO_DATA_MAX Zeichen) – sonst entfällt es
-          p.answers = p.answers.slice(0, 30).map((a) => Object.assign({ first: cut(a && a.first, MAX_ANSWER + 100), final: cut(a && a.final, MAX_ANSWER + 100) },
-            a && cleanPhoto(a.photo) ? Object.assign({ photo: a.photo }, a.drawn === true ? { drawn: true } : null, a.wippe === true ? { wippe: true } : null) : null));   // drawn: gezeichnet (Block DRAW); wippe: Bild der Argumentationswippe
-          // Tippzeiten: nur geprüfte Base64-Form (dekodiert wird erst beim Aufklappen); ein Fehler kostet nur die Messung, nie den Eintrag
-          try { p.typing = ttCleanPayload(p.typing, p.answers); } catch (e) { p.typing = null; }
-          // je Aufgabe normalisiert oder null (KI-Feedback nur zu einzelnen Aufgaben); ganz ohne Rückmeldung null; Zeitpunkte je Aufgabe gekappt
-          if (Array.isArray(p.feedback)) p.feedback = fbtTeacher(p.feedback, normFb);
-          p.feedbackAts = fbtAts(Array.isArray(p.feedbackAts) ? p.feedbackAts.slice(0, 30) : null, p.feedback);
-          // in der Abgabe selbst: die von einer früheren Seite nachgereichte finale KI-Rückmeldung (final: alle Aufgaben) bzw. bei älteren
-          // Abgaben die zweite (nur geänderte Aufgaben, die übrigen null); ein Fehler kostet nur sie, nie den Eintrag.
-          // finalWanted: im Abgabe-Dialog gewählt (true) bzw. abgewählt (false)
-          // Seit FINAL_SERVER_SINCE legt nur noch der Server die finale Rückmeldung ab (finalEnv) – ein feedback2 im Umschlag einer neueren
-          // Abgabe kann nur ein manipulierter Browser hineingelegt haben und gilt nicht (received_at setzt der Server)
-          if (!(Number(s.receivedAt) < FINAL_SERVER_SINCE)) p.feedback2 = null;
-          try {
-            p.feedback2 = p.feedback2 && typeof p.feedback2 === "object" && Array.isArray(p.feedback2.results)
-              ? { at: cut(p.feedback2.at, 40), final: p.feedback2.final === true, results: p.feedback2.results.slice(0, 30).map((f) => (f && typeof f === "object" ? normFb(f) : null)) } : null;
-          } catch (e) { p.feedback2 = null; }
-          // die finale KI-Rückmeldung, die der Server selbst für Sie verschlüsselt zur Abgabe gespeichert hat (finalEnv, seit dem 08.11.2026):
-          // gilt vor einer nachgereichten in der Abgabe; nur die erwartete Form, gekappt wie oben – ein Fehler kostet nur sie, nie den Eintrag.
-          // Nur, wenn der Prüfwert ah (SHA-256 der beurteilten Antworten) zu den abgegebenen Antworten passt – sonst bezieht sie sich auf
-          // andere Antworten (ein manipulierter Browser) und wird nicht angezeigt (finalMismatch)
-          if (s.finalEnv && (typeof s.finalEnv === "string" || typeof s.finalEnv === "object")) {   // Text (so liefert ihn der Server) oder schon geparst
-            try {
-              const f = await Crypto.open(T.priv, s.finalEnv);
-              if (f && typeof f === "object" && f.kind === "feibeitsblatt-final" && f.v === 1 && Array.isArray(f.results)) {
-                if (typeof f.ah === "string" && f.ah === await finalAnswersDigest(p.answers.map((a) => a.final)))
-                  p.feedback2 = { at: cut(f.at, 40), final: true, results: f.results.slice(0, 30).map((x) => (x && typeof x === "object" ? normFb(x) : null)) };
-                else { p.feedback2 = null; p.finalMismatch = true; }
-              }
-            } catch (e) { /* bleibt bei der Rückmeldung aus der Abgabe (bzw. keiner) */ }
-          }
-          p.finalWanted = typeof p.finalWanted === "boolean" ? p.finalWanted : undefined;
-          // Abgabe mit finaler KI-Rückmeldung (fb2Of): vermerkt, mit Angebot im Dialog oder seit FINAL_SERVER_SINCE angekommen (dann gilt
-          // nie die alte Regel „unverändert → erstes Feedback“, auch wenn ein manipulierter Browser den Vermerk weglässt)
-          p.finalMode = p.finalMode === true || p.finalWanted !== undefined || !(Number(s.receivedAt) < FINAL_SERVER_SINCE);
-          p.noAi = NO_AI_MODES.has(p.noAi) ? p.noAi : "";   // ohne KI-Feedback: ohne Anfrage / nicht möglich / Blatt ohne KI
-          p.feedbackError = cut(p.feedbackError, 100);
-          // Daten aus einem Escape-Room (Finale): geprüft und gekappt; ein Fehler kostet nur diese Daten, nie den Eintrag
-          try { p.escape = escCleanPayload(p.escape); } catch (e) { p.escape = null; }
-          // Live-Bearbeiten (SHEETV): an die Aufgaben des jetzigen Blattes ausrichten – über die Kennungen der Nutzlast (ältere: nach der
-          // Stelle). Erst nach dem Prüfwert der finalen KI-Rückmeldung (er gehört zur Reihenfolge der Abgabe); ein Fehler kostet nur das Ausrichten
-          p.tids = Array.isArray(p.tids) ? p.tids.slice(0, 30) : null; p.sv = svVersion(p.sv);
-          try { if (T.selSheet && Array.isArray(T.selSheet.tasks)) p = svAlignPayload(p, svTids(T.selSheet.tids, T.selSheet.tasks.length)); } catch (e) { /* wie abgegeben */ }
-        }
-      } catch (e) { p = null; }
-      out.push({ id: s.id, receivedAt: s.receivedAt, stage: s.stage === "first" ? "first" : "final", p });
-    }
-    // Erstversuche von Schüler:innen, die (z. B. von einem anderen Gerät aus) inzwischen abgegeben haben, sind überholt: in der Liste
-    // ausgeblendet, aber samt Inhalt gemerkt – die Details der Abgabe zeigen sie auf Wunsch (Auskunft), Lösch-Dialoge zählen sie mit,
-    // „Diesen Eintrag löschen“ löscht sie mit
-    const finals = new Set(out.filter((x) => x.stage === "final" && x.p).map(subWho));
-    const shown = [], hidden = [];
-    out.forEach((x) => (x.stage === "first" && x.p && finals.has(subWho(x)) ? hidden : shown).push(x));
-    hidden.sort((a, b) => (a.receivedAt || 0) - (b.receivedAt || 0));
-    T.subsHidden = hidden.map((x) => ({ id: x.id, who: subWho(x), s: x }));
-    // sortiert nach Klasse und Namen; Gruppen stehen in ihrer Klasse nach den Einzelarbeiten (nach ihren Kürzeln)
-    const key = (x) => !x.p ? ["￿", "", "", ""] : isGroup(x.p.person) ? [String(x.p.person.klasse || ""), "1", x.p.person.gruppe.join(", "), ""]
-      : [String(x.p.person.klasse || ""), "0", String(x.p.person.nachname || ""), String(x.p.person.vorname || "")];
-    const coll = new Intl.Collator("de", { numeric: true, sensitivity: "base" });
-    shown.sort((a, b) => { const ka = key(a), kb = key(b); for (let i = 0; i < 4; i++) { const c = coll.compare(ka[i], kb[i]); if (c) return c; } return (a.receivedAt || 0) - (b.receivedAt || 0); });
-    T.subs = shown;
+    for (const s of list) out.push(await openSubEntry(s));
+    if (T.sel !== code) return;
+    placeSubs(out);
     setStatus(st, "", "");
     renderSubs();
+    $("t-subs-auto").textContent = "Zuletzt aktualisiert um " + subsClock(new Date()) + " Uhr" + (SUBS_REFRESH_MS ? " – die Liste aktualisiert sich alle 30 Sekunden." : ".");
   } catch (e) { if (!handleAuthError(e)) setStatus(st, errMsg(e, "t"), "bad"); }
 }
+/* Einen Eintrag der Liste entschlüsseln und prüfen (loadSubs, subsRefresh) → {id, receivedAt, stage: "first" | "final" | "live", p | null} */
+async function openSubEntry(s) {
+  let p = null;
+  try {
+    p = await Crypto.open(T.priv, s.envelope);
+    if (!p || typeof p !== "object" || !p.person || typeof p.person !== "object" || !Array.isArray(p.answers)) p = null;
+    else {   // nur plausible Größen anzeigen (ein manipulierter Umschlag darf den Browser nicht lahmlegen)
+      const cut = (v, n) => String(v == null ? "" : v).slice(0, n);
+      p.person = isGroup(p.person)   // Partner- / Gruppenarbeit: höchstens GROUP_MAX Kürzel
+        ? { gruppe: p.person.gruppe.slice(0, GROUP_MAX).map((k) => cut(k, 20)), klasse: cut(p.person.klasse, 20) }
+        : { vorname: cut(p.person.vorname, 20), nachname: cut(p.person.nachname, 20), geburtsdatum: cut(p.person.geburtsdatum, 10), klasse: cut(p.person.klasse, 20) };
+      // Antwortart Foto: photo nur als geprüftes JPEG (data:-URL, höchstens PHOTO_DATA_MAX Zeichen) – sonst entfällt es
+      p.answers = p.answers.slice(0, 30).map((a) => Object.assign({ first: cut(a && a.first, MAX_ANSWER + 100), final: cut(a && a.final, MAX_ANSWER + 100) },
+        a && cleanPhoto(a.photo) ? Object.assign({ photo: a.photo }, a.drawn === true ? { drawn: true } : null, a.wippe === true ? { wippe: true } : null) : null));   // drawn: gezeichnet (Block DRAW); wippe: Bild der Argumentationswippe
+      // Tippzeiten: nur geprüfte Base64-Form (dekodiert wird erst beim Aufklappen); ein Fehler kostet nur die Messung, nie den Eintrag
+      try { p.typing = ttCleanPayload(p.typing, p.answers); } catch (e) { p.typing = null; }
+      // je Aufgabe normalisiert oder null (KI-Feedback nur zu einzelnen Aufgaben); ganz ohne Rückmeldung null; Zeitpunkte je Aufgabe gekappt
+      if (Array.isArray(p.feedback)) p.feedback = fbtTeacher(p.feedback, normFb);
+      p.feedbackAts = fbtAts(Array.isArray(p.feedbackAts) ? p.feedbackAts.slice(0, 30) : null, p.feedback);
+      // in der Abgabe selbst: die von einer früheren Seite nachgereichte finale KI-Rückmeldung (final: alle Aufgaben) bzw. bei älteren
+      // Abgaben die zweite (nur geänderte Aufgaben, die übrigen null); ein Fehler kostet nur sie, nie den Eintrag.
+      // finalWanted: im Abgabe-Dialog gewählt (true) bzw. abgewählt (false)
+      // Seit FINAL_SERVER_SINCE legt nur noch der Server die finale Rückmeldung ab (finalEnv) – ein feedback2 im Umschlag einer neueren
+      // Abgabe kann nur ein manipulierter Browser hineingelegt haben und gilt nicht (received_at setzt der Server)
+      if (!(Number(s.receivedAt) < FINAL_SERVER_SINCE)) p.feedback2 = null;
+      try {
+        p.feedback2 = p.feedback2 && typeof p.feedback2 === "object" && Array.isArray(p.feedback2.results)
+          ? { at: cut(p.feedback2.at, 40), final: p.feedback2.final === true, results: p.feedback2.results.slice(0, 30).map((f) => (f && typeof f === "object" ? normFb(f) : null)) } : null;
+      } catch (e) { p.feedback2 = null; }
+      // die finale KI-Rückmeldung, die der Server selbst für Sie verschlüsselt zur Abgabe gespeichert hat (finalEnv, seit dem 08.11.2026):
+      // gilt vor einer nachgereichten in der Abgabe; nur die erwartete Form, gekappt wie oben – ein Fehler kostet nur sie, nie den Eintrag.
+      // Nur, wenn der Prüfwert ah (SHA-256 der beurteilten Antworten) zu den abgegebenen Antworten passt – sonst bezieht sie sich auf
+      // andere Antworten (ein manipulierter Browser) und wird nicht angezeigt (finalMismatch)
+      if (s.finalEnv && (typeof s.finalEnv === "string" || typeof s.finalEnv === "object")) {   // Text (so liefert ihn der Server) oder schon geparst
+        try {
+          const f = await Crypto.open(T.priv, s.finalEnv);
+          if (f && typeof f === "object" && f.kind === "feibeitsblatt-final" && f.v === 1 && Array.isArray(f.results)) {
+            if (typeof f.ah === "string" && f.ah === await finalAnswersDigest(p.answers.map((a) => a.final)))
+              p.feedback2 = { at: cut(f.at, 40), final: true, results: f.results.slice(0, 30).map((x) => (x && typeof x === "object" ? normFb(x) : null)) };
+            else { p.feedback2 = null; p.finalMismatch = true; }
+          }
+        } catch (e) { /* bleibt bei der Rückmeldung aus der Abgabe (bzw. keiner) */ }
+      }
+      p.finalWanted = typeof p.finalWanted === "boolean" ? p.finalWanted : undefined;
+      // Abgabe mit finaler KI-Rückmeldung (fb2Of): vermerkt, mit Angebot im Dialog oder seit FINAL_SERVER_SINCE angekommen (dann gilt
+      // nie die alte Regel „unverändert → erstes Feedback“, auch wenn ein manipulierter Browser den Vermerk weglässt)
+      p.finalMode = p.finalMode === true || p.finalWanted !== undefined || !(Number(s.receivedAt) < FINAL_SERVER_SINCE);
+      p.noAi = NO_AI_MODES.has(p.noAi) ? p.noAi : "";   // ohne KI-Feedback: ohne Anfrage / nicht möglich / Blatt ohne KI
+      p.feedbackError = cut(p.feedbackError, 100);
+      // Daten aus einem Escape-Room (Finale): geprüft und gekappt; ein Fehler kostet nur diese Daten, nie den Eintrag
+      try { p.escape = escCleanPayload(p.escape); } catch (e) { p.escape = null; }
+      // Live-Bearbeiten (SHEETV): an die Aufgaben des jetzigen Blattes ausrichten – über die Kennungen der Nutzlast (ältere: nach der
+      // Stelle). Erst nach dem Prüfwert der finalen KI-Rückmeldung (er gehört zur Reihenfolge der Abgabe); ein Fehler kostet nur das Ausrichten
+      p.tids = Array.isArray(p.tids) ? p.tids.slice(0, 30) : null; p.sv = svVersion(p.sv);
+      try { if (T.selSheet && Array.isArray(T.selSheet.tasks)) p = svAlignPayload(p, svTids(T.selSheet.tids, T.selSheet.tasks.length)); } catch (e) { /* wie abgegeben */ }
+    }
+  } catch (e) { p = null; }
+  return { id: s.id, receivedAt: s.receivedAt, stage: s.stage === "first" ? "first" : s.stage === "live" ? "live" : "final", p };
+}
+/* Entschlüsselte Einträge einordnen (loadSubs, subsRefresh): T.subsAll = alle, T.subs = angezeigt (sortiert), T.subsHidden = ältere
+   Erstversuche von Personen, die inzwischen abgegeben haben; T.subsKnown = id → Eingang (für das Aktualisieren) */
+function placeSubs(out) {
+  T.subsAll = out;
+  T.subsKnown = new Map(out.map((x) => [x.id, x.receivedAt]));
+  // Erstversuche von Schüler:innen, die (z. B. von einem anderen Gerät aus) inzwischen abgegeben haben, sind überholt: in der Liste
+  // ausgeblendet, aber samt Inhalt gemerkt – die Details der Abgabe zeigen sie auf Wunsch (Auskunft), Lösch-Dialoge zählen sie mit,
+  // „Diesen Eintrag löschen“ löscht sie mit
+  const finals = new Set(out.filter((x) => x.stage === "final" && x.p).map(subWho));
+  const shown = [], hidden = [];
+  out.forEach((x) => (x.stage === "first" && x.p && finals.has(subWho(x)) ? hidden : shown).push(x));
+  hidden.sort((a, b) => (a.receivedAt || 0) - (b.receivedAt || 0));
+  T.subsHidden = hidden.map((x) => ({ id: x.id, who: subWho(x), s: x }));
+  // sortiert nach Klasse und Namen; Gruppen stehen in ihrer Klasse nach den Einzelarbeiten (nach ihren Kürzeln)
+  const key = (x) => !x.p ? ["￿", "", "", ""] : isGroup(x.p.person) ? [String(x.p.person.klasse || ""), "1", x.p.person.gruppe.join(", "), ""]
+    : [String(x.p.person.klasse || ""), "0", String(x.p.person.nachname || ""), String(x.p.person.vorname || "")];
+  const coll = new Intl.Collator("de", { numeric: true, sensitivity: "base" });
+  shown.sort((a, b) => { const ka = key(a), kb = key(b); for (let i = 0; i < 4; i++) { const c = coll.compare(ka[i], kb[i]); if (c) return c; } return (a.receivedAt || 0) - (b.receivedAt || 0); });
+  T.subs = shown;
+}
 /* Zählung der Einträge in Worten: „3 Abgaben · 1 Erstversuch ohne Überarbeitung“ */
-function subsSummary(finals, firsts) {
+function subsSummary(finals, firsts, lives) {
   const parts = [];
   if (finals || !firsts) parts.push(finals === 0 ? "Noch keine Abgabe" : finals === 1 ? "1 Abgabe" : finals + " Abgaben");
   if (firsts) parts.push(firsts === 1 ? "1 Erstversuch ohne Überarbeitung" : firsts + " Erstversuche ohne Überarbeitung");
+  if (lives) parts.push(lives === 1 ? "1 laufender Zwischenstand (noch nicht abgegeben)" : lives + " laufende Zwischenstände (noch nicht abgegeben)");
   return parts.join(" · ");
 }
+// Legende: der graue laufende Zwischenstand nur, wenn es einen gibt (sonst bleibt der Text wie bisher)
+const LIVE_LEGEND = " = laufender Zwischenstand bei Einzelarbeit (noch nicht abgegeben; etwa alle 30 Sekunden neu gesendet, diese Liste aktualisiert sich alle 30 Sekunden)";
 function renderSubs() {
   const tb = $("t-subs-body"); tb.textContent = "";
-  const n = T.subs.length, firsts = T.subs.filter((s) => s.stage === "first").length, finals = n - firsts, hn = T.subsHidden.length;
-  $("t-subs-sum").textContent = n === 0 ? "Noch keine Abgaben." : subsSummary(finals, firsts) +
+  const n = T.subs.length, firsts = T.subs.filter((s) => s.stage === "first").length, lives = T.subs.filter((s) => s.stage === "live").length;
+  const finals = n - firsts - lives, hn = T.subsHidden.length;
+  $("t-subs-sum").textContent = n === 0 ? "Noch keine Abgaben." : subsSummary(finals, firsts, lives) +
     (hn ? ` · ${hn === 1 ? "1 älterer Erstversuch" : hn + " ältere Erstversuche"} von Schüler:innen, die inzwischen abgegeben haben, ${hn === 1 ? "wird" : "werden"} nicht angezeigt` : "");
   $("t-subs-legend").classList.toggle("hidden", n === 0);
+  const oldLeg = $("t-subs-legend-live");
+  if (oldLeg) oldLeg.remove();
+  if (lives) $("t-subs-legend").appendChild(h("span", { id: "t-subs-legend-live" }, [" · ", h("span", { class: "st-live", text: "Grau" }), LIVE_LEGEND]));
   // Tippzeiten-Kasten nur, wenn es etwas zu färben gibt: lesbare Einträge und eine Aufgabe, bei der gemessen wird (nicht nur Weltkarten und Fotos)
   const selTasks = (T.selSheet && T.selSheet.tasks) || [];
   $("t-tt").classList.toggle("hidden", !T.subs.some((s) => s.p) || !(!selTasks.length || selTasks.some((t) => !NO_TYPING_KINDS.has(cleanAnswer(t.answer).type))));
@@ -13352,23 +13376,24 @@ function renderSubs() {
   $("t-del-subs").disabled = n === 0 && !hn;
   if (!n) { tb.appendChild(h("tr", { class: "errrow" }, [h("td", { colspan: "5", text: "Zu diesem Feibeitsblatt ist noch nichts abgegeben worden." })])); return; }
   T.subs.forEach((s, idx) => {
-    const isFirst = s.stage === "first";
+    const isFirst = s.stage === "first", isLive = s.stage === "live";
     if (!s.p) {   // nicht lesbar: nur ein Hinweis – löschen lässt er sich trotzdem (z. B. auf Wunsch oder als Datenmüll)
       const del = h("button", { type: "button", class: "btn danger small", text: "Eintrag löschen" });
       del.addEventListener("click", () => deleteEntry(s, del));
       tb.appendChild(h("tr", { class: "errrow" }, [h("td", { colspan: "5" }, [
-        h("span", { text: `${isFirst ? "Erstversuch" : "Abgabe"} vom ${fmtDT(s.receivedAt)} konnte nicht entschlüsselt werden (beschädigt oder mit einem anderen Schlüssel verschlüsselt).` }), " ", del])]));
+        h("span", { text: `${isFirst ? "Erstversuch" : isLive ? "Laufender Zwischenstand" : "Abgabe"} vom ${fmtDT(s.receivedAt)} konnte nicht entschlüsselt werden (beschädigt oder mit einem anderen Schlüssel verschlüsselt).` }), " ", del])]));
       return;
     }
-    const pr = s.p.person, cls = isFirst ? "st-first" : "st-final";
+    const pr = s.p.person, cls = isFirst ? "st-first" : isLive ? "st-live" : "st-final";
     // Partner- / Gruppenarbeit: alle Kürzel in einer Zelle über beide Kürzel-Spalten, dazu „Gruppe (n)“; kein Geburtstag
     const names = isGroup(pr) ? [h("td", { class: cls + " grpcell", colspan: "2" }, [h("span", { class: "grpnames", text: pr.gruppe.join(", ") }), " ", h("span", { class: "grpbadge", text: `Gruppe (${pr.gruppe.length})` })]),
       h("td", { class: "nowrap", text: "–" })]
-      : [h("td", { class: cls, text: String(pr.nachname || "") }), h("td", { class: cls, text: String(pr.vorname || "") }), h("td", { class: "nowrap", text: fmtBday(pr.geburtsdatum) })];
-    const main = h("tr", { class: "clickable main " + (isFirst ? "row-first" : "row-final"), tabindex: "0", "aria-expanded": "false", "aria-controls": "sd-" + idx }, [
-      h("td", { class: "arrowcol" }, [h("span", { class: "arrow", "aria-hidden": "true", text: "▸" }), h("span", { class: "sr-only", text: isFirst ? "Erstversuch ohne Überarbeitung" : "Abgabe nach der Überarbeitung" })]),
+      : [h("td", { class: cls, text: String(pr.nachname || "") }), h("td", { class: cls, text: String(pr.vorname || "") }), h("td", { class: "nowrap" + (isLive ? " st-live" : ""), text: fmtBday(pr.geburtsdatum) })];
+    // laufender Zwischenstand (Einzelarbeit, noch nicht abgegeben): die ganze Zeile grau
+    const main = h("tr", { class: "clickable main " + (isFirst ? "row-first" : isLive ? "row-live" : "row-final"), tabindex: "0", "aria-expanded": "false", "aria-controls": "sd-" + idx, "data-sid": String(s.id) }, [
+      h("td", { class: "arrowcol" }, [h("span", { class: "arrow", "aria-hidden": "true", text: "▸" }), h("span", { class: "sr-only", text: isFirst ? "Erstversuch ohne Überarbeitung" : isLive ? "Laufender Zwischenstand – noch nicht abgegeben" : "Abgabe nach der Überarbeitung" })]),
       ...names,
-      h("td", { text: String(pr.klasse || "") })
+      h("td", { class: isLive ? "st-live" : null, text: String(pr.klasse || "") })
     ]);
     const det = h("tr", { class: "details hidden", id: "sd-" + idx }, [h("td", { colspan: "5" })]);
     det._s = s;   // renderRetentionHint baut gebaute Details neu (Löschdatum nach einer Friständerung)
@@ -13384,6 +13409,8 @@ function renderSubs() {
   });
 }
 const NO_AI_MODES = new Set(["declined", "unavailable", "none"]);
+const LIVE_DETAIL_HINT = "Diese Schülerin oder dieser Schüler arbeitet in Einzelarbeit an diesem Feibeitsblatt und hat noch nicht abgegeben. Gezeigt wird der zuletzt gesendete Stand " +
+  "(etwa alle 30 Sekunden, solange sich etwas ändert) – ohne Fotos und Zeichnungen und ohne KI-Feedback. Die Abgabe ersetzt diesen Eintrag.";
 // Hinweis zu einer Abgabe ohne KI-Feedback – neutral, ohne Wertung (das KI-Feedback ist freiwillig); einen Grund gibt es nur, wenn
 // das KI-Feedback nicht möglich war (ältere Abgaben ohne noAi: nur dann ohne Feedback möglich, tragen immer feedbackError)
 function noAiNote(p) {
@@ -13498,19 +13525,21 @@ function svDetailDom(p) {
   return box;
 }
 function buildDetail(s, older) {
-  const p = s.p, tasks = (T.selSheet && T.selSheet.tasks) || [], isFirst = s.stage === "first";
+  const p = s.p, tasks = (T.selSheet && T.selSheet.tasks) || [], isFirst = s.stage === "first", isLive = s.stage === "live";
   const box = h("div", { class: "detbox" + (older ? " older" : "") });
   const noFb = !isFirst && !Array.isArray(p.feedback);   // eine Fassung: die abgegebene
   const n = tasks.length ? Math.min(Math.max(p.answers.length, tasks.length), 30) : Math.min(p.answers.length, 30);
   // KI-Feedback nur zu einzelnen Aufgaben (FBTASK): je Aufgabe ohne eigenes Feedback (true) – sonst null (ältere Einträge: wie bisher)
   const partNo = fbtNoFbList(p.feedback, n), fbNums = fbtNums(p.feedback), atsDiffer = fbtAtsDiffer(p.feedbackAts);
-  const meta = [older ? `Älterer Erstversuch vom ${fmtDT(s.receivedAt)} (ohne Überarbeitung)` : isFirst ? "Erstversuch ohne Überarbeitung – noch nicht abgegeben" : `Abgegeben am ${fmtDT(s.receivedAt)}`];
-  if (p.feedbackAt && fbNums.length && (partNo || atsDiffer)) meta.push(fbtMeta(fbNums, fmtDT(p.feedbackAt), atsDiffer));
+  const meta = [older ? `Älterer Erstversuch vom ${fmtDT(s.receivedAt)} (ohne Überarbeitung)` : isFirst ? "Erstversuch ohne Überarbeitung – noch nicht abgegeben"
+    : isLive ? `Laufender Zwischenstand – noch nicht abgegeben, zuletzt gesendet am ${fmtDT(s.receivedAt)}` : `Abgegeben am ${fmtDT(s.receivedAt)}`];
+  if (isLive) { /* kein KI-Feedback im laufenden Zwischenstand */ }
+  else if (p.feedbackAt && fbNums.length && (partNo || atsDiffer)) meta.push(fbtMeta(fbNums, fmtDT(p.feedbackAt), atsDiffer));
   else if (p.feedbackAt) meta.push(`KI-Feedback am ${fmtDT(p.feedbackAt)}`);
   else if (noFb) meta.push(p.noAi === "none" ? "ohne KI-Feedback" : "ohne KI-Feedback zum Überarbeiten");
   const keep = retentionDaysT(), got = toDate(s.receivedAt);   // Löschfrist gilt ab dem Eingang (ein Erstversuch: ab seinem Eingang)
   if (keep && got) meta.push("automatische Löschung ab dem " + fmtD(got.getTime() + keep * 864e5));   // gelöscht im nächsten nächtlichen Lauf oder beim Öffnen der Übersicht
-  box.appendChild(h("p", { class: "dmeta " + (isFirst ? "st-first" : "st-final"), text: meta.join(" · ") }));
+  box.appendChild(h("p", { class: "dmeta " + (isFirst ? "st-first" : isLive ? "st-live" : "st-final"), text: meta.join(" · ") }));
   const grp = isGroup(p.person);
   if (grp) box.appendChild(h("p", { class: "dgroup", text: "Gruppenarbeit: " + p.person.gruppe.join(", ") }));
   let tt = null;   // Tippzeiten: ein Fehler kostet nur die Färbung und die Anteile, nie die Details
@@ -13519,22 +13548,24 @@ function buildDetail(s, older) {
   if (older) {
     box.appendChild(h("p", { class: "moodle-hint", style: "margin:0 0 12px; text-align:left", text: grp ? "Eine frühere Bearbeitung derselben Gruppe (z. B. auf einem anderen Gerät): erste Fassung mit dem KI-Feedback. In der Liste ist sie ausgeblendet, weil diese Gruppe inzwischen abgegeben hat."
       : "Eine frühere Bearbeitung derselben Person (z. B. auf einem anderen Gerät): erste Fassung mit dem KI-Feedback. In der Liste ist sie ausgeblendet, weil diese Person inzwischen abgegeben hat." }));
+  } else if (isLive) {
+    box.appendChild(h("p", { class: "moodle-hint dlive", style: "margin:0 0 12px; text-align:left", text: LIVE_DETAIL_HINT }));
   } else if (isFirst) {
     box.appendChild(h("p", { class: "moodle-hint", style: "margin:0 0 12px; text-align:left", text: partNo && fbNums.length ? fbtFirstHint(grp, fbNums)
       : (grp ? "Diese Gruppe hat" : "Diese Schülerin oder dieser Schüler hat") + " das KI-Feedback angefordert, aber (noch) nicht abgegeben. Gezeigt wird die erste Fassung mit dem Feedback; eine spätere Abgabe ersetzt diesen Eintrag." }));
   } else if (noFb && noAiNote(p)) {
     box.appendChild(h("p", { class: "moodle-hint", style: "margin:0 0 12px; text-align:left", text: noAiNote(p) }));
   }
-  if (!isFirst && !older) {   // finale KI-Rückmeldung: abgewählt bzw. gewählt, aber keine gespeichert (sonst steht sie je Aufgabe da)
+  if (!isFirst && !isLive && !older) {   // finale KI-Rückmeldung: abgewählt bzw. gewählt, aber keine gespeichert (sonst steht sie je Aufgabe da)
     const finalNote = p.finalMismatch ? FINAL_MISMATCH_NOTE : p.finalWanted === false ? "Die finale KI-Rückmeldung wurde beim Abgeben abgewählt."
       : !fb2Of(p) && p.finalWanted === true ? "Die finale KI-Rückmeldung wurde nicht an die Lehrkraft übermittelt." : "";
     if (finalNote) box.appendChild(h("p", { class: "moodle-hint dfinal", style: "margin:0 0 12px; text-align:left", text: finalNote }));
   }
-  const escBox = escDetailDom(s);   // nur bei Blättern für einen Escape-Room
+  const escBox = isLive ? null : escDetailDom(s);   // nur bei Blättern für einen Escape-Room (der laufende Zwischenstand trägt keine Daten aus dem Raum)
   if (escBox) box.appendChild(escBox);
   if ((p.svGone && p.svGone.length) || (p.svAdded && p.svAdded.length)) box.appendChild(svDetailDom(p));   // Abgabe zu einer früheren Fassung
-  const L1 = "Erste Eingabe (vor dem KI-Feedback)", L2 = "Eingabe nach dem KI-Feedback", L0 = p.noAi === "none" ? "Abgegebene Fassung (ohne KI-Feedback)" : "Abgegebene Fassung (ohne KI-Feedback zum Überarbeiten)";
-  const fb2 = isFirst ? null : fb2Of(p);   // finale KI-Rückmeldung (ältere Abgaben: zweite, nur bei geänderten Aufgaben neu)
+  const L1 = "Erste Eingabe (vor dem KI-Feedback)", L2 = "Eingabe nach dem KI-Feedback", L0 = isLive ? "Aktueller Stand (noch nicht abgegeben)" : p.noAi === "none" ? "Abgegebene Fassung (ohne KI-Feedback)" : "Abgegebene Fassung (ohne KI-Feedback zum Überarbeiten)";
+  const fb2 = isFirst || isLive ? null : fb2Of(p);   // finale KI-Rückmeldung (ältere Abgaben: zweite, nur bei geänderten Aufgaben neu)
   for (let i = 0; i < n; i++) {
     const a = p.answers[i] || {}, first = typeof a.first === "string" ? a.first : "", fin = typeof a.final === "string" ? a.final : "";
     const spec = tasks[i] ? cleanAnswer(tasks[i].answer) : { type: "text" }, ty = (tt && tt.per[i]) || { first: null, fin: null, line: null };
@@ -13574,7 +13605,7 @@ function buildDetail(s, older) {
     const isPhoto = spec.type === "photo", LP = a && a.photo && a.drawn ? "Abgegebene Zeichnung" : "Abgegebenes Foto";   // Zeichnung: Block DRAW
     const photoCell = () => {
       const td = h("td", { "data-label": LP, class: "dphoto-cell" });
-      if (isFirst) td.appendChild(h("span", { class: "empty", text: "(ein Foto kommt erst mit der Abgabe)" }));
+      if (isFirst || isLive) td.appendChild(h("span", { class: "empty", text: isLive ? "(Fotos und Zeichnungen kommen erst mit der Abgabe)" : "(ein Foto kommt erst mit der Abgabe)" }));
       else if (a.photo) td.appendChild(photoDetailDom(s, a.photo, i + 1, !!a.drawn));
       else td.appendChild(fin.trim() && fin !== PHOTO_TEXT ? document.createTextNode(fin) : h("span", { class: "empty", text: "(kein Foto)" }));
       return td;
@@ -13622,7 +13653,7 @@ function buildDetail(s, older) {
   const del = h("button", { type: "button", class: "btn danger small", text: "Diesen Eintrag löschen" });
   del.addEventListener("click", () => deleteEntry(s, del));
   // Lösungs-PDF wie die der Schüler:innen – nur für Abgaben (ein Erstversuch hat noch keine abgegebene Fassung)
-  const pdf = isFirst ? null : h("button", { type: "button", class: "btn small dpdf", text: "Lösungs-PDF herunterladen" });
+  const pdf = isFirst || isLive ? null : h("button", { type: "button", class: "btn small dpdf", text: "Lösungs-PDF herunterladen" });
   if (pdf) pdf.addEventListener("click", async () => {
     const st = $("t-subs-status"), code = T.sel;
     if (pdf.getAttribute("aria-busy") === "true") return;
@@ -13694,17 +13725,19 @@ function escOverviewDom(esc) {
 }
 const DELETE_IDS_MAX = 50;   // Einträge je Löschauftrag (= LIMITS.deleteIds im Worker) – mehr gehen in mehreren Aufrufen
 async function deleteEntry(s, btn) {
-  const code = T.sel, isFirst = s.stage === "first", pr = s.p && s.p.person, when = fmtDT(s.receivedAt), grp = isGroup(pr), same = grp ? "derselben Gruppe" : "derselben Person";
+  const code = T.sel, isFirst = s.stage === "first", isLive = s.stage === "live", pr = s.p && s.p.person, when = fmtDT(s.receivedAt), grp = isGroup(pr), same = grp ? "derselben Gruppe" : "derselben Person";
+  const what = isFirst ? "Der Erstversuch" : isLive ? "Der laufende Zwischenstand" : "Die Abgabe";
   // die ausgeblendeten zuerst, der Eintrag selbst zuletzt: scheitert ein Teil, bleibt der Rest unter derselben Abgabe und lässt sich
   // mit einem weiteren Klick löschen
-  const hidden = s.p ? T.subsHidden.filter((x) => x.who === subWho(s)) : [], ids = hidden.map((x) => x.id).concat([s.id]);
+  const hidden = s.p && !isLive ? T.subsHidden.filter((x) => x.who === subWho(s)) : [], ids = hidden.map((x) => x.id).concat([s.id]);
   const ok = await askConfirm({ title: "Diesen Eintrag löschen?",
-    text: (grp ? `${isFirst ? "Der Erstversuch" : "Die Abgabe"} der Gruppe ${pr.gruppe.join(", ")} (Klasse ${pr.klasse}) vom ${when}`
-      : pr ? `${isFirst ? "Der Erstversuch" : "Die Abgabe"} von ${pr.nachname} · ${pr.vorname} (Geburtstag ${fmtBday(pr.geburtsdatum)}, Klasse ${pr.klasse}) vom ${when}`
-      : isFirst ? `Der Erstversuch vom ${when}, der sich nicht entschlüsseln lässt,` : `Die Abgabe vom ${when}, die sich nicht entschlüsseln lässt,`) +
+    text: (grp ? `${what} der Gruppe ${pr.gruppe.join(", ")} (Klasse ${pr.klasse}) vom ${when}`
+      : pr ? `${what} von ${pr.nachname} · ${pr.vorname} (Geburtstag ${fmtBday(pr.geburtsdatum)}, Klasse ${pr.klasse}) vom ${when}`
+      : isFirst ? `Der Erstversuch vom ${when}, der sich nicht entschlüsseln lässt,` : isLive ? `Der laufende Zwischenstand vom ${when}, der sich nicht entschlüsseln lässt,` : `Die Abgabe vom ${when}, die sich nicht entschlüsseln lässt,`) +
       " wird endgültig aus der Datenbank gelöscht" +
       (hidden.length ? ` – mitsamt ${hidden.length === 1 ? "einem älteren, ausgeblendeten Erstversuch" : hidden.length + " älteren, ausgeblendeten Erstversuchen"} ${same}` : "") +
-      ". Alle anderen Einträge bleiben. Das lässt sich nicht rückgängig machen.",
+      ". Alle anderen Einträge bleiben. Das lässt sich nicht rückgängig machen." +
+      (isLive ? " Schreibt die Person danach weiter, kommt mit dem nächsten Senden wieder ein laufender Zwischenstand." : ""),
     ok: "Eintrag löschen", cancel: "Abbrechen", danger: true });
   if (!ok || T.sel !== code) return;
   const st = $("t-subs-status"), at = T.subs.indexOf(s);
@@ -13737,6 +13770,82 @@ async function deleteEntry(s, btn) {
   const rows = document.querySelectorAll("#t-subs-body tr.main");
   try { (rows[Math.min(at, rows.length - 1)] || $("t-refresh")).focus(); } catch (e) { /* egal */ }
 }
+/* ---------- Abgabenliste aktualisieren (laufende Zwischenstände, PROG) ----------
+ * Solange die Übersicht mit einem ausgewählten Blatt sichtbar ist, fragt sie alle SUBS_REFRESH_MS (= PROGRESS_MS, 30 s) nach Kennung, Eingang
+ * und Art aller Einträge (?list=1 – ohne Umschläge) und holt nur Neues oder Geändertes (?ids=, je höchstens SUBS_IDS_MAX); weggefallene
+ * Einträge verschwinden. Aufgeklappte Details bleiben offen, der Fokus auf einer Zeile bleibt. Automatisch nicht, solange ein Dialog oder die
+ * Vergrößerung offen ist, die Seite verborgen ist oder der Fokus in aufgeklappten Details steht (dann beim nächsten Mal); „Jetzt
+ * aktualisieren“ (#t-subs-refresh) immer. Ohne laufenden Zwischenstand (PROGRESS_MS = 0, nur Tests) nur auf Klick. */
+const SUBS_REFRESH_MS = PROGRESS_MS, SUBS_IDS_MAX = 8;   // SUBS_IDS_MAX = LIMITS.progressIds (worker/lib.js)
+function subsRefreshOk(manual) {
+  if (!T.sel || !T.priv || !Array.isArray(T.subsAll) || (T.subsBusy && !manual)) return false;
+  if (screen !== "screen-teacher" || $("tv-overview").classList.contains("hidden") || $("t-sel").classList.contains("hidden")) return false;
+  if (manual) return true;
+  if (document.visibilityState === "hidden" || dlgResolve || !$("lightbox").hidden) return false;
+  const ae = document.activeElement;
+  return !(ae && $("t-subs-body").contains(ae) && !(ae.matches && ae.matches("tr.main")));
+}
+async function subsRefresh(manual) {
+  if (!subsRefreshOk(manual)) return;
+  const code = T.sel, run = T.subsRun = (T.subsRun || 0) + 1, base = "/api/teacher/sheets/" + encodeURIComponent(code) + "/submissions";
+  const btn = $("t-subs-refresh");
+  T.subsBusy = true;
+  if (manual) btn.setAttribute("aria-busy", "true");
+  try {
+    const r = await TA(base + "?list=1");
+    if (T.sel !== code || T.subsRun !== run) return;
+    const list = (Array.isArray(r.list) ? r.list : []).filter((x) => x && Number.isInteger(x.id));
+    const known = T.subsKnown || new Map(), now = new Set(list.map((x) => x.id));
+    let queue = list.filter((x) => known.get(x.id) !== x.receivedAt).map((x) => x.id);
+    const gone = [...known.keys()].some((id) => !now.has(id));
+    const got = [];
+    for (let guard = 0; queue.length && guard < 200; guard++) {
+      const part = queue.splice(0, SUBS_IDS_MAX), q = await TA(base + "?ids=" + part.join(","));
+      if (T.sel !== code || T.subsRun !== run) return;
+      const subs = Array.isArray(q.submissions) ? q.submissions : [];
+      for (const x of subs) got.push(await openSubEntry(x));
+      if (T.sel !== code || T.subsRun !== run) return;
+      const rest = Array.isArray(q.rest) ? q.rest.filter((id) => Number.isInteger(id) && part.includes(id)) : [];
+      if (!subs.length) break;   // nichts geliefert: nicht endlos fragen
+      queue = rest.concat(queue);
+    }
+    $("t-subs-auto").textContent = "Zuletzt aktualisiert um " + subsClock(new Date()) + " Uhr" + (SUBS_REFRESH_MS ? " – die Liste aktualisiert sich alle 30 Sekunden." : ".");
+    if (!got.length && !gone) return;
+    const byId = new Map(T.subsAll.map((x) => [x.id, x]));
+    got.forEach((x) => byId.set(x.id, x));
+    const out = list.map((x) => byId.get(x.id)).filter(Boolean);
+    // aufgeklappte Zeilen und die Zeile mit dem Fokus merken (nach Kennung – die Reihenfolge kann sich ändern)
+    const open = new Set(Array.from(document.querySelectorAll("#t-subs-body tr.main[aria-expanded='true']"), (tr) => tr.getAttribute("data-sid")));
+    const ae = document.activeElement, focusSid = ae && ae.matches && ae.matches("#t-subs-body tr.main") ? ae.getAttribute("data-sid") : null;
+    placeSubs(out);
+    renderSubs();
+    document.querySelectorAll("#t-subs-body tr.main").forEach((tr) => {
+      const sid = tr.getAttribute("data-sid");
+      if (open.has(sid) && tr._toggle) tr._toggle(true);
+      if (sid === focusSid) tr.focus({ preventScroll: true });
+    });
+    // Zähler in der Liste der Feibeitsblätter (ohne erneutes Laden)
+    const meta = T.sheets.find((x) => x.code === code);
+    if (meta) {
+      const c = { submissionCount: 0, firstCount: 0, liveCount: 0 };
+      list.forEach((x) => { c[x.stage === "first" ? "firstCount" : x.stage === "live" ? "liveCount" : "submissionCount"]++; });
+      if (c.submissionCount !== meta.submissionCount || c.firstCount !== meta.firstCount || c.liveCount !== (meta.liveCount || 0)) {
+        Object.assign(meta, c);
+        if (!$("t-sheets").contains(document.activeElement)) renderSheets();
+      }
+    }
+  } catch (e) {
+    if (handleAuthError(e)) return;
+    if (manual) setStatus($("t-subs-status"), errMsg(e, "t"), "bad");   // automatisch: still, beim nächsten Mal erneut
+  } finally {
+    if (T.subsRun === run) T.subsBusy = false;
+    btn.removeAttribute("aria-busy");
+  }
+}
+const subsClock = (d) => pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+if (SUBS_REFRESH_MS) setInterval(() => subsRefresh(false), SUBS_REFRESH_MS);
+document.addEventListener("visibilitychange", () => { if (SUBS_REFRESH_MS && document.visibilityState === "visible") subsRefresh(false); });
+$("t-subs-refresh").addEventListener("click", () => subsRefresh(true));
 $("t-expand-all").addEventListener("click", () => {
   const rows = Array.from(document.querySelectorAll("#t-subs-body tr.main"));
   const open = rows.some((r) => r.getAttribute("aria-expanded") !== "true");
@@ -14222,12 +14331,14 @@ function subsNoun(n, firsts) {
 }
 $("t-del-subs").addEventListener("click", async () => {
   const firsts = T.subs.filter((s) => s.stage === "first").length + T.subsHidden.length, n = T.subs.length + T.subsHidden.length;
+  const lives = T.subs.filter((s) => s.stage === "live").length;   // laufende Zwischenstände (Einzelarbeit, noch nicht abgegeben) – gehen mit
   const title = T.selSheet ? T.selSheet.title : fmtCode(T.sel), st = $("t-del-status"), btn = $("t-del-subs");
   if (!n) return;
+  const noun = !lives ? subsNoun(n, firsts) : n === 1 ? "Der eine laufende Zwischenstand" : `Alle ${n} Einträge (auch ${lives === 1 ? "der laufende Zwischenstand" : "die " + lives + " laufenden Zwischenstände"})`;
   const ok = await askConfirm({
     title: "Alle Abgaben löschen?",
-    text: `${subsNoun(n, firsts)} zu „${title}“ ${n === 1 ? "wird" : "werden"} endgültig aus der Datenbank gelöscht. Das lässt sich nicht rückgängig machen.`,
-    ok: n === 1 ? (firsts ? "Erstversuch löschen" : "Abgabe löschen") : `${n} ${firsts === n ? "Erstversuche" : "Abgaben"} löschen`, cancel: "Abbrechen", danger: true
+    text: `${noun} zu „${title}“ ${n === 1 ? "wird" : "werden"} endgültig aus der Datenbank gelöscht. Das lässt sich nicht rückgängig machen.`,
+    ok: lives ? (n === 1 ? "Eintrag löschen" : `${n} Einträge löschen`) : n === 1 ? (firsts ? "Erstversuch löschen" : "Abgabe löschen") : `${n} ${firsts === n ? "Erstversuche" : "Abgaben"} löschen`, cancel: "Abbrechen", danger: true
   });
   if (!ok) return;
   busy(btn, true, "Wird gelöscht …");

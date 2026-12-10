@@ -732,7 +732,11 @@ Erstversuch und Abgabe. Technik, Grenzen und Datenschutz: [Kapazität und Grenze
    Gruppenabgabe (der Dialog nennt alle Kürzel). Die Kürzel sind farbig: **grün** = Abgabe nach der Überarbeitung, **orange** =
    „Erstversuch ohne Überarbeitung“ – diese Person hat sich nur das KI-Feedback geholt und (noch) nicht abgegeben;
    eine Legende über der Tabelle erklärt die Farben, und die Zusammenfassung lautet dann z. B. „3 Abgaben ·
-   1 Erstversuch ohne Überarbeitung“. Aufgeklappt sehen Sie je Aufgabe eine Tabelle mit Spalte 1 „Erste Eingabe
+   1 Erstversuch ohne Überarbeitung“. **Grau** steht ein **laufender Zwischenstand**: Wer in Einzelarbeit schreibt und noch
+   nicht abgegeben hat, schickt seinen Stand etwa alle 30 Sekunden verschlüsselt an Sie (ohne Fotos und KI-Feedback, siehe
+   [Laufender Zwischenstand bei Einzelarbeit](#laufender-zwischenstand-bei-einzelarbeit)); aufgeklappt sehen Sie den aktuellen
+   Stand, die Abgabe ersetzt den Eintrag. Die Liste aktualisiert sich alle 30 Sekunden selbst (aufgeklappte Einträge bleiben
+   offen), „Jetzt aktualisieren“ sofort. Aufgeklappt sehen Sie je Aufgabe eine Tabelle mit Spalte 1 „Erste Eingabe
    (vor dem KI-Feedback)“ und Spalte 2 „Eingabe nach dem KI-Feedback“ (bei einem Erstversuch steht dort „(noch
    nicht überarbeitet)“), darunter klein das KI-Feedback, das die Schülerin bzw. der Schüler gesehen hat: „KI-Feedback: 3 von
    5 Prüfungen (zuletzt am …)“, die Checkliste bei der letzten Prüfung (erfüllte Punkte grün mit Häkchen, fehlende orange mit
@@ -1476,7 +1480,9 @@ Abgaben lesen kann nur die Lehrkraft mit dem Lehrkraft-Zugang. Einen Datenschutz
 Als Rechtsgrundlagen nennt der Datenschutzhinweis (sachlich, ohne Gewähr):
 
 - **Bearbeiten und Abgeben** – Angaben (bei Partner- oder Gruppenarbeit die Kürzel aller Mitglieder), Zwischenstand
-  (auch der online gesicherte, siehe [Online gesicherter Zwischenstand](#online-gesicherter-zwischenstand)),
+  (auch der online gesicherte, siehe [Online gesicherter Zwischenstand](#online-gesicherter-zwischenstand), und bei
+  Einzelarbeit der laufende, den die Seite etwa alle 30 Sekunden an die Lehrkraft schickt, siehe
+  [Laufender Zwischenstand bei Einzelarbeit](#laufender-zwischenstand-bei-einzelarbeit)),
   Erstversuch und Abgabe (bei Erstversuch und Abgabe außer den Tippzeiten darin; der Zwischenstand enthält keine) – und das
   **freiwillige KI-Feedback**, das nur auf Klick angefordert wird (Abgleich mit der Checkliste, auf Wunsch ausführlichere
   Hinweise): Art. 6 Abs. 1 Buchst. b DSGVO (Nutzung dieses kostenlosen Angebots; das KI-Feedback fordern die Schüler:innen
@@ -1533,7 +1539,8 @@ machen kann – Feibeitsblatt speichert nicht, wer welches Video geladen hat.
 | Verbrauch je KI und Tag (Zahl der Anfragen und Token, bei Workers AI geschätzte Neurons, bei Groq die zuletzt gemeldete Grenze für Anfragen pro Tag je Modell; keine Inhalte, keine Personendaten) | Cloudflare D1 (EU) | Tabelle `ai_usage` | etwa zwei Tage, danach gelegentlich gelöscht |
 | Zähler für Sperren und Lastbegrenzung | Cloudflare D1 (EU) | keine IP-Adressen im Klartext, nur ein gekürzter Hash mit geheimem Zusatzwert (`SETTINGS_SECRET`) | höchstens einen Tag gültig (je nach Zähler 10 Minuten bis 24 Stunden), danach beim täglichen Aufräumen gelöscht (ohne Zeitplan: beim Öffnen der Übersicht) |
 | IP-Adresse beim Aufruf der Seite | Cloudflare (Server), bei Auslieferung über GitHub Pages auch GitHub | technisch bedingt beim Hoster; Feibeitsblatt selbst speichert sie nur gehasht in den Zählern (Zeile darüber), Protokolle sind abgeschaltet | nach den Bedingungen der Hoster |
-| Zwischenstand der Schüler:innen (Antworten – ohne Tippzeiten, solange `TT_KEEP_IN_DRAFT` aus ist, wie eingecheckt; bis zur Abgabe hält die Seite sie nur im Arbeitsspeicher –, bei Foto-Aufgaben das Foto, ggf. KI-Feedback; nach einem Widerspruch mit Vermerk; nach dem ersten Sichern der Zwischenstand-Code samt Zeitpunkt und Frist; bei einem Escape-Room-Finale außerdem der ganze Datensatz aus dem Escape-Room: voller Name, Geburtsdatum, Klasse, Bestätigungscode und Ergebnisse samt Lösungserläuterungen; Kürzel, Geburtstag und Klasse bzw. die Kürzel der Gruppe und die Klasse liegen daneben im Eintrag zum zuletzt geöffneten Blatt, mit dem die Startseite „Weiterschreiben“ anbietet) | im Browser des benutzten Geräts (localStorage) – **ohne Klick auf „Zwischenstand sichern (online und als PDF-Datei)“ nur dort** | unverschlüsselt; der Speicherschlüssel ist ein Hash, die Angaben stehen aber lesbar im Inhalt | bis zur erfolgreichen Abgabe oder zum Löschen über „Abbrechen und Zwischenstand löschen“; Reste werden nach 7 Tagen beim nächsten Öffnen der Seite gelöscht |
+| Zwischenstand der Schüler:innen (Antworten – ohne Tippzeiten, solange `TT_KEEP_IN_DRAFT` aus ist, wie eingecheckt; bis zur Abgabe hält die Seite sie nur im Arbeitsspeicher –, bei Foto-Aufgaben das Foto, ggf. KI-Feedback; nach einem Widerspruch mit Vermerk; nach dem ersten Sichern der Zwischenstand-Code samt Zeitpunkt und Frist; bei einem Escape-Room-Finale außerdem der ganze Datensatz aus dem Escape-Room: voller Name, Geburtsdatum, Klasse, Bestätigungscode und Ergebnisse samt Lösungserläuterungen; Kürzel, Geburtstag und Klasse bzw. die Kürzel der Gruppe und die Klasse liegen daneben im Eintrag zum zuletzt geöffneten Blatt, mit dem die Startseite „Weiterschreiben“ anbietet) | im Browser des benutzten Geräts (localStorage) – ohne Klick auf „Zwischenstand sichern (online und als PDF-Datei)“ nur dort; bei Einzelarbeit geht außerdem der laufende Zwischenstand (ohne Fotos und KI-Feedback) verschlüsselt an Sie (Zeile weiter unten) | unverschlüsselt; der Speicherschlüssel ist ein Hash, die Angaben stehen aber lesbar im Inhalt | bis zur erfolgreichen Abgabe oder zum Löschen über „Abbrechen und Zwischenstand löschen“; Reste werden nach 7 Tagen beim nächsten Öffnen der Seite gelöscht |
+| Laufender Zwischenstand bei Einzelarbeit (Kürzel, Geburtstag, Klasse, die Antworten in ihrer jetzigen Textform samt Tippzeiten – nach einem Widerspruch ohne –, Zeitpunkt; keine Fotos und Zeichnungen, kein KI-Feedback, keine Daten aus einem Escape-Room), automatisch etwa alle 30 Sekunden, solange sich etwas ändert | Cloudflare D1 (EU), Tabelle `submissions` mit der Art `live` – im Klartext Blatt-Code, Eingangszeitpunkt, Art und die zufällige Kennung der Bearbeitung | **nur verschlüsselt** wie Abgaben, nur Sie können ihn lesen; in Ihrer Übersicht grau | die Abgabe derselben Bearbeitung ersetzt ihn; sonst Ihre Löschfrist ab dem letzten Senden (jedes Senden ersetzt die Zeile; ersetzte Fassungen bis zu 7 Tage – bei einem bezahlten Cloudflare-Tarif bis zu 30 Tage – in der Datensicherung); Sie können ihn einzeln löschen. „Abbrechen und Zwischenstand löschen“ löscht ihn nicht |
 | Online gesicherter Zwischenstand (derselbe Datensatz wie in der Zwischenstand-PDF: Antworten, Kürzel, Geburtstag und Klasse bzw. die Kürzel der Gruppe und die Klasse, ggf. KI-Feedback, Fotos, bei einem Escape-Room-Finale der Datensatz aus dem Escape-Room – ohne Tippzeiten), **nur auf Klick** „Zwischenstand sichern (online und als PDF-Datei)“ | Cloudflare D1 (EU), Tabelle `drafts`: ein Hash der Kennung, Blatt-Code, Zeitpunkt, Größe und der Umschlag – kein Name, keine Kennung der Bearbeitung | **nur verschlüsselt** (AES-GCM) mit einem Schlüssel, den der Browser aus dem Zwischenstand-Code ableitet; der Server erhält den Code nie und kann den Stand nicht lesen – Sie als Lehrkraft auch nicht. Laden kann ihn, wer den Zwischenstand-Code kennt (er steht in der Zwischenstand-PDF und oben im Schreibbereich) | 30 Tage nach dem letzten Sichern (jedes Sichern derselben Bearbeitung ersetzt die Zeile und beginnt die Frist neu); schon vorher, wenn die Seite ihn nach der Abgabe löscht (von dem Gerät aus, das den Code kennt; scheitert das, bleibt es bei den 30 Tagen) oder Sie das Blatt löschen. „Abbrechen und Zwischenstand löschen“ löscht ihn nicht |
 | Gemeinsamer Stand einer Live-Gruppenarbeit (Antworten samt Fotos, KI-Prüfungen und Hinweise mit erster Fassung, Namenskürzel und Klasse der Gruppe, die gemeinsame Kennung der Bearbeitung; nach der Abgabe die Lösungen für die PDF-Datei – Antworten, Checkliste, Lösungsteil – nie Tippzeiten) | Cloudflare Durable Objects (ein eigener Speicher je Gruppe, EU-Jurisdiktion); in D1 nur ein Verzeichnis-Eintrag je Gruppe (abgeleitete Kennung, Blatt-Code, Zeitpunkt – kein Inhalt, kein Name) | im Browser verschlüsselt (AES-GCM); den Schlüssel bildet der Browser aus Blatt-Code, Zugangswort und Zahlencode, der Server erhält nur eine daraus abgeleitete Kennung. Lesen und ändern kann, wer alle drei kennt – nicht Sie, nicht der Betreiber. Der Server sieht IP-Adresse, Zeitpunkte, Größen und in welcher Aufgabe gerade geschrieben wird | ohne Abgabe 30 Tage nach der letzten Änderung; nach der Abgabe die Lösungen so lange wie die Abgabe (täglich geprüft und bei jedem Öffnen), der Vermerk „abgegeben“ bis das Blatt gelöscht wird; mit dem Blatt alles (Cloudflare kann den Speicher technisch noch bis zu 30 Tage wiederherstellen) |
 | Zugangswort und Zahlencode einer Live-Gruppenarbeit („Weiterarbeiten an eurer Gruppenarbeit …?“) samt Blatt-Code und Titel | Browser des benutzten Geräts (`localStorage`) | unverschlüsselt, keine Namenskürzel | höchstens 7 Tage; „Gruppenarbeit verlassen“, „Neues Feibeitsblatt öffnen“ nach der Abgabe und „Nein, Zugangswort und Zahlencode von diesem Gerät entfernen“ löschen sofort |
@@ -1608,6 +1615,41 @@ ausdrücklichen Klick, ist aber mit der PDF-Datei in einem Knopf verbunden – e
 es nur, wenn das Speichern scheitert); ob eine Löschmöglichkeit für den Online-Stand ohne Abgabe nötig ist (Art. 17
 DSGVO); ob bei einem Escape-Room-Finale voller Name, Geburtsdatum und Bestätigungscode im online gesicherten Stand
 liegen sollen (sie stehen im Zwischenstand und damit auch dort – verschlüsselt); und ob 30 Tage die richtige Frist sind.
+
+### Laufender Zwischenstand bei Einzelarbeit
+
+Auf Wunsch der Lehrkraft (10.12.2026) sieht die Lehrkraft schon während der Bearbeitung, wie weit jemand in Einzelarbeit
+ist. So ist es gebaut (Entscheidungen der Lehrkraft: „Antworten mit Tippzeiten, ohne Fotos“, „sichtbarer Hinweis, ohne
+Abschalten“, „automatisch alle 30 Sekunden“, „ersetzt, sonst Löschfrist“):
+
+- **Senden:** Der Schreibbereich schickt etwa alle 30 Sekunden – und wenn die Schülerin bzw. der Schüler den Tab verlässt –
+  den Stand an `POST /api/progress {code, attempt, envelope}`, aber nur, wenn sich seit dem letzten Senden etwas geändert hat
+  (vor dem ersten Zeichen nichts). Der Umschlag ist im Browser mit Ihrem öffentlichen Schlüssel verschlüsselt wie eine Abgabe
+  (`stage: "live"`): Kürzel, Geburtstag, Klasse, die Antworten in Textform und die Tippzeiten (nach einem Widerspruch
+  `{optOut:true}`, gleich danach ersetzt). **Nicht** dabei: Fotos und Zeichnungen (nur der Vermerk „[Foto]“), KI-Feedback,
+  Daten aus einem Escape-Room. Partner- und Gruppenarbeit senden nie einen laufenden Zwischenstand.
+- **Server:** eine Zeile je Bearbeitung (zufällige Kennung `attempt`, dieselbe wie bei Erstversuch und Abgabe), jedes Senden
+  ersetzt sie; höchstens alle 20 Sekunden eine neue Fassung (`LIMITS.progressGapMs`), eine neue Zeile zählt gegen die Grenze
+  `progress_new` (600 je Stunde und Netzwerk). Die Abgabe derselben Bearbeitung löscht sie in derselben Transaktion; danach
+  antwortet der Server `done` und der Browser hört auf. Ohne Abgabe gilt Ihre Löschfrist ab dem letzten Senden.
+- **Ihre Übersicht:** laufende Zwischenstände stehen **in grauer Schrift** in der Liste (Legende „Grau = laufender
+  Zwischenstand …“, Zähler „· 1 laufender Zwischenstand (noch nicht abgegeben)“, in der Liste der Feibeitsblätter grau „+1“).
+  Aufgeklappt zeigen sie den aktuellen Stand samt Tippzeiten-Färbung, ohne Lösungs-PDF; einzeln löschen geht wie sonst. Die
+  Liste aktualisiert sich alle 30 Sekunden selbst (nur Kennung, Eingang und Art aller Einträge; Neues bzw. Geändertes holt sie
+  einzeln), aufgeklappte Details bleiben offen; dazu „Jetzt aktualisieren“.
+- **Hinweise für Schüler:innen:** im Schreibbereich oben „Deine Lehrkraft sieht deinen Zwischenstand schon, während du
+  schreibst …“, am Feld „Klasse“, in der Kurzfassung des Datenschutzhinweises ein Satz, im ausführlichen Hinweis Zweck,
+  Rechtsgrundlage, Daten, Empfänger, Speicherdauer, „Musst du mitmachen?“ (abschalten lässt es sich nicht), Rechte und – beim
+  Schalter gegen die Tippzeit-Messung – dass der laufende Zwischenstand dann ohne Tippzeiten ersetzt wird; „Abbrechen und
+  Zwischenstand löschen“ sagt, dass der Stand bei Ihnen bleibt. Auf „Impressum & Datenschutz“ in allgemeiner Form.
+- **Datenbank:** Jedes Senden schreibt etwa 2–3 Zeilen (Eintrag und Index). Mit 30 Schüler:innen, die eine Stunde lang
+  schreiben, sind das etwa 30 × 120 × 3 ≈ 11 000 von 100 000 geschriebenen Zeilen am Tag (Free-Plan); bei mehreren Klassen am
+  selben Tag knapp beobachten (Cloudflare-Dashboard → D1).
+
+**Weiter vom Betreiber zu prüfen:** ob Art. 6 Abs. 1 Buchst. b DSGVO das laufende Senden ohne Abschaltmöglichkeit trägt
+(die Seite sagt es sichtbar, fragt aber nicht); ob die Tippzeiten im laufenden Zwischenstand vom berechtigten Interesse
+(Buchst. f) gedeckt sind, da sie die Lehrkraft so schon vor der Abgabe sieht; ob Schüler:innen einen laufenden
+Zwischenstand selbst löschen können müssen (bisher nur über die Lehrkraft oder den Betreiber).
 
 ### Live-Gruppenarbeit
 
@@ -2069,7 +2111,8 @@ Schüler:innen.
 > Gruppenarbeit die Namenskürzel aller Mitglieder und die Klasse, ohne Geburtstag; wer sie einträgt, trägt die Kürzel der
 > anderen mit ein –, verschlüsselt, nur für die Lehrkraft lesbar, auf Servern von Cloudflare, Inc. (USA; Datenbank in der EU) und [Frist] Tage nach dem Eingang automatisch
 > gelöscht (danach noch bis zu 7 Tage – bei einem bezahlten Cloudflare-Tarif bis zu 30 Tage – in der Datensicherung). Bis zur Abgabe liegt der
-> Zwischenstand im Browser des benutzten Geräts. [Bei Partner- oder Gruppenarbeit arbeiten die Schüler:innen live an einem
+> Zwischenstand im Browser des benutzten Geräts; bei Einzelarbeit schickt die Seite ihn außerdem etwa alle 30 Sekunden (ohne
+> Fotos) verschlüsselt an die Lehrkraft, damit sie schon vor der Abgabe sieht, wie weit jemand ist – die Abgabe ersetzt ihn. [Bei Partner- oder Gruppenarbeit arbeiten die Schüler:innen live an einem
 > oder an mehreren Geräten: Der gemeinsame Stand der Gruppe (Antworten, KI-Feedback, Namenskürzel und Klasse) wird dann
 > laufend auf dem Server gespeichert – verschlüsselt mit einem Schlüssel, der aus dem Code des Arbeitsblattes, einem
 > Zugangswort und einem Zahlencode der Gruppe entsteht; lesen und ändern kann ihn, wer alle drei kennt, die Lehrkraft
@@ -2250,6 +2293,10 @@ Limits sind Angaben Dritter, Stand Oktober 2026 – bitte in der Groq-Konsole pr
   lädt nichts neu. Bilder und PDF-Dateien aller Feibeitsblätter zusammen dürfen höchstens 200 MB belegen (als
   Base64 rund 270 MB); so bleibt in der 500-MB-Datenbank genug Platz für Abgaben. Die Lehrkräfte-Übersicht zeigt
   den belegten Speicher an.
+- Laufender Zwischenstand (Einzelarbeit, siehe [oben](#laufender-zwischenstand-bei-einzelarbeit)): jedes Senden schreibt
+  etwa 2–3 Zeilen, höchstens alle 20 Sekunden je Bearbeitung und nur bei Änderungen. Eine Klasse mit 30 Schüler:innen, die
+  eine Stunde lang schreibt, kommt auf grob 11 000 geschriebene Zeilen; bei drei solchen Stunden am selben Tag auf etwa ein
+  Drittel des Tageslimits. Dazu fragt Ihre offene Übersicht alle 30 Sekunden die Liste ab (je Eintrag eine gelesene Zeile).
 - Cron Trigger: höchstens 5 je Konto; Feibeitsblatt braucht einen (tägliche Löschung). Das automatische Löschen nutzt
   einen Index auf dem Eingangszeitpunkt; je gelöschter Abgabe zählt D1 etwa vier geschriebene Zeilen (mit den
   Indizes) – weit unter dem Tageslimit. Scheitert das Löschen beim Öffnen der Übersicht (z. B. weil das Tageslimit
@@ -2436,6 +2483,7 @@ Voraussetzungen: Node.js ab Version 22. Abhängigkeiten: `npm ci` (nur Entwicklu
 | `npm test` | Unit-Tests (`node --test`, Dateien `test/unit/*.test.mjs`) |
 | `npm run test:e2e` | Browser-Tests mit Playwright (KI und LanguageTool werden dabei simuliert); braucht einmalig `npx playwright install chromium` und die freien Ports 8787/8790 – vorher `npm run dev` beenden |
 | `node test/smoke.mjs` | API-Durchlauf gegen einen echten `wrangler dev --local` mit Test-KI (Ports 8811/8812), auch der tägliche Zeitplan |
+| `window.FEIBEITSBLATT_PROGRESS_MS` | nur Tests: Takt des laufenden Zwischenstands und der Übersicht in Millisekunden (Vorgabe 30 000; `0` schaltet beides ab – so in allen E2E-Tests außer 3i, gesetzt von `openPage`) |
 | `node scripts/worldmap.mjs` | erzeugt die Weltkarte neu und schreibt sie in `index.html` (`--check` prüft nur) |
 | `node test/fixtures/make-fixture.mjs` | erzeugt die Testdatei `test/fixtures/02_Feibeitsblatt_Ein-Auto-eine-Welt.pdf` neu |
 

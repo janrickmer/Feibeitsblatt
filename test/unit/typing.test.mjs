@@ -943,7 +943,7 @@ test("finale Rückmeldung (Lehrkraft): Prüfwert ah – der Browser rechnet ihn 
   }
   assert.notEqual(await D.finalAnswersDigest(["a", "b"]), await D.finalAnswersDigest(["b", "a"]));   // Reihenfolge zählt
   // loadSubs: nur bei passendem ah als finale Rückmeldung übernommen, sonst keine (auch nicht die aus der Abgabe) und der Vermerk
-  const subs = body("async function loadSubs()", "\n}\n");
+  const subs = body("async function openSubEntry(s)", "\n}\n");   // je Eintrag (loadSubs und subsRefresh)
   const k = subs.indexOf('if (s.finalEnv && (typeof s.finalEnv === "string" || typeof s.finalEnv === "object")) {');
   const part = subs.slice(k, subs.indexOf("} catch (e) { /* bleibt", k));
   assert.ok(part.includes('if (typeof f.ah === "string" && f.ah === await finalAnswersDigest(p.answers.map((a) => a.final)))'));

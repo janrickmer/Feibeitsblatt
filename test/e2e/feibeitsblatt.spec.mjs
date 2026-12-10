@@ -4007,6 +4007,158 @@ test("3h Online-Zwischenstand: „Zwischenstand sichern (online und als PDF-Date
   await closePage(t);
 });
 
+test("3i Laufender Zwischenstand: Einzelarbeit schickt den Stand verschlüsselt an die Lehrkraft (nur bei Änderungen, ohne Fotos, mit Tippzeiten bzw. nach Widerspruch ohne) → in der Übersicht grau, aktualisiert sich selbst, Details bleiben offen → die Abgabe ersetzt ihn; Gruppen senden nichts; Abbrechen und Löschen", async ({ browser }) => {
+  test.setTimeout(300_000);
+  const MS = 2000;   // Takt in diesem Test (sonst 30 s); der Server nimmt trotzdem höchstens alle 20 s eine Fassung (zurückdatiert, siehe back())
+  const PROG_NOTE = "Deine Lehrkraft sieht deinen Zwischenstand schon, während du schreibst: Etwa alle 30 Sekunden schickt diese Seite ihn verschlüsselt an sie – nur sie kann ihn lesen.";
+  const t = await openPage(browser, { progress: MS }), tp = t.page;
+  await teacherLogin(tp, PW);
+  await tp.click("#t-new");
+  await tp.fill("#b-title", "Laufender Zwischenstand");
+  await tp.fill("#bq-1", "Was bedeutet Zivilcourage?");
+  await tp.fill("#bq-2", "Nenne ein Beispiel.");
+  await clickGen(tp);
+  await expect(tp.locator("#b-result")).toBeVisible();
+  const shown = (await tp.locator("#b-res-code").textContent()).trim(), code = shown.replace("-", "");
+  await tp.click("#b-res-back");
+  await expect(tp.locator("#t-sel-code")).toHaveText(shown);
+  await expect(tp.locator("#t-subs-sum")).toHaveText("Noch keine Abgaben.");
+  await expect(tp.locator("#t-subs-auto")).toHaveText(/^Zuletzt aktualisiert um \d\d:\d\d:\d\d Uhr – die Liste aktualisiert sich alle 30 Sekunden\.$/);
+  const rowsOf = () => d1Query(`SELECT id, stage, attempt, envelope, received_at FROM submissions WHERE sheet_code='${code}' ORDER BY id`);
+  const back = () => d1Query(`UPDATE submissions SET received_at=received_at-60000 WHERE sheet_code='${code}' AND stage='live'`);   // Drossel (20 s) umgehen
+  const priv = await teacherPriv();
+  const progOf = (pp) => pp.calls((r) => r.path === "/api/progress");
+
+  /* ---------- A. Einzelarbeit: Hinweis, Datenschutz, erst nach dem ersten Zeichen gesendet ---------- */
+  const s1 = await openPage(browser, { progress: MS }), p1 = s1.page;
+  await enterCode(p1, shown);
+  await chooseSingle(p1);
+  await expect(p1.locator("#p-klasse-hint")).toHaveText("z. B. 8b oder E1. Schon während du schreibst, schickt diese Seite deine Angaben mit deinem Zwischenstand etwa alle 30 Sekunden verschlüsselt an deine Lehrkraft – nur sie kann sie lesen.");
+  await expect(p1.locator("#p-privacy-short")).toContainText("Schon während du schreibst, schickt diese Seite deinen Zwischenstand etwa alle 30 Sekunden verschlüsselt an deine Lehrkraft. Nur wenn du deinen Zwischenstand online sicherst");
+  await fillPerson(p1, { vorname: "zoe", nachname: "ar", geb: "--03-14", klasse: "9a" });
+  await expect(p1.locator("#prog-note")).toHaveText(PROG_NOTE);
+  await expect(p1.locator("#privacy")).toContainText("Dein Zwischenstand liegt bis zur Abgabe auf diesem Gerät (ist er älter als 7 Tage, löscht ihn diese Seite beim nächsten Aufruf in diesem Browser) und geht etwa alle 30 Sekunden verschlüsselt an deine Lehrkraft (ohne Fotos und Zeichnungen; deine Abgabe ersetzt ihn dort) – auf einem geteilten Gerät also bitte abgeben");
+  const full = await p1.locator("#privfull-ed").textContent();
+  for (const x of ["Bei Einzelarbeit schickt diese Seite deinen Zwischenstand schon beim Schreiben etwa alle 30 Sekunden (nur wenn sich etwas geändert hat) verschlüsselt an deine Lehrkraft",
+    "dein Zwischenstand (auch der online gesicherte und der laufende, den diese Seite bei Einzelarbeit an deine Lehrkraft schickt)",
+    "sie stehen im laufenden Zwischenstand bei deiner Lehrkraft und in der Abgabe",
+    "Zum laufenden Zwischenstand bei Einzelarbeit gehören deine Angaben, deine Antworten in ihrer jetzigen Fassung samt Tippzeiten (nach einem Widerspruch ohne) und der Zeitpunkt – keine Fotos und Zeichnungen",
+    "Den laufenden Zwischenstand ersetzt jedes neue Senden; deine Abgabe ersetzt ihn ganz.",
+    "Bei Einzelarbeit geht er beim Schreiben außerdem automatisch an deine Lehrkraft – das lässt sich nicht abschalten.",
+    "Deinen laufenden Zwischenstand bei deiner Lehrkraft ersetzt sie beim nächsten Senden durch einen ohne Tippzeiten",
+    "Deinen laufenden Zwischenstand kann deine Lehrkraft lesen und löschen"]) expect(full, x).toContain(x);
+  await p1.waitForTimeout(MS * 2);
+  expect(await progOf(s1)).toEqual([]);   // noch nichts geschrieben: nichts gesendet
+  const A1 = "Zivilcourage heißt, für andere einzustehen.";
+  await typeAt(p1, "#a-1", A1, { delay: 30 });
+  await expect.poll(async () => (await progOf(s1)).filter((r) => r.status === 200).length, { timeout: 20_000 }).toBeGreaterThan(0);
+  const [c1] = (await progOf(s1)).filter((r) => r.status === 200);
+  const b1 = JSON.parse(c1.reqBody);
+  expect(Object.keys(b1).sort()).toEqual(["attempt", "code", "envelope"]);
+  expect(b1.code).toBe(code);
+  expect(b1.attempt).toMatch(/^[0-9a-f]{16}$/);
+  expect(Object.keys(b1.envelope).sort()).toEqual(["ct", "ek", "iv", "v"]);
+  expect(c1.reqBody).not.toContain("Zivilcourage");   // nur verschlüsselt
+  let rows = await rowsOf();
+  expect(rows.map((r) => [r.stage, r.attempt])).toEqual([["live", b1.attempt]]);
+  const pay1 = await openEnvelope(priv, JSON.parse(rows[0].envelope));
+  expect(pay1.stage).toBe("live");
+  expect(pay1.person).toEqual({ vorname: "Zoe", nachname: "Ar", geburtsdatum: "--03-14", klasse: "9a" });
+  expect(pay1.answers).toEqual([{ first: null, final: A1 }, { first: null, final: "" }]);
+  expect(pay1.feedback).toBe(null);
+  expect(typeof pay1.typing.answers[0].final).toBe("string");   // Tippzeiten (Base64) der ersten Antwort
+  expect(pay1.typing.answers[1].final).toBe(null);
+  // unverändert: nichts mehr gesendet
+  const n1 = (await progOf(s1)).length;
+  await p1.waitForTimeout(MS * 2);
+  expect((await progOf(s1)).length).toBe(n1);
+
+  /* ---------- B. Lehrkraft: grau, aktualisiert sich selbst, aufgeklappte Details bleiben offen ---------- */
+  const live = tp.locator("#t-subs-body tr.main.row-live");
+  await expect(live).toHaveCount(1, { timeout: 20_000 });
+  await expect(tp.locator("#t-subs-sum")).toHaveText("Noch keine Abgabe · 1 laufender Zwischenstand (noch nicht abgegeben)");
+  await expect(tp.locator("#t-subs-legend")).toContainText("Grau = laufender Zwischenstand bei Einzelarbeit (noch nicht abgegeben;");
+  await expect(live.locator("td").nth(1)).toHaveText("Ar");
+  expect(await live.locator("td").nth(1).evaluate((el) => getComputedStyle(el).color)).toBe("rgb(111, 103, 90)");   // --muted
+  await expect(live.locator(".sr-only")).toHaveText("Laufender Zwischenstand – noch nicht abgegeben");
+  await expect(tp.locator("#t-sheets-body tr.selected .st-live")).toHaveText(" +1 laufender Zwischenstand");
+  await live.click();
+  const det = tp.locator("#t-subs-body tr.details:not(.hidden)");
+  await expect(det.locator(".dmeta")).toHaveText(/^Laufender Zwischenstand – noch nicht abgegeben, zuletzt gesendet am .+/);
+  await expect(det.locator(".dlive")).toHaveText("Diese Schülerin oder dieser Schüler arbeitet in Einzelarbeit an diesem Feibeitsblatt und hat noch nicht abgegeben. Gezeigt wird der zuletzt gesendete Stand (etwa alle 30 Sekunden, solange sich etwas ändert) – ohne Fotos und Zeichnungen und ohne KI-Feedback. Die Abgabe ersetzt diesen Eintrag.");
+  await expect(det.locator("table.cmp th").first()).toHaveText("Aktueller Stand (noch nicht abgegeben)");
+  await expect(det.locator("table.cmp td").first()).toHaveText(A1);
+  expect(await det.locator("table.cmp td span[class^='tt-']").count()).toBeGreaterThan(0);   // Tippzeiten als Färbung
+  await expect(det.locator(".dpdf")).toHaveCount(0);   // keine Lösungs-PDF vor der Abgabe
+  const A1b = " Auch im Alltag.";
+  await typeAt(p1, "#a-1", A1b);
+  await back();
+  await expect(det.locator("table.cmp td").first()).toHaveText(A1 + A1b, { timeout: 20_000 });   // dieselbe Zeile aktualisiert, die Details bleiben offen
+  await expect(tp.locator("#t-subs-body tr.main.row-live")).toHaveAttribute("aria-expanded", "true");
+  rows = await rowsOf();
+  expect(rows.map((r) => r.stage)).toEqual(["live"]);   // ersetzt, nicht zusätzlich
+  // „Jetzt aktualisieren“
+  await tp.click("#t-subs-refresh");
+  await expect(tp.locator("#t-subs-auto")).toHaveText(/^Zuletzt aktualisiert um \d\d:\d\d:\d\d Uhr/);
+
+  /* ---------- C. Widerspruch gegen die Tippzeit-Messung: der laufende Zwischenstand kommt ohne Tippzeiten ---------- */
+  await p1.locator("#privfull-ed summary").click();
+  await back();
+  await p1.locator("#privfull-ed-d-ttoff").check();
+  await expect.poll(async () => { const r = await rowsOf(); return r.length === 1 ? (await openEnvelope(priv, JSON.parse(r[0].envelope))).typing : null; }, { timeout: 20_000 }).toEqual({ v: 1, optOut: true });
+  await p1.locator("#privfull-ed summary").click();
+
+  /* ---------- D. Gruppe (live): nie ein laufender Zwischenstand ---------- */
+  const g = await openPage(browser, { progress: MS }), gp = g.page;
+  await enterCode(gp, shown);
+  await startGroupHost(gp, ["MaxMu", "LiMu"], "9a");
+  await openGroupSheet(gp);
+  await expect(gp.locator("#prog-note")).toBeHidden();
+  await typeAt(gp, "#a-1", "Gemeinsam schreiben wir.");
+  await gp.waitForTimeout(MS * 3);
+  expect(await progOf(g)).toEqual([]);
+  await closePage(g);
+
+  /* ---------- E. Abbrechen: der Dialog sagt, dass die Lehrkraft den Stand schon hat; die Lehrkraft löscht ihn ---------- */
+  const s2 = await openPage(browser, { progress: MS }), p2 = s2.page;
+  await enterCode(p2, shown);
+  await fillPerson(p2, { vorname: "ben", nachname: "ko", geb: "--07-01", klasse: "9a" });
+  await typeAt(p2, "#a-2", "Ein Beispiel aus dem Bus.");
+  await expect.poll(async () => (await progOf(s2)).filter((r) => r.status === 200).length, { timeout: 20_000 }).toBeGreaterThan(0);
+  await p2.click("#ed-cancel");
+  expect(await confirmDialog(p2, "Zwischenstand löschen?", false)).toContain(" Deinen laufenden Zwischenstand hat deine Lehrkraft schon verschlüsselt bekommen; er bleibt dort, bis sie ihn löscht oder die Löschfrist abläuft.");
+  await closePage(s2);
+  await expect(tp.locator("#t-subs-body tr.main.row-live")).toHaveCount(2, { timeout: 20_000 });
+  await expect(tp.locator("#t-subs-body tr.main.row-live").nth(0).locator("td").nth(1)).toHaveText("Ar");   // aufgeklappt geblieben
+  await expect(tp.locator("#t-subs-body tr.main.row-live").nth(0)).toHaveAttribute("aria-expanded", "true");
+  const ko = tp.locator("#t-subs-body tr.main.row-live", { hasText: "Ko" });
+  await ko.click();
+  await tp.locator("#t-subs-body tr.details:not(.hidden) button", { hasText: "Diesen Eintrag löschen" }).last().click();
+  const delText = await confirmDialog(tp, "Diesen Eintrag löschen?");
+  expect(delText).toContain("Der laufende Zwischenstand von Ko · Ben (Geburtstag 01.07., Klasse 9a) vom ");
+  expect(delText).toContain(" Schreibt die Person danach weiter, kommt mit dem nächsten Senden wieder ein laufender Zwischenstand.");
+  await expect(tp.locator("#t-subs-body tr.main.row-live")).toHaveCount(1);
+  expect((await rowsOf()).map((r) => r.stage)).toEqual(["live"]);
+
+  /* ---------- F. Abgabe ersetzt den laufenden Zwischenstand; danach nichts mehr gesendet ---------- */
+  await submit(p1);
+  rows = await rowsOf();
+  expect(rows.map((r) => [r.stage, r.attempt])).toEqual([["final", b1.attempt]]);
+  await expect(tp.locator("#t-subs-body tr.main.row-final")).toHaveCount(1, { timeout: 20_000 });
+  await expect(tp.locator("#t-subs-body tr.main.row-live")).toHaveCount(0);
+  await expect(tp.locator("#t-subs-sum")).toHaveText("1 Abgabe");
+  const n2 = (await progOf(s1)).length;
+  await p1.waitForTimeout(MS * 2);
+  expect((await progOf(s1)).length).toBe(n2);
+  await closePage(s1);
+
+  // aufräumen: Blatt löschen
+  await tp.click("#t-del-sheet");
+  await confirmDialog(tp, "Feibeitsblatt löschen?");
+  await expect(tp.locator("#t-list-status")).toHaveText("Feibeitsblatt gelöscht.");
+  await closePage(t);
+});
+
 test("4 Lehrkraft: Anmelden → Abgaben eingeklappt (4 Spalten, sortiert) → Aufklappen zeigt erste und überarbeitete Fassung", async ({ browser }) => {
   const t = await openPage(browser);
   const { page } = t;
