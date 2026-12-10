@@ -5,7 +5,7 @@ import {
   normalizeCode, isValidCode, generateCode, sha256Hex, timingSafeEqualStr, decodeAuthKey, importPublicKey,
   validateKdf, validateEncPrivateKey, validateEnvelope, validateSheetInput, validateAnswers, validateOnly, validateAiInput,
   keyHintOf, sealSecret, openSecret, bucketOf, ipKey, rateMessage, RATE, LIMITS, InputError,
-  validateImageUpload, imagesForTask, generateImageId, IMAGE_ID_RE, validateSubmitMeta, validateDeleteIds, validateFileUpload, filesForTask, cleanFileName, FILE_ID_RE, FILE_MIME,
+  validateImageUpload, imagesForTask, generateImageId, IMAGE_ID_RE, validateSubmitMeta, validateProgressMeta, validateIdList, validateDeleteIds, validateFileUpload, filesForTask, cleanFileName, FILE_ID_RE, FILE_MIME,
   withMapChecks, teacherAnswer, publicAnswer, videosOut, taskBoxes,
   validatePrivacyInput, privacyOut, PURGE_SQL, DROP_SCHOOL_SQL, OLDER_THAN_SQL, RETENTION_OPTIONS, COUNT_OLDER_SQL, SAVE_PRIVACY_SQL, DELETE_OLDER_SQL,
   validateChecklist, checklistOut, escapeOut, REPLACE_WINDOW_MS, validateFeedbackMeta, validateSolutionMeta, validateSolutionPart, solutionOut,
@@ -457,14 +457,15 @@ async function routeSheetsList(c) {
     c.db.prepare(
       "SELECT s.code, s.title, s.created_at, s.escape_id, s.escape_name, s.edit_until, json_array_length(s.tasks) AS task_count, " +
       "(SELECT COUNT(*) FROM submissions WHERE sheet_code=s.code AND stage='final') AS submission_count, " +
-      "(SELECT COUNT(*) FROM submissions WHERE sheet_code=s.code AND stage='first') AS first_count, " + CK_OPEN_SQL + " AS ck_open, " +
+      "(SELECT COUNT(*) FROM submissions WHERE sheet_code=s.code AND stage='first') AS first_count, " +
+      "(SELECT COUNT(*) FROM submissions WHERE sheet_code=s.code AND stage='live') AS live_count, " + CK_OPEN_SQL + " AS ck_open, " +
       "(so.final IS NOT NULL) AS has_solution " +
       "FROM sheets s LEFT JOIN sheet_checklists c ON c.sheet_code=s.code LEFT JOIN sheet_solutions so ON so.sheet_code=s.code " +
       "ORDER BY s.created_at DESC, s.code LIMIT 1000"),
     c.db.prepare("SELECT " + STORAGE_SQL + " AS used"),
   ]);
   return json({ ok: true, sheets: (list.results || []).map((r) => ({ code: r.code, title: r.title, createdAt: r.created_at,
-    taskCount: r.task_count || 0, submissionCount: r.submission_count || 0, firstCount: r.first_count || 0, escape: escapeOut(r.escape_id, r.escape_name),
+    taskCount: r.task_count || 0, submissionCount: r.submission_count || 0, firstCount: r.first_count || 0, liveCount: r.live_count || 0, escape: escapeOut(r.escape_id, r.escape_name),
     ckOpen: Number(r.ck_open) || 0, solution: !!Number(r.has_solution), editing: Number(r.edit_until) > c.now })),
     storage: { used: Number((firstRow(st) || {}).used) || 0, limit: LIMITS.storageBytes } });
 }
@@ -842,11 +843,42 @@ async function routePublicFile(c, codeRaw, idRaw) {
 // Seitenweise (?after=<id>): je Seite höchstens LIMITS.submissionsPage Abgaben bzw. LIMITS.pageBytes – eine Flut von
 // Abgaben darf weder den Arbeitsspeicher des Workers sprengen noch die echten Abgaben unlesbar machen. finalEnv = die vom Server
 // gespeicherte finale KI-Rückmeldung (Umschlag als JSON-Text, verschlüsselt für die Lehrkraft wie die Abgabe) oder null
+// eine Zeile der Liste für den Browser der Lehrkraft (Umschläge liegen als von uns normalisiertes JSON vor → ohne erneutes Parsen einsetzen)
+const STAGE_OUT = { first: "first", live: "live" };
+const subItem = (r, fin) => '{"id":' + Number(r.id) + ',"receivedAt":' + Number(r.received_at) + ',"stage":"' + (STAGE_OUT[r.stage] || "final") + '","envelope":' + r.envelope + ',"finalEnv":' + fin + "}";
+const finOf = (r) => (typeof r.final_env === "string" && r.final_env ? JSON.stringify(r.final_env) : "null");
 async function routeSubmissionsList(c, codeRaw) {
   await requireTeacher(c);
   const code = codeParam(codeRaw);
   if (!isValidCode(code)) throw sheetGone();
-  const after = Math.max(0, parseInt(new URL(c.request.url).searchParams.get("after") || "0", 10) || 0);
+  const q = new URL(c.request.url).searchParams;
+  /* Automatische Aktualisierung der Übersicht (alle 30 s, laufende Zwischenstände): ?list=1 liefert nur Kennung, Eingang und Art aller
+     Einträge (ohne Umschläge) – der Browser vergleicht mit dem Geladenen und holt nur Neues bzw. Geändertes über ?ids=1,2,3 (höchstens
+     LIMITS.progressIds je Abruf, zusammen höchstens pageBytes: was nicht mehr passt, steht in rest und kommt mit dem nächsten Abruf). */
+  if (q.get("list") === "1") {
+    const [sh, l] = await c.db.batch([
+      c.db.prepare("SELECT 1 AS x FROM sheets WHERE code=?1").bind(code),
+      c.db.prepare("SELECT id, received_at, stage FROM submissions WHERE sheet_code=?1 ORDER BY id LIMIT ?2").bind(code, LIMITS.submissionsPerSheet + 100),
+    ]);
+    if (!firstRow(sh)) throw sheetGone();
+    return json({ ok: true, list: (l.results || []).map((r) => ({ id: Number(r.id), receivedAt: Number(r.received_at), stage: STAGE_OUT[r.stage] || "final" })) }, 200, { "Cache-Control": "no-store" });
+  }
+  if (q.has("ids")) {
+    const ids = validateIdList(q.get("ids"));
+    const [sh, l] = await c.db.batch([
+      c.db.prepare("SELECT 1 AS x FROM sheets WHERE code=?1").bind(code),
+      c.db.prepare("SELECT id, received_at, envelope, stage, final_env FROM submissions WHERE sheet_code=?1 AND id IN (" + ids.map((_, i) => "?" + (i + 2)).join(",") + ") ORDER BY id").bind(code, ...ids),
+    ]);
+    if (!firstRow(sh)) throw sheetGone();
+    const items = [], rest = []; let bytes = 0;
+    for (const r of l.results || []) {
+      const fin = finOf(r), size = r.envelope.length + fin.length;
+      if (items.length && bytes + size > LIMITS.pageBytes) { rest.push(Number(r.id)); continue; }
+      items.push(subItem(r, fin)); bytes += size;
+    }
+    return respond('{"ok":true,"submissions":[' + items.join(",") + '],"rest":' + JSON.stringify(rest) + "}");
+  }
+  const after = Math.max(0, parseInt(q.get("after") || "0", 10) || 0);
   // D1 liefert nur die Zeilen, die die Seite braucht: von den nächsten submissionsPage + 1 Zeilen die ersten beiden und jede weitere, vor
   // der zusammen höchstens pageBytes liegen (before = Summe der Längen davor). Große Umschläge (Fotos, bis zu ~1 MB) kämen sonst alle 51
   // in den Worker (Arbeitsspeicher, CPU-Zeit im Free-Plan). Die Schleife unten entscheidet wie bisher genau (sie zählt finalEnv als
@@ -865,9 +897,9 @@ async function routeSubmissionsList(c, codeRaw) {
   // Umschläge liegen als von uns normalisiertes JSON vor → ohne erneutes Parsen einsetzen (spart CPU-Zeit)
   const items = []; let bytes = 0, next = null;
   for (const r of rows) {
-    const fin = typeof r.final_env === "string" && r.final_env ? JSON.stringify(r.final_env) : "null", size = r.envelope.length + fin.length;
+    const fin = finOf(r), size = r.envelope.length + fin.length;
     if (items.length >= LIMITS.submissionsPage || (items.length && bytes + size > LIMITS.pageBytes)) { next = items.length ? Number(rows[items.length - 1].id) : after; break; }
-    items.push('{"id":' + Number(r.id) + ',"receivedAt":' + Number(r.received_at) + ',"stage":"' + (r.stage === "first" ? "first" : "final") + '","envelope":' + r.envelope + ',"finalEnv":' + fin + "}");
+    items.push(subItem(r, fin));
     bytes += size;
   }
   return respond('{"ok":true,"submissions":[' + items.join(",") + '],"next":' + (next == null ? "null" : next) + "}");
@@ -1377,7 +1409,7 @@ async function routeHint(c, code, body, tasks, ck, answers, only, meta, aiRow) {
  * finalen KI-Rückmeldung). Ohne KI, nichts gezählt (die Abgabe zählte schon unter submit). Nie loggen (Kennung, Eingang).
  */
 const finalStmt = (db, code, attempt) =>
-  db.prepare("SELECT id, stage, received_at, final_at FROM submissions WHERE sheet_code=?1 AND attempt=?2 ORDER BY id DESC LIMIT 1").bind(code, attempt);
+  db.prepare("SELECT id, stage, received_at, final_at FROM submissions WHERE sheet_code=?1 AND attempt=?2 AND stage<>'live' ORDER BY id DESC LIMIT 1").bind(code, attempt);
 // richtige Zuordnung einer Weltkarten-Aufgabe: je Karte die Bezeichnung und die Namen der Länder (sonst null)
 function mapSolution(t) {
   const a = t && t.answer;
@@ -1432,7 +1464,8 @@ async function routeSubmit(c) {
       .bind(code, big ? 1 : 0),
     // Umfang je Blatt samt der gespeicherten finalen Rückmeldungen
     c.db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(length(envelope)+COALESCE(length(final_env),0)),0) AS bytes FROM submissions WHERE sheet_code=?1").bind(code),
-    attempt ? c.db.prepare("SELECT id, stage, received_at, final_at, final_env IS NOT NULL AS has_final FROM submissions WHERE sheet_code=?1 AND attempt=?2 ORDER BY id DESC LIMIT 1").bind(code, attempt)
+    // die Zeile dieser Bearbeitung (Erstversuch bzw. Abgabe) – nie der laufende Zwischenstand (stage "live", eine eigene Zeile)
+    attempt ? c.db.prepare("SELECT id, stage, received_at, final_at, final_env IS NOT NULL AS has_final FROM submissions WHERE sheet_code=?1 AND attempt=?2 AND stage<>'live' ORDER BY id DESC LIMIT 1").bind(code, attempt)
       : c.db.prepare("SELECT 1 AS x WHERE 0"),
     settingStmt(c.db, "privacy"),   // Löschfrist jetzt (nicht beim Öffnen des Blattes): die Bestätigungsseite nennt das Löschdatum
   ]);
@@ -1454,16 +1487,60 @@ async function routeSubmit(c) {
   const prev = old;
   if (prev) {
     if (prev.stage === "final" && stage === "first") return json({ ok: true, id: Number(prev.id), receivedAt: c.now, kept: true, retentionDays });   // Abgabe bleibt
-    // atomar nur, solange sie nicht abgeschlossen ist: wurden die Lösungen gerade dazwischen geholt, bleibt der angekommene Umschlag
-    const u = await c.db.prepare("UPDATE submissions SET envelope=?1, received_at=?2, stage=?3 WHERE id=?4 AND final_at IS NULL").bind(envelope, c.now, stage, prev.id).run();
+    // atomar nur, solange sie nicht abgeschlossen ist: wurden die Lösungen gerade dazwischen geholt, bleibt der angekommene Umschlag. Die
+    // Abgabe ersetzt auch den laufenden Zwischenstand derselben Bearbeitung (er verschwindet aus der Liste der Lehrkraft)
+    const [u] = await c.db.batch([c.db.prepare("UPDATE submissions SET envelope=?1, received_at=?2, stage=?3 WHERE id=?4 AND final_at IS NULL").bind(envelope, c.now, stage, prev.id),
+      ...(stage === "final" ? [dropLiveStmt(c.db, code, attempt, prev.id)] : [])]);
     if (!u.meta || !u.meta.changes) throw new HttpError(409, "final_locked", MSG.finalLocked);
     return json({ ok: true, id: Number(prev.id), receivedAt: c.now, replaced: prev.stage, retentionDays });
   }
   const use = firstRow(cnt) || {};
   if ((use.n || 0) >= LIMITS.submissionsPerSheet || (use.bytes || 0) + envelope.length > LIMITS.sheetBytes)
     throw new HttpError(409, "too_many_submissions", MSG.tooMany);
-  const r = await c.db.prepare("INSERT INTO submissions(sheet_code,received_at,envelope,stage,attempt) VALUES(?1,?2,?3,?4,?5)").bind(code, c.now, envelope, stage, attempt).run();
+  const [r] = await c.db.batch([c.db.prepare("INSERT INTO submissions(sheet_code,received_at,envelope,stage,attempt) VALUES(?1,?2,?3,?4,?5)").bind(code, c.now, envelope, stage, attempt),
+    ...(stage === "final" && attempt ? [dropLiveStmt(c.db, code, attempt, 0)] : [])]);
   return json({ ok: true, id: r.meta ? r.meta.last_row_id : null, receivedAt: c.now, retentionDays });
+}
+// Die Abgabe ersetzt den laufenden Zwischenstand derselben Bearbeitung – erst NACH dem Speichern der Abgabe im selben Batch (eine Transaktion);
+// nur, wenn die Abgabe wirklich angekommen ist (UPDATE: dieselbe Zeile ist jetzt final; INSERT: es gibt eine finale Zeile)
+const dropLiveStmt = (db, code, attempt, id) => db.prepare("DELETE FROM submissions WHERE sheet_code=?1 AND attempt=?2 AND stage='live' AND " +
+  "EXISTS(SELECT 1 FROM submissions WHERE sheet_code=?1 AND attempt=?2 AND stage='final'" + (id ? " AND id=?3" : "") + ")").bind(code, attempt, ...(id ? [id] : []));
+
+/* ---------- Laufender Zwischenstand (Einzelarbeit, Wunsch der Lehrkraft vom 10.12.2026) ----------
+ * POST /api/progress {code, attempt, envelope}: Der Browser schickt den Stand einer Einzelarbeit alle 30 s, wenn er sich geändert hat –
+ * verschlüsselt für die Lehrkraft wie eine Abgabe (Angaben, Antworten, Tippzeiten; ohne Fotos), stage "live", eine Zeile je Bearbeitung
+ * (attempt). Die Lehrkraft sieht ihn grau in ihrer Liste. Die Abgabe derselben Bearbeitung ersetzt ihn (dropLiveStmt); ein Erstversuch nicht
+ * (eigene Zeile). Gelöscht wird er sonst mit der Löschfrist (received_at = letztes Speichern) oder von der Lehrkraft.
+ * Gedrosselt je Zeile (LIMITS.progressGapMs: früher → skipped, nichts geschrieben); gezählt nur das Anlegen (progress_new); Grenzen je Blatt
+ * wie bei Abgaben. Nach der Abgabe dieser Bearbeitung → done (nichts gespeichert). Keine Sperre während des Live-Bearbeitens der Lehrkraft. */
+async function routeProgress(c) {
+  const body = await readJson(c.request);
+  const code = normalizeCode(body.code);
+  if (!isValidCode(code)) throw sheetNotFound();
+  const envelope = validateEnvelope(body.envelope);   // höchstens LIMITS.envelopeBytes – ohne Fotos
+  const { attempt } = validateProgressMeta(body);
+  const [sh, rows, cnt] = await c.db.batch([
+    c.db.prepare("SELECT 1 AS x FROM sheets WHERE code=?1").bind(code),
+    c.db.prepare("SELECT id, stage, received_at FROM submissions WHERE sheet_code=?1 AND attempt=?2").bind(code, attempt),
+    c.db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(length(envelope)+COALESCE(length(final_env),0)),0) AS bytes FROM submissions WHERE sheet_code=?1").bind(code),
+  ]);
+  if (!firstRow(sh)) throw sheetNotFound();
+  const list = rows.results || [];
+  if (list.some((r) => r.stage === "final")) return json({ ok: true, done: true });
+  const live = list.find((r) => r.stage === "live");
+  if (live) {
+    if (Number(live.received_at) > c.now - LIMITS.progressGapMs) return json({ ok: true, skipped: true, receivedAt: Number(live.received_at) });
+    await c.db.prepare("UPDATE submissions SET envelope=?1, received_at=?2 WHERE id=?3 AND stage='live'").bind(envelope, c.now, live.id).run();
+    return json({ ok: true, receivedAt: c.now });
+  }
+  const use = firstRow(cnt) || {};
+  if ((use.n || 0) >= LIMITS.submissionsPerSheet || (use.bytes || 0) + envelope.length > LIMITS.sheetBytes)
+    throw new HttpError(409, "too_many_submissions", MSG.tooMany);
+  await countAll(c, [{ kind: "progress_new" }]);
+  // höchstens eine Zeile je Bearbeitung, nie nach der Abgabe (zwei fast gleichzeitige Anfragen, eine Abgabe dazwischen)
+  await c.db.prepare("INSERT INTO submissions(sheet_code,received_at,envelope,stage,attempt) SELECT ?1,?2,?3,'live',?4 " +
+    "WHERE NOT EXISTS(SELECT 1 FROM submissions WHERE sheet_code=?1 AND attempt=?4 AND stage IN ('live','final'))").bind(code, c.now, envelope, attempt).run();
+  return json({ ok: true, receivedAt: c.now });
 }
 
 /* ---------- Online gesicherter Zwischenstand (Wunsch des Betreibers vom 24.11.2026) ----------
@@ -1824,6 +1901,7 @@ const ROUTES = [
   ["/api/feedback", { POST: routeFeedback }],
   ["/api/solution", { POST: routeSolution }],
   ["/api/submit", { POST: routeSubmit }],
+  ["/api/progress", { POST: routeProgress }],
   ["/api/draft", { PUT: routeDraftPut, DELETE: routeDraftDelete }],
   ["/api/draft/load", { POST: routeDraftLoad }],
   ["/api/live/create", { POST: routeLiveCreate }],

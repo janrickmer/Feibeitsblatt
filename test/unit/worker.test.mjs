@@ -1421,6 +1421,76 @@ test("Antwortart Foto: mit Vorschlägen für die Checkliste gespeichert (höchst
   for (const k of [c, onlyPhoto]) await call("DELETE", "/api/teacher/sheets/" + k, { auth });
 });
 
+test("laufender Zwischenstand (POST /api/progress, Einzelarbeit): eine Zeile je Bearbeitung, gedrosselt, ein Erstversuch daneben, die Abgabe ersetzt ihn; Liste mit stage live, ?list=1 und ?ids=; Zählung nur beim Anlegen", async () => {
+  const mk = (stage, t) => makeEnvelope(T.publicKey, { v: 1, stage, sheetCode: code, person: { vorname: "Lia", nachname: "Pa", geburtsdatum: "--03-04", klasse: "7b" }, answers: [{ first: null, final: t }] });
+  const attempt = "aaaabbbbccccdddd", rowsOf = () => d1.db.prepare("SELECT id, stage, received_at FROM submissions WHERE attempt=? ORDER BY id").all(attempt);
+  const before = (await call("GET", "/api/teacher/sheets", { auth })).json.sheets[0];
+  // ungültig → 400 (ohne Kennung, zu groß), unbekanntes Blatt → 404
+  let r = await call("POST", "/api/progress", { body: { code, envelope: await mk("live", "x") } });
+  assert.equal(r.status, 400); assert.equal(r.json.error, "Ungültige Kennung der Bearbeitung.");
+  r = await call("POST", "/api/progress", { body: { code: "ZZZZ22", envelope: await mk("live", "x"), attempt } });
+  assert.equal(r.status, 404);
+  // anlegen: stage live, gezählt unter progress_new
+  const rl0 = d1.db.prepare("SELECT COALESCE(SUM(count),0) AS n FROM rate_limits WHERE bucket LIKE 'progress_new:%'").get().n;
+  r = await call("POST", "/api/progress", { body: { code, envelope: await mk("live", "Anfang"), attempt } });
+  assert.equal(r.status, 200, r.text); assert.equal(typeof r.json.receivedAt, "number");
+  assert.deepEqual(rowsOf().map((x) => x.stage), ["live"]);
+  assert.equal(d1.db.prepare("SELECT COALESCE(SUM(count),0) AS n FROM rate_limits WHERE bucket LIKE 'progress_new:%'").get().n, rl0 + 1);
+  let sheets = (await call("GET", "/api/teacher/sheets", { auth })).json.sheets[0];
+  assert.deepEqual([sheets.submissionCount, sheets.firstCount, sheets.liveCount], [before.submissionCount, before.firstCount, 1]);
+  // gleich danach noch einmal: gedrosselt, nichts geschrieben, nichts gezählt
+  r = await call("POST", "/api/progress", { body: { code, envelope: await mk("live", "Anfang und mehr"), attempt } });
+  assert.equal(r.status, 200); assert.equal(r.json.skipped, true);
+  const live = rowsOf()[0];
+  let list = (await call("GET", "/api/teacher/sheets/" + code + "/submissions", { auth })).json.submissions;
+  assert.deepEqual((await openEnvelope(T.privateKey, list.find((x) => x.id === live.id).envelope)).answers, [{ first: null, final: "Anfang" }]);
+  assert.equal(list.find((x) => x.id === live.id).stage, "live");
+  // nach der Drosselzeit: dieselbe Zeile, neuer Inhalt und Eingang; nicht gezählt
+  d1.db.prepare("UPDATE submissions SET received_at=received_at-? WHERE id=?").run(LIMITS.progressGapMs + 1, live.id);
+  r = await call("POST", "/api/progress", { body: { code, envelope: await mk("live", "Anfang und mehr"), attempt } });
+  assert.equal(r.status, 200); assert.equal(r.json.skipped, undefined);
+  assert.deepEqual(rowsOf().map((x) => [x.id, x.stage]), [[live.id, "live"]]);
+  assert.equal(d1.db.prepare("SELECT COALESCE(SUM(count),0) AS n FROM rate_limits WHERE bucket LIKE 'progress_new:%'").get().n, rl0 + 1);
+  // ?list=1: nur Kennung, Eingang, Art – ohne Umschläge; ?ids=: genau diese Einträge
+  r = await call("GET", "/api/teacher/sheets/" + code + "/submissions?list=1", { auth });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json.list.find((x) => x.id === live.id), { id: live.id, receivedAt: rowsOf()[0].received_at, stage: "live" });
+  assert.equal(/envelope/.test(r.text), false);
+  r = await call("GET", "/api/teacher/sheets/" + code + "/submissions?ids=" + live.id, { auth });
+  assert.deepEqual(r.json.submissions.map((x) => [x.id, x.stage]), [[live.id, "live"]]); assert.deepEqual(r.json.rest, []);
+  assert.deepEqual((await openEnvelope(T.privateKey, r.json.submissions[0].envelope)).answers, [{ first: null, final: "Anfang und mehr" }]);
+  for (const bad of ["", "0", "a", "1,2,3,4,5,6,7,8,9"]) assert.equal((await call("GET", "/api/teacher/sheets/" + code + "/submissions?ids=" + bad, { auth })).status, 400, bad);
+  assert.equal((await call("GET", "/api/teacher/sheets/" + code + "/submissions?list=1")).status, 401);
+  // ein Erstversuch derselben Bearbeitung: eigene Zeile, der laufende Zwischenstand bleibt
+  r = await call("POST", "/api/submit", { body: { code, envelope: await mk("first", "Anfang"), stage: "first", attempt } });
+  assert.equal(r.status, 200, r.text); const firstId = r.json.id;
+  assert.deepEqual(rowsOf().map((x) => x.stage), ["live", "first"]);
+  // ein weiterer Erstversuch ersetzt den Erstversuch, nie den laufenden Zwischenstand
+  r = await call("POST", "/api/submit", { body: { code, envelope: await mk("first", "Anfang"), stage: "first", attempt } });
+  assert.equal(r.json.id, firstId); assert.deepEqual(rowsOf().map((x) => x.stage), ["live", "first"]);
+  // die Abgabe ersetzt Erstversuch und laufenden Zwischenstand
+  r = await call("POST", "/api/submit", { body: { code, envelope: await mk("final", "Fertig"), stage: "final", attempt } });
+  assert.equal(r.status, 200, r.text); assert.equal(r.json.id, firstId);
+  assert.deepEqual(rowsOf().map((x) => [x.id, x.stage]), [[firstId, "final"]]);
+  // danach: kein laufender Zwischenstand mehr (done, nichts angelegt)
+  r = await call("POST", "/api/progress", { body: { code, envelope: await mk("live", "später"), attempt } });
+  assert.deepEqual(r.json, { ok: true, done: true }); assert.deepEqual(rowsOf().map((x) => x.stage), ["final"]);
+  // die Lösungen nach der Abgabe finden die Abgabe, nie den laufenden Zwischenstand
+  r = await call("POST", "/api/solution", { body: { code, attempt, receivedAt: rowsOf()[0].received_at } });
+  assert.equal(r.status, 200, r.text);
+  // Abgabe ohne vorherigen Erstversuch (INSERT) ersetzt den laufenden Zwischenstand ebenso
+  const a2 = "1111222233334444";
+  r = await call("POST", "/api/progress", { body: { code, envelope: await mk("live", "x"), attempt: a2 } });
+  assert.equal(r.status, 200);
+  r = await call("POST", "/api/submit", { body: { code, envelope: await mk("final", "y"), stage: "final", attempt: a2 } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(d1.db.prepare("SELECT stage FROM submissions WHERE attempt=?").all(a2).map((x) => x.stage), ["final"]);
+  // Grenze je Blatt wie bei Abgaben
+  d1.db.prepare("DELETE FROM submissions WHERE attempt IN (?, ?)").run(attempt, a2);
+  sheets = (await call("GET", "/api/teacher/sheets", { auth })).json.sheets[0];
+  assert.deepEqual([sheets.submissionCount, sheets.firstCount, sheets.liveCount], [before.submissionCount, before.firstCount, 0]);
+});
+
 test("first attempt (stage first) is replaced by the final submission of the same attempt; never the other way round", async () => {
   const mk = (stage) => makeEnvelope(T.publicKey, { v: 1, stage, sheetCode: code, person: { vorname: "Tom", nachname: "Ze", geburtsdatum: "2010-02-02", klasse: "9c" }, answers: [{ first: "a", final: stage === "first" ? null : "b" }] });
   const attempt = "0123456789ABCDEF";   // wird klein geschrieben gespeichert

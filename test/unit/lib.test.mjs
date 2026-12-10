@@ -8,7 +8,7 @@ import {
   bucketOf, ipKey, rateMessage, RATE, sealSecret, openSecret, InputError, LIMITS,
   validateAnswerSpec, withMapChecks, publicAnswer, teacherAnswer, mapCheck,
   validatePrivacyInput, privacyOut, cleanLine, PURGE_SQL, DROP_SCHOOL_SQL, OLDER_THAN_SQL, RETENTION_OPTIONS,
-  validateEscapeSpec, escapeOut, ESCAPE_ID_RE, validateFeedbackMeta, validateSolutionMeta, REPLACE_WINDOW_MS, validateSubmitMeta,
+  validateEscapeSpec, escapeOut, ESCAPE_ID_RE, validateFeedbackMeta, validateSolutionMeta, REPLACE_WINDOW_MS, validateSubmitMeta, validateProgressMeta, validateIdList,
   validateSolutionPart, solutionOut, solutionFilled, isGrade, NO_AI_ANSWER_TYPES,
 } from "../../worker/lib.js";
 import { DatabaseSync } from "node:sqlite";
@@ -148,6 +148,15 @@ test("validateSolutionMeta: Lösungen nur zur eigenen Abgabe – Kennung (16 Hex
     assert.throws(() => validateSolutionMeta(extra), (e) => e instanceof InputError && e.code === "bad_request" && e.message === "Die Lösungen gibt es nur zur eigenen Abgabe.", JSON.stringify(extra));
   assert.equal(REPLACE_WINDOW_MS, 15 * 60e3);   // so lange nach der Abgabe gibt es die Lösungen
 });
+test("laufender Zwischenstand: validateProgressMeta (Kennung Pflicht, klein), validateIdList (1–8 positive Ganzzahlen, ohne Doppelte); progress_new je IP", () => {
+  assert.deepEqual(validateProgressMeta({ attempt: "AAAABBBBCCCCDDDD" }), { attempt: "aaaabbbbccccdddd" });
+  for (const attempt of [undefined, null, "", "zz", "aaaabbbbccccddd", 12]) assert.throws(() => validateProgressMeta({ attempt }), /Ungültige Kennung der Bearbeitung/);
+  assert.deepEqual(validateIdList("3,1,3"), [3, 1]);
+  for (const raw of ["", null, "0", "-1", "1.5", "a", "1,2,3,4,5,6,7,8,9", "1".repeat(16)]) assert.throws(() => validateIdList(raw), /1 bis 8 Einträge/, String(raw));
+  assert.equal(LIMITS.progressIds, 8); assert.equal(LIMITS.progressGapMs, 20000);
+  assert.deepEqual(RATE.progress_new, { max: 600, windowMs: 3600e3 });
+  assert.match(rateMessage("progress_new", 120), /deine Lehrkraft sieht ihn in etwa 2 Minuten\.$/);
+});
 test("validateSubmitMeta: „feedback2“ (ältere Seiten) wird weiter geprüft – nur mit Kennung und Eingang", () => {
   assert.deepEqual(validateSubmitMeta({}), { stage: "final", attempt: null, replace: false, receivedAt: null });
   assert.deepEqual(validateSubmitMeta({ stage: "feedback2", attempt: "0123456789ABCDEF", receivedAt: 5 }), { stage: "final", attempt: "0123456789abcdef", replace: true, receivedAt: 5 });
@@ -199,7 +208,7 @@ test("rate-limit buckets never contain the IP; messages in German", async () => 
   assert.deepEqual(Object.fromEntries(Object.entries(RATE).map(([k, v]) => [k, [v.max, v.windowMs / 60000]])),
     // feedback, feedback_chars und sheet_feedback am 02.12.2026 angehoben (bis zu 5 Prüfungen und 5 Hinweise je Aufgabe); submit am 17.11.2026 verdoppelt
     { door: [10, 15], auth: [10, 15], auth_all: [200, 60], lookup_miss: [30, 10], feedback: [2400, 60], feedback_chars: [4000000, 60],
-      sheet_feedback: [6000, 1440], submit: [720, 60], submit_bytes: [60 * 1024 * 1024, 60], checklist: [120, 60],
+      sheet_feedback: [6000, 1440], submit: [720, 60], submit_bytes: [60 * 1024 * 1024, 60], progress_new: [600, 60], checklist: [120, 60],
       draft: [300, 60], live_create: [120, 60], draft_bytes: [60 * 1024 * 1024, 60] });   // online gesicherte Zwischenstände (24.11.2026)
   assert.match(rateMessage("draft", 120), /Zwischenstände online gesichert.*2 Minuten.*bleibt auf diesem Gerät gespeichert/);
   assert.equal(rateMessage("live_create", 120), "Gerade wurden von diesem Netzwerk sehr viele Gruppenarbeiten gestartet. Bitte versucht es in etwa 2 Minuten erneut.");
