@@ -1411,7 +1411,7 @@
       <div class="field">
         <label for="p-klasse">Klasse</label>
         <input type="text" id="p-klasse" maxlength="10" placeholder="z. B. 8b" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="p-klasse-hint">
-        <p class="fhint" id="p-klasse-hint">z. B. 8b oder E1. Deine Angaben gehen verschlüsselt an deine Lehrkraft, sobald du das KI-Feedback bekommst (als „Erstversuch“) – ohne KI-Feedback erst bei der Abgabe. Bis dahin bleibt dein Zwischenstand nur auf diesem Gerät – außer du sicherst ihn selbst online.</p>
+        <p class="fhint" id="p-klasse-hint">z. B. 8b oder E1. Schon während du schreibst, schickt diese Seite deine Angaben mit deinem Zwischenstand etwa alle 30 Sekunden verschlüsselt an deine Lehrkraft – nur sie kann sie lesen.</p>
       </div>
       <div class="pprivacy" id="p-privacy"></div>
       <p class="err" id="p-err" aria-live="polite"></p>
@@ -1451,6 +1451,7 @@
       <header class="sheet-head">
         <h1 class="sheet-title" id="sheet-title"></h1>
         <p class="sheet-meta" id="sheet-meta"></p>
+        <p class="sheet-meta prognote hidden" id="prog-note"></p>
         <p class="notebox hidden" id="draft-code" role="status"></p>
         <p class="notebox hidden" id="esc-updated" role="status"></p>
         <p class="notebox hidden" id="sv-note" role="status"></p>
@@ -5387,6 +5388,7 @@ function privacyShortText(p, list, withAi, group, typing) {
   const w = group ? { d: "eure", D: "Eure", du: "ihr", anf: "anfordert", wa: "wählt", zw: "euren", si: "sichert" } : { d: "deine", D: "Deine", du: "du", anf: "anforderst", wa: "wählst", zw: "deinen", si: "sicherst" };
   return `Verantwortlich ist ${OP_NAME} – Feibeitsblatt ist ein privates, kostenloses Angebot. Auf dem Server werden ${w.d} Angaben und Antworten nur verschlüsselt gespeichert – lesen kann sie dort nur ${w.d} Lehrkraft. ` +
     (days ? `Nach ${days} Tagen werden sie automatisch gelöscht. ` : `${w.D} Lehrkraft löscht sie nach der Durchsicht. `) +
+    (!group && PROG_ON ? PROG_SHORT + " " : "") +   // laufender Zwischenstand bei der Lehrkraft (nur Einzelarbeit)
     // online gesicherter Zwischenstand (nur auf Klick, siehe DRAFTCODE): liegt dann ebenfalls auf dem Server – lesbar nicht für die Lehrkraft, sondern mit dem Code
     `Nur wenn ${w.du} ${w.zw} Zwischenstand online ${w.si}, liegt auch er verschlüsselt auf dem Server – laden kann ihn nur, wer ${w.zw} Zwischenstand-Code kennt. ` +
     (!withAi ? "Zu diesem Feibeitsblatt gibt es kein KI-Feedback. Die Rechtschreibprüfung ist freiwillig."
@@ -5555,6 +5557,43 @@ const PV_LIVE_NOTE = "Bei Partner- oder Gruppenarbeit arbeiten die Schüler:inne
   "(Schlüssel aus Zugangswort und Zahlencode, die der Server nie erhält; lesen und ändern kann ihn, wer beides und den Code des Feibeitsblattes kennt).";
 // Dieselben Bausteine in der „ihr“-Form – nur für den ausführlichen Hinweis auf dem Angaben-Bildschirm einer Gruppe (privacyNoticeDom
 // mit group); inhaltlich gleich, im Schreibbereich bleibt es beim „du“
+/* ---------- Laufender Zwischenstand bei der Lehrkraft (Wunsch der Lehrkraft vom 10.12.2026) ----------
+ * Bei Einzelarbeit schickt der Schreibbereich den Stand etwa alle PROGRESS_MS (nur wenn sich etwas geändert hat) verschlüsselt an die
+ * Lehrkraft (POST /api/progress, stage "live"): Angaben, Antworten in Textform, Tippzeiten (nach einem Widerspruch ohne) – keine Fotos,
+ * kein KI-Feedback, keine Daten aus einem Escape-Room. Die Abgabe ersetzt ihn, sonst gilt die Löschfrist. Nie bei Partner- und
+ * Gruppenarbeit. Entscheidungen der Lehrkraft: „Antworten mit Tippzeiten, ohne Fotos“, „Sichtbarer Hinweis, ohne Abschalten“ (die
+ * Rechtsgrundlage prüft der Betreiber – README). PROGRESS_MS = 0 (nur Tests: window.FEIBEITSBLATT_PROGRESS_MS) schaltet ihn ab – dann
+ * nennen ihn auch die Hinweise nicht (PROG_ON). Sätze ohne Tippzeit-Wörter, außer wo ausdrücklich (prog.data mit tt). */
+const PROGRESS_MS = (() => { const v = window.FEIBEITSBLATT_PROGRESS_MS; return Number.isInteger(v) && v >= 0 ? v : 30000; })();
+const PROG_ON = PROGRESS_MS > 0;
+const PROG_NOTE = "Deine Lehrkraft sieht deinen Zwischenstand schon, während du schreibst: Etwa alle 30 Sekunden schickt diese Seite ihn verschlüsselt an sie – nur sie kann ihn lesen.";
+const PROG_SHORT = "Schon während du schreibst, schickt diese Seite deinen Zwischenstand etwa alle 30 Sekunden verschlüsselt an deine Lehrkraft.";
+const KLASSE_HINT_PROG = "z. B. 8b oder E1. Schon während du schreibst, schickt diese Seite deine Angaben mit deinem Zwischenstand etwa alle 30 Sekunden verschlüsselt an deine Lehrkraft – nur sie kann sie lesen.";
+// Schreibbereich (#privacy): statt „Dein Zwischenstand liegt bis zur Abgabe nur auf diesem Gerät (…) – “
+const PROG_ED = `Dein Zwischenstand liegt bis zur Abgabe auf diesem Gerät (ist er älter als ${DRAFT_DAYS} Tage, löscht ihn diese Seite beim nächsten Aufruf in diesem Browser) ` +
+  "und geht etwa alle 30 Sekunden verschlüsselt an deine Lehrkraft (ohne Fotos und Zeichnungen; deine Abgabe ersetzt ihn dort) – ";
+const PROG_PRIV = {
+  purpose: "Bei Einzelarbeit schickt diese Seite deinen Zwischenstand schon beim Schreiben etwa alle 30 Sekunden (nur wenn sich etwas geändert hat) verschlüsselt an deine Lehrkraft – " +
+    "damit sie schon vor der Abgabe sieht, wie weit du bist. Deine Abgabe ersetzt diesen laufenden Zwischenstand.",
+  teacher: " Bei Einzelarbeit sieht sie außerdem schon während des Schreibens deinen laufenden Zwischenstand.",
+  data: (tt) => "Zum laufenden Zwischenstand bei Einzelarbeit gehören deine Angaben, deine Antworten in ihrer jetzigen Fassung" +
+    (tt ? " samt Tippzeiten (nach einem Widerspruch ohne)" : "") + " und der Zeitpunkt – keine Fotos und Zeichnungen (dort nur der Vermerk „[Foto]“) und kein KI-Feedback. " +
+    "Er ist mit dem Schlüssel deiner Lehrkraft verschlüsselt, nur sie kann ihn lesen; der Server sieht dazu nur den Code des Feibeitsblattes, eine zufällige Kennung deiner Bearbeitung, den Zeitpunkt und die Größe.",
+  basis: " und der laufende, den diese Seite bei Einzelarbeit an deine Lehrkraft schickt",
+  stay: (days, general) => "Den laufenden Zwischenstand ersetzt jedes neue Senden; deine Abgabe ersetzt ihn ganz. Gibst du nicht ab, wird er " +
+    (general ? "nach der Frist automatisch gelöscht, die deine Lehrkraft festgelegt hat (ohne Frist, wenn sie ihn löscht)"
+      : days ? `${days} Tage nach dem letzten Senden automatisch gelöscht (oder kurz danach); deine Lehrkraft kann ihn auch früher löschen`
+      : "gespeichert, bis deine Lehrkraft ihn löscht") +
+    `. „Abbrechen und Zwischenstand löschen“ löscht ihn dort nicht. Ersetzte Fassungen liegen noch ${BACKUP_DAYS} in der Datensicherung der Datenbank.`,
+  choice: " Ob du deinen Zwischenstand zusätzlich mit deinem Zwischenstand-Code online sicherst, entscheidest du selbst. Bei Einzelarbeit geht er beim Schreiben außerdem " +
+    "automatisch an deine Lehrkraft – das lässt sich nicht abschalten.",
+  rights: "Deinen laufenden Zwischenstand kann deine Lehrkraft lesen und löschen – wende dich dafür an sie oder an den Betreiber.",
+  // Widerspruch gegen die Tippzeit-Messung (hinter TT_SWITCH_EFFECT, nur Einzelarbeit)
+  ttEffect: `Deinen laufenden Zwischenstand bei deiner Lehrkraft ersetzt sie beim nächsten Senden durch einen ohne Tippzeiten; die alte Fassung bleibt verschlüsselt noch ${BACKUP_DAYS} in der Datensicherung der Datenbank.`,
+  cancel: " Deinen laufenden Zwischenstand hat deine Lehrkraft schon verschlüsselt bekommen; er bleibt bei ihr, bis sie ihn löscht oder die Löschfrist abläuft.",
+};
+// § 25-Satz und Speicherort im ausführlichen Hinweis: der Stand mit dem Zwischenstand-Code ist ein anderer als der laufende
+const DRAFT_STAY_PROG = DRAFT_STAY.replace("wird er zusätzlich verschlüsselt auf dem Server gespeichert.", "wird er zusätzlich – mit einem Schlüssel aus deinem Zwischenstand-Code – verschlüsselt auf dem Server gespeichert.");
 const PRIV_IHR = {
   draftStay: `Euer Zwischenstand liegt bis zur Abgabe unverschlüsselt in diesem Browser auf diesem Gerät – wer denselben Browser nutzt, kann ihn lesen. ` +
     `Ist er älter als ${DRAFT_DAYS} Tage, löscht diese Seite ihn beim nächsten Aufruf in diesem Browser; bis dahin bleibt er gespeichert. ` +
@@ -5683,7 +5722,7 @@ function ttSwitchDom(o, g, withAi) {
   const t = (du, ihr) => (g ? ihr : du);
   if (o.ttSwitch !== "live" && o.ttSwitch !== "preview") {
     return h("p", { text: `Der Messung der Tippzeiten kannst du direkt widersprechen, sobald du ein Feibeitsblatt geöffnet hast: Unter „Alle Informationen zum Datenschutz“ – auf der Seite „Deine Angaben“ und im Schreibbereich unter den Aufgaben – steht im Abschnitt „${TT_OBJ_HEAD}“ der Schalter „${TT_SWITCH_DU}“. ` +
-      TT_SWITCH_EFFECT(false, withAi) + " " + TT_SWITCH_SCOPE(false, withAi) });
+      TT_SWITCH_EFFECT(false, withAi) + (o.progress === true ? " " + PROG_PRIV.ttEffect : "") + " " + TT_SWITCH_SCOPE(false, withAi) });
   }
   const live = o.ttSwitch === "live", id = (o.id || "priv") + "-ttoff";
   return h("div", { class: "ttoptbox" + (g ? " ihr" : "") }, [
@@ -5692,7 +5731,7 @@ function ttSwitchDom(o, g, withAi) {
       h("input", { type: "checkbox", class: "tt-optout", id, checked: live && S.ttOptOut, disabled: !live, "aria-describedby": id + "-d " + id + "-s" }),
       h("span", { text: t(TT_SWITCH_DU, TT_SWITCH_IHR) })]),
     live ? h("p", { class: "ttopt-st", role: "status" }) : null,
-    h("p", { id: id + "-d", text: TT_SWITCH_EFFECT(g, withAi) }),
+    h("p", { id: id + "-d", text: TT_SWITCH_EFFECT(g, withAi) + (o.progress === true && !g ? " " + PROG_PRIV.ttEffect : "") }),
     h("p", { id: id + "-s", text: TT_SWITCH_SCOPE(g, withAi) }),
   ]);
 }
@@ -5712,6 +5751,7 @@ function privacyNoticeDom(p, list, opts) {
   const esc = o.escape && !g ? String(o.escape) : "";   // Finale eines Escape-Rooms (Name; nur Einzelarbeit): eigene Absätze und Listenpunkte
   const yt = !!o.videos;   // YouTube-Videos (Einzelarbeit und Gruppe): eigene Absätze und Listenpunkte, keine eigene Überschrift
   const ph = !!o.photos;   // Foto-Aufgabe (Einzelarbeit und Gruppe): ein eigener Absatz unter „Welche Daten?“
+  const pg = o.progress === true && !g;   // laufender Zwischenstand bei der Lehrkraft (nur Einzelarbeit): eigene Absätze, kleine Zusätze
   const lv = o.live === true;   // Live-Gruppenarbeit (Partner- und Gruppenarbeit): eigene Absätze und ein Listenpunkt, keine eigene Überschrift
   const head = (x) => h(H, { class: "privh", text: x }), para = (x) => h("p", { text: x }), paraN = (...k) => h("p", null, k);
   const ai = withAi && !o.general ? list.filter((x, i) => i === 0 || x.label !== list[0].label) : [];   // derselbe Dienst doppelt (erster und Reserve) einmal
@@ -5722,7 +5762,7 @@ function privacyNoticeDom(p, list, opts) {
     "Eure Lehrkraft – nur sie kann eure auf dem Server gespeicherten Angaben und Antworten lesen.") +
     (tt ? t(" Sie sieht auch die Tippzeiten – als Färbung deiner Antworten; an einen KI-Dienst oder an die Rechtschreibprüfung gehen die Tippzeiten nie.",
       " Sie sieht auch die Tippzeiten – als Färbung eurer Antworten; an einen KI-Dienst oder an die Rechtschreibprüfung gehen die Tippzeiten nie.") : "") +
-    B.draftTeacher })];   // online gesicherter Zwischenstand: für die Lehrkraft nicht lesbar
+    (pg ? PROG_PRIV.teacher : "") + B.draftTeacher })];   // online gesicherter Zwischenstand: für die Lehrkraft nicht lesbar
   if (esc) items.push(h("li", { text: ESC_PRIV.teacher }));
   // Cloudflare betreibt Server und Datenbank; mit Workers AI ist Cloudflare zugleich der KI-Dienst (ein Eintrag statt zwei)
   items.push(h("li", { text: "Cloudflare, Inc. (San Francisco, USA) betreibt den Server und die Datenbank dieser Seite; die Datenbank liegt in der EU. " +
@@ -5770,10 +5810,11 @@ function privacyNoticeDom(p, list, opts) {
   // TT_KEEP_IN_DRAFT; dann nimmt auch § 25 TDDDG sie aus (für ihr Speichern im Browser bräuchte es nach Annahme des Betreibers eine Einwilligung).
   // Ohne den Schalter bezieht sich die Ausnahme bei Buchst. b nur auf Erstversuch und Abgabe – sonst klänge es, als stünden sie im Zwischenstand.
   const ttInDraft = tt && TT_KEEP_IN_DRAFT;
-  const ttOut = !tt ? "" : " (" + (ttInDraft ? "" : withAi ? "bei Erstversuch und Abgabe " : "bei der Abgabe ") + "außer den Tippzeiten darin, siehe nächster Punkt)";
-  const ttWhere = (your) => [ttInDraft && `in ${your} Zwischenstand`, withAi && "im Erstversuch", "in der Abgabe"].filter(Boolean).join(", ").replace(/, (?=[^,]*$)/, " und ");
+  const ttOut = !tt ? "" : " (" + (ttInDraft ? "" : pg ? (withAi ? "bei laufendem Zwischenstand, Erstversuch und Abgabe " : "bei laufendem Zwischenstand und Abgabe ")
+    : withAi ? "bei Erstversuch und Abgabe " : "bei der Abgabe ") + "außer den Tippzeiten darin, siehe nächster Punkt)";
+  const ttWhere = (your) => [ttInDraft && `in ${your} Zwischenstand`, pg && "im laufenden Zwischenstand bei deiner Lehrkraft", withAi && "im Erstversuch", "in der Abgabe"].filter(Boolean).join(", ").replace(/, (?=[^,]*$)/, " und ");
   const bases = [
-    t(`Bearbeiten und Abgeben – deine Angaben (bei Partner- oder Gruppenarbeit auch die Kürzel der anderen), dein Zwischenstand (auch der online gesicherte)${withAi ? ", der Erstversuch" : ""} und die Abgabe${ttOut}` +
+    t(`Bearbeiten und Abgeben – deine Angaben (bei Partner- oder Gruppenarbeit auch die Kürzel der anderen), dein Zwischenstand (auch der online gesicherte${pg ? PROG_PRIV.basis : ""})${withAi ? ", der Erstversuch" : ""} und die Abgabe${ttOut}` +
       (withAi ? " – und das KI-Feedback, wenn du es anforderst: " : ": ") + "Art. 6 Abs. 1 Buchst. b DSGVO. Du nutzt dieses kostenlose Angebot und forderst " +
       (withAi ? "das KI-Feedback selbst an." : "es selbst an."),
     `Bearbeiten und Abgeben – eure Angaben (die Kürzel aller in der Gruppe und die Klasse), euer Zwischenstand (auch der online gesicherte)${withAi ? ", der Erstversuch" : ""} und die Abgabe${ttOut}` +
@@ -5815,6 +5856,7 @@ function privacyNoticeDom(p, list, opts) {
     esc ? para(ESC_PRIV.purpose(esc)) : null,
     yt ? para(B.ytPurpose) : null,
     lv ? para(B.livePurpose) : null,
+    pg ? para(PROG_PRIV.purpose) : null,
     head("Rechtsgrundlage"),
     h("ul", null, bases.map((x) => h("li", { text: x }))),
     head("Welche Daten?"),
@@ -5834,6 +5876,7 @@ function privacyNoticeDom(p, list, opts) {
     yt ? para(B.ytData) : null,   // was Google beim Laden eines Videos bekommt (diese Seite speichert dazu nichts)
     ph ? para(B.photoData) : null,   // Foto-Aufgabe: verkleinert, im Zwischenstand, nur verschlüsselt an die Lehrkraft, nie an eine KI
     lv ? para(B.liveData) : null,   // Live-Gruppenarbeit: was zum gemeinsamen Stand gehört, wie er verschlüsselt ist und was der Server dabei sieht
+    pg ? para(PROG_PRIV.data(tt)) : null,   // laufender Zwischenstand: was dazugehört (ohne Fotos) und was der Server sieht
     head("Wer bekommt die Daten?"),
     h("ul", null, items),
     head("Wie lange werden die Daten gespeichert?"),
@@ -5841,10 +5884,10 @@ function privacyNoticeDom(p, list, opts) {
         `ohne Frist wird sie gespeichert, bis ${t("deine", "eure")} Lehrkraft sie nach der Durchsicht löscht.`
       : days ? `${what} wird ${days} Tage nach dem Eingang auf dem Server automatisch gelöscht (oder kurz danach); ${t("deine", "eure")} Lehrkraft kann sie auch früher löschen.`
       : `${what} wird gespeichert, bis ${t("deine", "eure")} Lehrkraft sie nach der Durchsicht löscht.`) +
-      ` Danach liegt sie noch ${BACKUP_DAYS} in der Datensicherung der Datenbank. ${B.draftStay}` +
-      (tt ? t(` Die Tippzeiten gehören zu ${withAi ? "Erstversuch und Abgabe" : "deiner Abgabe"} und werden mit ${withAi ? "ihnen" : "ihr"} gelöscht; ` +
+      ` Danach liegt sie noch ${BACKUP_DAYS} in der Datensicherung der Datenbank. ${pg ? DRAFT_STAY_PROG : B.draftStay}` +
+      (tt ? t(` Die Tippzeiten gehören ${pg ? (withAi ? "zum laufenden Zwischenstand, zu Erstversuch und Abgabe" : "zum laufenden Zwischenstand und zu deiner Abgabe") : withAi ? "zu Erstversuch und Abgabe" : "zu deiner Abgabe"} und werden mit ${withAi || pg ? "ihnen" : "ihr"} gelöscht; ` +
           (ttInDraft ? "bis zur Abgabe stehen sie auch in deinem Zwischenstand – und in jeder Zwischenstand-PDF-Datei, die du sicherst, bis du sie löschst."
-            : (withAi ? "bis zur Abgabe" : "bis dahin") + " hält diese Seite sie nur im Arbeitsspeicher – in deinem Zwischenstand und in einer Zwischenstand-PDF-Datei stehen sie nicht."),
+            : (withAi || pg ? "bis zur Abgabe" : "bis dahin") + ` hält diese Seite sie nur im Arbeitsspeicher – in deinem Zwischenstand${pg ? " auf diesem Gerät" : ""} und in einer Zwischenstand-PDF-Datei stehen sie nicht.`),
         ` Die Tippzeiten gehören zu ${withAi ? "Erstversuch und Abgabe" : "eurer Abgabe"} und werden mit ${withAi ? "ihnen" : "ihr"} gelöscht; ` +
           (ttInDraft ? "bis zur Abgabe stehen sie auch in eurem Zwischenstand – und in jeder Zwischenstand-PDF-Datei, die ihr sichert, bis ihr sie löscht."
             : (withAi ? "bis zur Abgabe" : "bis dahin") + " hält diese Seite sie nur im Arbeitsspeicher – in eurem Zwischenstand und in einer Zwischenstand-PDF-Datei stehen sie nicht.")) : "") +
@@ -5855,12 +5898,13 @@ function privacyNoticeDom(p, list, opts) {
     esc ? para(ESC_PRIV.stay) : null,
     yt ? para(B.ytStay) : null,
     lv ? para(B.liveStay) : null,
+    pg ? para(PROG_PRIV.stay(days, o.general)) : null,
     head(t("Musst du mitmachen?", "Müsst ihr mitmachen?")),
     para(t("Deine Angaben sind nötig, damit deine Lehrkraft die Abgabe dir zuordnen kann – ohne sie kannst du nicht abgeben. ",
       "Eure Angaben sind nötig, damit eure Lehrkraft die Abgabe euch zuordnen kann – ohne sie könnt ihr nicht abgeben. ") +
       (withAi ? "Das KI-Feedback und die Rechtschreibprüfung sind freiwillig: " : "Die Rechtschreibprüfung ist freiwillig: ") +
       t("Du kannst auch ohne sie abgeben, ohne dass dir daraus ein Nachteil entsteht.", "Ihr könnt auch ohne sie abgeben, ohne dass euch daraus ein Nachteil entsteht.") +
-      B.draftChoice +
+      (pg ? PROG_PRIV.choice : B.draftChoice) +
       (tt ? t(` Die Tippzeiten misst diese Seite, solange du nicht widersprichst (siehe „${TT_OBJ_HEAD}“).`, ` Die Tippzeiten misst diese Seite, solange ihr nicht widersprecht (siehe „${TT_OBJ_HEAD}“).`) : "") +
       (yt ? B.ytChoice : "") +   // kein „ohne Nachteil“ zusagen: eine Aufgabe kann das Video voraussetzen
       (lv ? B.liveChoice : "")),
@@ -5889,6 +5933,7 @@ function privacyNoticeDom(p, list, opts) {
         "Was nur auf eurem Gerät liegt (Zwischenstand, Häkchen), löscht ihr selbst.") + B.draftRights),
     yt ? para(B.ytRights) : null,   // Widerruf der Einwilligung zum Laden von Videos; Rechte auch direkt bei Google
     lv ? para(B.liveRights) : null,
+    pg ? para(PROG_PRIV.rights) : null,
     paraN(t("Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren", "Außerdem könnt ihr euch bei einer Datenschutz-Aufsichtsbehörde beschweren"),
       ...authorityTail()),
   ];
@@ -5917,8 +5962,8 @@ function renderPersonPrivacy() {
     yt ? h("p", { class: "privacy", id: "p-privacy-yt", text: ytShort(g) }) : null,
     ph ? h("p", { class: "privacy", id: "p-privacy-photo", text: photoShort(g) }) : null,
     g ? h("p", { class: "privacy", id: "p-privacy-live", text: LIVE_SHORT }) : null,
-    privacyNoticeDom(sh.privacy, list, { h: "h2", withAi: sh.aiFeedback, pages: PAGES_HOST, id: "p-privfull", group: g, typing: ttMeasured(sh, g), ttSwitch: "live", escape: esc, videos: yt, photos: ph, live: g })].filter(Boolean));
-  $("p-klasse-hint").textContent = sh.aiFeedback ? (g ? KLASSE_HINT_AI_G : KLASSE_HINT_AI) : (g ? KLASSE_HINT_NO_AI_G : KLASSE_HINT_NO_AI);
+    privacyNoticeDom(sh.privacy, list, { h: "h2", withAi: sh.aiFeedback, pages: PAGES_HOST, id: "p-privfull", group: g, typing: ttMeasured(sh, g), ttSwitch: "live", escape: esc, videos: yt, photos: ph, live: g, progress: PROG_ON && !g })].filter(Boolean));
+  $("p-klasse-hint").textContent = !g && PROG_ON ? KLASSE_HINT_PROG : sh.aiFeedback ? (g ? KLASSE_HINT_AI_G : KLASSE_HINT_AI) : (g ? KLASSE_HINT_NO_AI_G : KLASSE_HINT_NO_AI);
 }
 // „Zur Gruppenarbeit dazuschalten“ (#screen-livejoin): Kurzfassung und alle Informationen in der „ihr“-Form – wer sich dazuschaltet, gibt
 // selbst keine Angaben ein (die Kürzel hat die Gruppensprecherin bzw. der Gruppensprecher eingetragen)
@@ -5969,7 +6014,8 @@ function renderPrivacy() {
     (ttMeasured(S.sheet, isGroup(S.person)) ? TT_SHORT(false) + " " : "") +
     // Live-Gruppenarbeit: kein Zwischenstand auf dem Gerät, kein Zwischenstand-Code – der gemeinsame Stand liegt im Raum (Absatz #privacy-live)
     (S.live ? LIVE_PRIV_ED :
-    `Dein Zwischenstand liegt bis zur Abgabe nur auf diesem Gerät (ist er älter als ${DRAFT_DAYS} Tage, löscht ihn diese Seite beim nächsten Aufruf in diesem Browser) – ` +
+    // Einzelarbeit: der laufende Zwischenstand geht etwa alle 30 Sekunden verschlüsselt an die Lehrkraft (PROG) – nicht „nur auf diesem Gerät“
+    (progFor() ? PROG_ED : `Dein Zwischenstand liegt bis zur Abgabe nur auf diesem Gerät (ist er älter als ${DRAFT_DAYS} Tage, löscht ihn diese Seite beim nächsten Aufruf in diesem Browser) – `) +
     `auf einem geteilten Gerät also bitte abgeben oder oben „Abbrechen und Zwischenstand löschen“ wählen. ` +
     // online gesicherter Zwischenstand (nur auf Klick, DRAFTCODE): Server, Schlüssel aus dem Code, wer ihn laden kann, wann er gelöscht wird
     `Nur wenn du oben auf „${DC_BTN}“ klickst, wird er zusätzlich verschlüsselt auf dem Server dieser Seite gespeichert, und du bekommst eine PDF-Datei mit deinem Zwischenstand-Code – mit dem Code lädst du den Stand auf jedem Gerät wieder. ` +
@@ -5985,7 +6031,7 @@ function renderPrivacy() {
   const yt = sheetHasVideos(S.sheet);   // YouTube-Videos: eigene Absätze bzw. Listenpunkte (im Schreibbereich immer „du“)
   const ph = sheetPhotoCount(S.sheet) > 0;   // Foto-Aufgabe: ein eigener Absatz
   full.appendChild(privacyNoticeDom(S.sheet.privacy, S.sheet.aiRecipients || [], { h: "h3", withAi, pages: PAGES_HOST, id: "privfull-ed-d", noBday: isGroup(S.person),
-    typing: ttMeasured(S.sheet, isGroup(S.person)), ttSwitch: "live", escape: esc, videos: yt, photos: ph, live: !!S.live }));   // Schalter für den Widerspruch gegen die Tippzeit-Messung (an S.ttOptOut gebunden); Gruppen: keine Messung
+    typing: ttMeasured(S.sheet, isGroup(S.person)), ttSwitch: "live", escape: esc, videos: yt, photos: ph, live: !!S.live, progress: progFor() }));   // Schalter für den Widerspruch gegen die Tippzeit-Messung (an S.ttOptOut gebunden); Gruppen: keine Messung
   // Finale eines Escape-Rooms: ein eigener Absatz direkt unter dem Hinweis (#privacy)
   const pe = $("privacy-esc");
   pe.textContent = esc ? escPrivacyEditor(esc) : "";
@@ -6637,7 +6683,8 @@ async function openEditor(fromPerson) {
   S.ttOptOut = false; S.ttResend = false; S.firstSending = null; S.ttLastRaw = null; S.ttGen++;
   S.submitted = false; S.first = null; S.firstTyping = null; S.feedback = null; S.feedbackAt = null; S.fbFails = 0; S.fbUnavailable = ""; S.fbUnavailableDay = ""; S.fbPending = false; S.ltCache = new Map();
   S.attempt = ""; S.firstSent = false; S.firstSentSig = ""; S.feedbackAts = null; S.checked = null;
-  S.saveCode = ""; S.savedOnlineAt = 0; S.savedOnlineUntil = 0;
+  S.saveCode = ""; S.savedOnlineAt = 0; S.savedOnlineUntil = 0; S.progSent = false;
+  progStop();   // laufender Zwischenstand einer früheren Bearbeitung: nichts mehr senden
   stopFeedbackRun();   // eine evtl. noch laufende Feedback-Anfrage einer früheren Bearbeitung darf hier nichts mehr schreiben
   // Selbstauskunft zu LanguageTool gilt nur, solange dieses Blatt geöffnet ist (auch über eine neue Fassung des Blattes hinweg)
   if (!update) { S.ltConsent = false; S.ltDeclined = false; }
@@ -6687,6 +6734,7 @@ async function openEditor(fromPerson) {
       S.firstSent = !!d.firstSent;
       // welche Aufgaben der gesendete Erstversuch enthält; ältere Stände (Feedback zu allen Aufgaben auf einmal): genau die jetzigen
       S.firstSentSig = !S.firstSent ? "" : typeof d.firstSentSig === "string" ? d.firstSentSig.slice(0, 200) : fbtSig(S.feedback);
+      S.progSent = d.progSent === true;   // laufender Zwischenstand schon bei der Lehrkraft (Hinweis im Dialog „Zwischenstand löschen?“)
       // Zwischenstand-Code dieser Bearbeitung und wann sie zuletzt online gesichert wurde (nur in gültiger Form)
       const dc = dcState(d);
       S.saveCode = dc.code; S.savedOnlineAt = dc.at; S.savedOnlineUntil = dc.until;
@@ -6742,6 +6790,7 @@ async function openEditor(fromPerson) {
   growAll();
   if (!update) setTimeout(() => { if (S.tas[0]) S.tas[0].focus({ preventScroll: true }); }, 60);
   svStart();   // nach einer neuen Fassung des Blattes fragen (alle SV_POLL_MS, nur sichtbar und vor der Abgabe)
+  progStart();   // Einzelarbeit: laufender Zwischenstand etwa alle PROGRESS_MS verschlüsselt an die Lehrkraft (PROG)
   if (!update) svLock(sh.editing);   // die Lehrkraft ändert das Blatt gerade: KI-Feedback und Abgeben gesperrt
   // erst einblenden, dann füllen: so sagt ein Screenreader die Statusmeldung an
   if (escReplaced) liveFill(upd, upd, `Die Daten aus dem Escape-Room „${sh.escape.name}“ in deinem Zwischenstand wurden durch die gerade mitgebrachten ersetzt` +
@@ -8206,6 +8255,7 @@ document.addEventListener("change", (e) => {
     if (screen === "screen-editor" && S.draftKey && !S.submitted) {
       saveDraft();   // Werte sofort auch aus dem Zwischenstand
       if (S.ttResend) sendFirstAttempt();
+      setTimeout(progTick, 0);   // laufender Zwischenstand bei der Lehrkraft: gleich ohne (bzw. wieder mit) Tippzeiten ersetzen
     }
   }
   syncTtBoxes();
@@ -8258,7 +8308,7 @@ function draftRecord(keepTyping) {
     ...(S.feedbackAts ? { feedbackAts: S.feedbackAts } : {}), ...(S.feedback && Array.isArray(S.checked) ? { checked: S.checked } : {}),
     ...(S.feedback ? { feedbackAi: { aiGenerated: true, digitalSourceType: AI_SOURCE } } : {}),   // KI-Kennzeichnung (cleanDraft liest das Feld nicht)
     fbUnavailable: S.fbUnavailable || "", fbUnavailableDay: S.fbUnavailable ? S.fbUnavailableDay || "" : "", fbFails: S.fbFails || 0, fbPending: !!S.fbPending, attempt: S.attempt, firstSent: S.firstSent,
-    ...(S.firstSent ? { firstSentSig: S.firstSentSig } : {}),
+    ...(S.firstSent ? { firstSentSig: S.firstSentSig } : {}), ...(S.progSent ? { progSent: true } : {}),
     ...(typing ? { typing } : {}), ...(S.ttOptOut ? { ttOptOut: true } : {}), ...(S.ttResend ? { ttResend: true } : {}),
     ...(S.escape ? { escape: S.escape.hull } : {}),   // Escape-Room-Finale: die Hülle unverändert (die Prüfsumme lässt sich so jederzeit neu rechnen)
     // Online gesicherter Zwischenstand (DRAFTCODE): der Zwischenstand-Code dieser Bearbeitung, nach dem ersten gelungenen Sichern mit Zeitpunkt und Frist
@@ -10374,6 +10424,7 @@ $("ed-cancel").addEventListener("click", async () => {
   // Ein Erstversuch (erste Fassung + KI-Feedback + Angaben) liegt schon bei der Lehrkraft – das Löschen hier nimmt ihn nicht zurück
   const ok = await askConfirm({ title: "Zwischenstand löschen?", text: "Deine Antworten und Angaben werden von diesem Gerät gelöscht und nicht abgegeben. Das lässt sich nicht rückgängig machen." +
     (S.feedback && S.firstSent ? " Deine erste Fassung mit dem KI-Feedback und deinen Angaben hat deine Lehrkraft schon verschlüsselt als Erstversuch bekommen; waren deine Angaben falsch, sag ihr Bescheid – sie kann den Eintrag löschen." : "") +
+    (progFor() && (PROG.sentAt || S.progSent) ? PROG_PRIV.cancel : "") +   // laufender Zwischenstand: schon bei der Lehrkraft, bleibt dort
     (S.busyFeedback ? " Die laufende KI-Anfrage wird verworfen. Was schon gesendet wurde, hat der KI-Dienst bereits erhalten." : "") +
     (S.escape ? " Auch deine Daten aus dem Escape-Room werden von diesem Gerät gelöscht – mit deiner Überblick-PDF kannst du jederzeit wieder hierherkommen." : "") +
     // online gesicherter Stand (DRAFTCODE): bleibt auf dem Server – z. B. ein geteiltes Gerät aufräumen und zu Hause mit dem Code weiterarbeiten
@@ -11397,6 +11448,55 @@ async function sendSealed(payload, bodyOf, pub = S.pub) {
   }
 }
 
+/* ---------- Laufender Zwischenstand bei der Lehrkraft (PROG; Texte bei den Datenschutztexten) ----------
+ * Bei Einzelarbeit schickt der Schreibbereich alle PROGRESS_MS (und beim Verlassen des Tabs) seinen Stand verschlüsselt an die Lehrkraft:
+ * POST /api/progress {code, attempt, envelope} – derselbe Umschlag wie Erstversuch und Abgabe (stage "live"), nur Textform und Tippzeiten,
+ * keine Fotos, kein KI-Feedback, keine Daten aus einem Escape-Room. Gesendet wird nur, wenn sich Text oder Widerspruch geändert hat (sig);
+ * der Server nimmt höchstens alle LIMITS.progressGapMs eine Fassung (skipped → beim nächsten Mal erneut), ersetzt dieselbe Zeile und
+ * antwortet done, sobald die Bearbeitung abgegeben ist. Fehler bleiben still (beim nächsten Mal erneut) – nie eine Meldung an Schüler:innen. */
+const PROG = { timer: 0, sig: "", busy: null, sentAt: 0 };
+const progFor = () => PROG_ON && !S.live && !isGroup(S.person);
+const progWanted = () => progFor() && screen === "screen-editor" && !!S.sheet && !!S.pub && !!S.attempt && !S.submitted && !S.submitting;
+function progStart() {
+  progStop(); PROG.sig = ""; PROG.sentAt = 0;
+  if (progFor()) PROG.timer = setInterval(progTick, PROGRESS_MS);
+  const n = $("prog-note");
+  n.textContent = progFor() ? PROG_NOTE : "";
+  n.classList.toggle("hidden", !progFor());
+}
+function progStop() { clearInterval(PROG.timer); PROG.timer = 0; PROG.busy = null; }
+async function progTick() {
+  if (!progWanted() || PROG.busy) return;
+  let now;
+  try { now = answersNow(); } catch (e) { return; }
+  const sig = JSON.stringify([now.texts, !!S.ttOptOut]);
+  if (sig === PROG.sig) return;
+  if (!PROG.sig && !S.progSent && now.texts.every((x) => !String(x || "").trim())) return;   // noch nichts geschrieben: nichts senden
+  const run = {}, att = S.attempt, code = S.code;
+  PROG.busy = run;
+  try {
+    const payload = {
+      v: 1, stage: "live", sheetCode: code, sheetTitle: S.sheet.title, tids: S.sheet.tids, sv: S.sheet.version, person: personOut(S.person),
+      answers: now.texts.map((x) => ({ first: null, final: x })), feedback: null, submittedAt: null, savedAt: new Date().toISOString()
+    };
+    try { payload.typing = S.ttOptOut ? ttOptOutPayload() : { v: 1, answers: now.typing.map((b) => ({ first: null, final: b || null })) }; }
+    catch (e) { payload.typing = { v: 1, omitted: "error" }; }
+    let env = await Crypto.seal(S.pub, payload);
+    if (!ttEnvelopeFits(env, TT_ENV_MAX) && ttHasData(payload.typing)) { payload.typing = { v: 1, omitted: "too_large" }; env = await Crypto.seal(S.pub, payload); }
+    if (!ttEnvelopeFits(env, TT_ENV_MAX)) return;   // sehr lange Antworten: dann eben erst mit Erstversuch bzw. Abgabe
+    const r = await api("POST", "/api/progress", { body: { code, attempt: att, envelope: env }, timeout: 20000 });
+    if (PROG.busy !== run || S.attempt !== att) return;
+    if (r && r.done) { progStop(); return; }
+    if (r && !r.skipped) {
+      PROG.sig = sig; PROG.sentAt = Date.now();
+      if (!S.progSent) { S.progSent = true; if (!S.submitted) saveDraft(); }
+    }
+  } catch (e) { /* still: beim nächsten Mal erneut */ }
+  finally { if (PROG.busy === run) PROG.busy = null; }
+}
+// Tab verlassen (App gewechselt, Gerät gesperrt): den jetzigen Stand gleich schicken
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") progTick(); });
+
 /* ---------- Lösungen nach der Abgabe (Wunsch der Lehrkraft vom 02.12.2026) ----------
  * Eine finale KI-Rückmeldung gibt es nicht mehr. Stattdessen holt die Bestätigungsseite gleich nach der Abgabe die Lösungen (POST
  * /api/solution – nur zur eigenen Abgabe, höchstens SOL_WINDOW_MS danach): die bestätigte Checkliste, den bestätigten Lösungsteil der
@@ -11746,6 +11846,7 @@ function clearEditor() {
   const dcb = $("draft-code"); dcb._seq = (dcb._seq || 0) + 1; dcb.classList.add("hidden"); dcb.textContent = "";   // Zwischenstand-Code der Bearbeitung
   // Live-Bearbeiten (SHEETV): Abfrage des Stands, Sperre, Hinweis zur neuen Fassung und frühere Antworten gelten nur für den offenen Schreibbereich
   svStop();
+  progStop(); $("prog-note").classList.add("hidden"); $("prog-note").textContent = "";   // laufender Zwischenstand (PROG)
   const svn = $("sv-note"); svn.classList.add("hidden"); svn.textContent = "";
   $("sv-orphans").classList.add("hidden"); $("sv-orphans").textContent = "";
 }
@@ -17189,7 +17290,7 @@ function renderPvPreview() {
   box.textContent = "";
   // CHECK_HOST: Zwischenstand-PDF und QR-Code führen auf GitHub Pages – dort nennt der Hinweis GitHub für die ganze Seite
   box.append(h("p", { class: "privacy" }, [h("b", { text: "Datenschutz: " }), privacyShortText(p, list, true, false, true)]),
-    privacyNoticeDom(p, list, { h: "h3", withAi: true, pages: PAGES_HOST, open: true, id: "pv-privfull", ttSwitch: "preview" }),
+    privacyNoticeDom(p, list, { h: "h3", withAi: true, pages: PAGES_HOST, open: true, id: "pv-privfull", ttSwitch: "preview", progress: PROG_ON }),
     h("p", { class: "fhint", id: "pv-preview-note", text: (CHECK_HOST ? `Rufen die Schüler:innen die Seite über GitHub Pages auf (${CHECK_HOST}, z. B. über den Link in der Zwischenstand-PDF oder den QR-Code des analogen Arbeitsblattes), nennt der Hinweis GitHub bei den Empfängern für die ganze Seite statt nur für die Checklisten-Seite: „${GITHUB_ITEM}“ ` : "") +
       "Bei Feibeitsblättern nur mit Weltkarten-Zuordnung, Fotos und Lückentexten entfallen der Satz zur Tippzeit-Messung in der Kurzfassung und alle Angaben dazu im ausführlichen Hinweis samt dem Abschnitt „" + TT_OBJ_HEAD + "“ – dort wird nichts gemessen. " +
       "Bei Feibeitsblättern ohne KI-Feedback (keine bestätigte Checkliste und kein Lückentext) entfallen die Angaben zum KI-Feedback. " + PV_ESC_NOTE + " " + PV_VIDEO_NOTE + " " + PV_LIVE_NOTE + " Bei Partner- oder Gruppenarbeit stehen auf dem Angaben-Bildschirm die Kurzfassung und dieser Hinweis außerdem in der „ihr“-Form („Auf dem Server werden eure Angaben …“, „Eure Rechte“) – ohne die Sätze zur Tippzeit-Messung, denn dort wird nicht gemessen." }));
@@ -17527,7 +17628,7 @@ async function openLegal() {
   setStatus(st, r ? "" : "Die aktuellen Angaben zum KI-Dienst und zur Löschfrist konnten gerade nicht geladen werden – deshalb stehen hier allgemeine Angaben. " +
     "Den KI-Dienst (und eine Reserve) nennt dir diese Seite, bevor etwas gesendet wird; die Löschfrist steht nach der Eingabe des Codes auf der Seite „Deine Angaben“.", "");
   box.appendChild(privacyNoticeDom(r ? cleanPrivacy(r) : null, r ? cleanRecipients(r.aiRecipients) : [],
-    { h: "h3", withAi: true, pages: PAGES_HOST, id: "legal-privfull", site: true, general: !r, flat: true, summary: "Datenschutzerklärung" }));
+    { h: "h3", withAi: true, pages: PAGES_HOST, id: "legal-privfull", site: true, general: !r, flat: true, summary: "Datenschutzerklärung", progress: PROG_ON }));
 }
 function leaveLegal() { LEGAL.run++; leaveChecklist(""); }   // Hash weg, Startseite (dieselben Schritte wie von der Checkliste)
 $("legal-home").addEventListener("click", leaveLegal);

@@ -749,7 +749,11 @@ test("typing: Kurzfassungen nennen die Messung in genau einem neutralen Satz (TT
   // Angaben-Bildschirm und Vorschau der Lehrkraft (privacyShortText): mit Messung genau dieser Satz am Ende, sonst nichts zur Messung
   const shortSrc = body("function privacyShortText(", "\n}\n") + "\n}";
   assert.match(shortSrc, /^function privacyShortText\(p, list, withAi, group, typing\) \{/);
-  const short = new Function("OP_NAME", "RESERVE_WHEN", "TT_SHORT", shortSrc + "\nreturn privacyShortText;")("Betreiber", "nicht antwortet", B.TT_SHORT);
+  // PROG_ON: laufender Zwischenstand bei der Lehrkraft (Einzelarbeit) – ein eigener Satz ohne Wörter zur Messung, die Prüfungen gelten in beiden Stellungen
+  const PROG_SHORT = html.match(/const PROG_SHORT = "([^"]+)";/)[1];
+  assert.doesNotMatch(PROG_SHORT, TT_WORDS);
+  for (const progOn of [false, true]) {
+  const short = new Function("OP_NAME", "RESERVE_WHEN", "TT_SHORT", "PROG_ON", "PROG_SHORT", shortSrc + "\nreturn privacyShortText;")("Betreiber", "nicht antwortet", B.TT_SHORT, progOn, PROG_SHORT);
   const one = [{ id: "groq", label: "Groq" }], two = [{ id: "groq", label: "Groq" }, { id: "cloudflare", label: "Cloudflare" }];
   for (const g of [false, true]) for (const withAi of [false, true]) for (const list of [[], one, two]) for (const p of [null, { retentionDays: 30 }]) {
     const s = B.TT_SHORT(g), on1 = short(p, list, withAi, g, true), off1 = short(p, list, withAi, g, false);
@@ -758,6 +762,8 @@ test("typing: Kurzfassungen nennen die Messung in genau einem neutralen Satz (TT
     assert.equal(on1, off1 + " " + s);
     assert.doesNotMatch(off1, TT_WORDS);   // Blatt nur mit Weltkarten: kein Wort zur Messung
     assert.doesNotMatch(on1, g ? /\b(du|dein\w*|dir|dich)\b/i : /\b(ihr|euer|eure\w*|euch)\b/i);
+    assert.equal(off1.split(PROG_SHORT).length - 1, progOn && !g ? 1 : 0);   // nur Einzelarbeit
+  }
   }
   assert.equal((html.match(/privacyShortText\(/g) || []).length, 4);   // Definition, Angaben-Bildschirm, „Dazuschalten“ (Live-Gruppenarbeit), Vorschau der Lehrkraft
   // Partner- und Gruppenarbeit: nie gemessen (ttMeasured(sh, g)) – die Kurzfassung der Gruppe und „Dazuschalten“ tragen den Satz nicht

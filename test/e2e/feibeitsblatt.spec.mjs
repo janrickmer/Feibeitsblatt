@@ -1327,7 +1327,7 @@ test("1b Datenschutz: verantwortlich ist der Betreiber (privates Angebot) – �
 
   // dieselbe Seite über GitHub Pages ausgeliefert (FEIBEITSBLATT_API ≠ ""): GitHub ist ein weiterer Empfänger (IP-Adresse)
   const gctx = await browser.newContext();
-  await gctx.addInitScript(() => { window.FEIBEITSBLATT_API = location.origin; });
+  await gctx.addInitScript(() => { window.FEIBEITSBLATT_API = location.origin; window.FEIBEITSBLATT_PROGRESS_MS = 0; });
   const gp = await gctx.newPage();
   const gerrors = [];
   gp.on("pageerror", (e) => gerrors.push(String(e)));

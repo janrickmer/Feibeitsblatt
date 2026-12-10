@@ -615,22 +615,32 @@ test("draftcode: Datenschutztexte – nennen das Online-Sichern (nur auf Klick, 
   assert.ok(html.includes("const PRIV_DU = { draftStay: DRAFT_STAY, ...DRAFT_ONLINE_DU, checkPurpose:"));
   // ausführlicher Hinweis: Zweck, Lehrkraft-Punkt, Cloudflare-Punkt, Rechtsgrundlage (erster Punkt), Freiwilligkeit, Rechte
   const full = body("function privacyNoticeDom(", "\n}\n");
-  for (const x of ["B.checkPurpose + B.draftPurpose)", "B.draftTeacher })];", "B.draftCloud +", "dein Zwischenstand (auch der online gesicherte)${withAi", "euer Zwischenstand (auch der online gesicherte)${withAi", "B.draftChoice +", "+ B.draftRights),"])
+  for (const x of ["B.checkPurpose + B.draftPurpose)", "B.draftTeacher })];", "B.draftCloud +", "dein Zwischenstand (auch der online gesicherte${pg ? PROG_PRIV.basis : \"\"})${withAi", "euer Zwischenstand (auch der online gesicherte)${withAi", "(pg ? PROG_PRIV.choice : B.draftChoice) +", "+ B.draftRights),"])
     assert.equal(full.split(x).length - 1, 1, x);
   // Kurzfassung (Angaben-Bildschirm, Vorschau der Lehrkraft): ein Satz nach der Löschfrist, du und ihr
-  const short = new Function("OP_NAME", "RESERVE_WHEN", "TT_SHORT", fnSrc("function privacyShortText(") + "\nreturn privacyShortText;")("Betreiber", "nicht antwortet", () => "TT.");
+  // PROG_ON = false: ohne laufenden Zwischenstand (Tests mit window.FEIBEITSBLATT_PROGRESS_MS = 0) bleibt die Kurzfassung wie bisher
+  const PROG_SHORT = html.match(/const PROG_SHORT = "([^"]+)";/)[1];
+  const shortOf = (on) => new Function("OP_NAME", "RESERVE_WHEN", "TT_SHORT", "PROG_ON", "PROG_SHORT", fnSrc("function privacyShortText(") + "\nreturn privacyShortText;")("Betreiber", "nicht antwortet", () => "TT.", on, PROG_SHORT);
+  const short = shortOf(false);
   const one = [{ id: "groq", label: "Groq" }];
   assert.ok(short({ retentionDays: 30 }, one, true, false, false).includes("lesen kann sie dort nur deine Lehrkraft. Nach 30 Tagen werden sie automatisch gelöscht. " +
     "Nur wenn du deinen Zwischenstand online sicherst, liegt auch er verschlüsselt auf dem Server – laden kann ihn nur, wer deinen Zwischenstand-Code kennt. Das KI-Feedback ist freiwillig."));
   assert.ok(short(null, [], false, true, false).includes("Eure Lehrkraft löscht sie nach der Durchsicht. " +
     "Nur wenn ihr euren Zwischenstand online sichert, liegt auch er verschlüsselt auf dem Server – laden kann ihn nur, wer euren Zwischenstand-Code kennt. Zu diesem Feibeitsblatt gibt es kein KI-Feedback."));
+  // mit laufendem Zwischenstand (Einzelarbeit): ein Satz davor, Gruppen unverändert
+  assert.ok(shortOf(true)({ retentionDays: 30 }, one, true, false, false).includes("Nach 30 Tagen werden sie automatisch gelöscht. " +
+    "Schon während du schreibst, schickt diese Seite deinen Zwischenstand etwa alle 30 Sekunden verschlüsselt an deine Lehrkraft. " +
+    "Nur wenn du deinen Zwischenstand online sicherst, liegt auch er verschlüsselt auf dem Server – laden kann ihn nur, wer deinen Zwischenstand-Code kennt."));
+  assert.equal(shortOf(true)(null, [], false, true, false), short(null, [], false, true, false));
   // Angaben-Bildschirm (Klasse) und Schreibbereich: nicht mehr „nur auf diesem Gerät“ ohne die Ausnahme
   // Gruppen arbeiten live: ihr gemeinsamer Stand liegt verschlüsselt auf dem Server (Block LIVE) – auch das nennt der Hinweis zur Klasse
   for (const x of ["Bis dahin bleibt dein Zwischenstand nur auf diesem Gerät – außer du sicherst ihn selbst online.", "Bis dahin liegen sie mit eurem gemeinsamen Stand verschlüsselt auf dem Server dieser Seite – lesbar nur mit eurem Zugangswort und Zahlencode."])
-    assert.equal(html.split(x).length - 1, x.includes("dein") ? 3 : 2, x);   // du: HTML + mit/ohne KI; ihr: mit/ohne KI
+    assert.equal(html.split(x).length - 1, 2, x);   // du: mit/ohne KI (ohne laufenden Zwischenstand); ihr: mit/ohne KI
+  // Einzelarbeit mit laufendem Zwischenstand: der Hinweis zur Klasse (statisches HTML und KLASSE_HINT_PROG) sagt, dass er an die Lehrkraft geht
+  assert.equal(html.split("z. B. 8b oder E1. Schon während du schreibst, schickt diese Seite deine Angaben mit deinem Zwischenstand etwa alle 30 Sekunden verschlüsselt an deine Lehrkraft – nur sie kann sie lesen.").length - 1, 2);
   assert.ok(!/Zwischenstand nur auf diesem Gerät\./.test(html));
   const rp = body("function renderPrivacy()", 'const full = $("privfull-ed")');
-  for (const x of ["`Dein Zwischenstand liegt bis zur Abgabe nur auf diesem Gerät (ist er älter als ${DRAFT_DAYS} Tage, löscht ihn diese Seite beim nächsten Aufruf in diesem Browser) – ` +",
+  for (const x of ["(progFor() ? PROG_ED : `Dein Zwischenstand liegt bis zur Abgabe nur auf diesem Gerät (ist er älter als ${DRAFT_DAYS} Tage, löscht ihn diese Seite beim nächsten Aufruf in diesem Browser) – `) +",
     "`Nur wenn du oben auf „${DC_BTN}“ klickst, wird er zusätzlich verschlüsselt auf dem Server dieser Seite gespeichert, und du bekommst eine PDF-Datei mit deinem Zwischenstand-Code – mit dem Code lädst du den Stand auf jedem Gerät wieder. ` +",
     "`Den Schlüssel bildet der Code, den der Server nie erhält: Wer den Code kennt, kann den Stand laden; die Datei enthält außerdem deine Antworten lesbar – gib Datei und Code nicht weiter. ` +",
     "`Online wird der Stand ${DC_DAYS} Tage nach dem letzten Sichern gelöscht, schon vorher nach deiner Abgabe oder mit dem Feibeitsblatt; „Abbrechen und Zwischenstand löschen“ löscht ihn dort nicht.` +"])
@@ -647,7 +657,8 @@ test("draftcode: Datenschutztexte – nennen das Online-Sichern (nur auf Klick, 
     "außer sie sichern ihren Zwischenstand online (dann liegen sie verschlüsselt mit darin) oder schicken nach einer technisch gescheiterten Abgabe ihre Abschluss-PDF per E-Mail;"])
     assert.equal(html.split(x).length - 1, 1, x);
   // nirgends ein Wort zur Tippzeit-Messung, nie „Server in der EU“, keine Schule
-  const texts = [P.DRAFT_STAY, ...Object.values(P.DRAFT_ONLINE_DU), short({ retentionDays: 30 }, one, true, false, false), short(null, [], false, true, false)];
+  const texts = [P.DRAFT_STAY, ...Object.values(P.DRAFT_ONLINE_DU), short({ retentionDays: 30 }, one, true, false, false), short(null, [], false, true, false),
+    shortOf(true)({ retentionDays: 30 }, one, true, false, false)];
   for (const x of texts) { assert.doesNotMatch(x, NO_TT, x); assert.doesNotMatch(x, /Server in der EU|Schule|Datenschutzbeauftragte/, x); }
   assert.ok(!html.includes("Server in der EU"));
 });
