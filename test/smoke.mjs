@@ -1178,6 +1178,42 @@ async function main() {
     assert.deepEqual(r.json.submissions.map((s) => s.finalEnv), [null, null]);
     ok("Erstversuch: stage first mit Kennung; die Abgabe derselben Bearbeitung ersetzt ihn; ein späterer Erstversuch bleibt wirkungslos; „feedback2“ ersetzt nichts (gone)");
 
+    step = "Laufender Zwischenstand";
+    {
+      // eigenes Blatt (die Zähler des Haupt-Blattes bleiben unberührt); am Ende gelöscht
+      let r = await api("POST", "/api/teacher/sheets", { title: "Smoke: laufend", tasks: [{ text: "Frage eins" }, { text: "Frage zwei" }] }, { auth });
+      assert.equal(r.status, 200, r.text);
+      const lc = r.json.code, latt = "0123456789abcdef", base = "/api/teacher/sheets/" + lc + "/submissions";
+      const lp = { v: 1, stage: "live", sheetCode: lc, person: { vorname: "Ole", nachname: "Ma", geburtsdatum: "--02-03", klasse: "6b" }, answers: [{ first: null, final: "Laufend-Marker" }, { first: null, final: "" }], feedback: null };
+      r = await api("POST", "/api/progress", { code: lc, attempt: latt, envelope: await makeEnvelope(sheetPub.publicKey, lp) });
+      assert.equal(r.status, 200, r.text); assert.equal(typeof r.json.receivedAt, "number"); assert.ok(!r.json.skipped);
+      r = await api("POST", "/api/progress", { code: lc, attempt: latt, envelope: await makeEnvelope(sheetPub.publicKey, lp) });   // innerhalb der Drossel
+      assert.equal(r.json.skipped, true);
+      expectErr(await api("POST", "/api/progress", { code: lc, envelope: await makeEnvelope(sheetPub.publicKey, lp) }), 400, "bad_request");
+      expectErr(await api("POST", "/api/progress", { code: "ZZZ999", attempt: latt, envelope: await makeEnvelope(sheetPub.publicKey, lp) }), 404, "not_found");
+      r = await api("GET", base + "?list=1", undefined, { auth });
+      assert.equal(r.json.list.length, 1); assert.equal(r.json.list[0].stage, "live"); assert.ok(!("envelope" in r.json.list[0]));
+      const lid = r.json.list[0].id;
+      r = await api("GET", base + "?ids=" + lid, undefined, { auth });
+      assert.deepEqual(r.json.rest, []);
+      assert.deepEqual(await openEnvelope(privateKey, r.json.submissions[0].envelope), lp);
+      r = await api("GET", "/api/teacher/sheets", undefined, { auth });
+      const meta = r.json.sheets.find((x) => x.code === lc);
+      assert.deepEqual([meta.submissionCount, meta.firstCount, meta.liveCount], [0, 0, 1]);
+      // die Abgabe derselben Bearbeitung ersetzt den laufenden Zwischenstand; danach antwortet /api/progress mit done
+      const lf = { ...lp, stage: "final", answers: lp.answers.map((a) => ({ first: a.final, final: a.final })) };
+      r = await api("POST", "/api/submit", { code: lc, envelope: await makeEnvelope(sheetPub.publicKey, lf), stage: "final", attempt: latt }); submitCount++;
+      assert.equal(r.status, 200, r.text);
+      r = await api("GET", base, undefined, { auth });
+      assert.deepEqual(r.json.submissions.map((x) => x.stage), ["final"]);
+      r = await api("POST", "/api/progress", { code: lc, attempt: latt, envelope: await makeEnvelope(sheetPub.publicKey, lp) });
+      assert.equal(r.json.done, true);
+      r = await api("GET", base + "?list=1", undefined, { auth });
+      assert.deepEqual(r.json.list.map((x) => x.stage), ["final"]);
+      assert.equal((await api("DELETE", "/api/teacher/sheets/" + lc, undefined, { auth })).status, 200);
+    }
+    ok("Laufender Zwischenstand: POST /api/progress legt bei Einzelarbeit eine Zeile stage live an (gedrosselt), die Lehrkraft sieht sie in ?list=1 (ohne Umschläge) und holt sie über ?ids= (verschlüsselt); liveCount; die Abgabe ersetzt sie, danach done");
+
     step = "Finale KI-Rückmeldung entfällt";
     {
       // ältere, noch geöffnete Seiten fragen nach der Abgabe noch die finale KI-Rückmeldung an: 409 final_gone, nichts an die KI, nicht gezählt

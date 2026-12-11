@@ -76,7 +76,9 @@ export const isYouTubeUrl = (url) => { try { return YT_HOST_RE.test(new URL(url)
 /* ---------- Seiten mit Protokoll ---------- */
 // Jede Seite in eigenem Kontext (eigener localStorage); protokolliert API-Antworten, Seitenfehler und CSP-Verstöße.
 // yt = Anfragen an YouTube/Google (Attrappe), foreign = alle Anfragen an fremde Hosts (auch aus iframes und Popups)
-export async function openPage(browser, { clipboard = false } = {}) {
+// progress: Takt des laufenden Zwischenstands (window.FEIBEITSBLATT_PROGRESS_MS) – 0 = aus, damit die übrigen Tests keine grauen Einträge und
+// keine Hinweise dazu sehen; nur der Test dazu (3i) schaltet ihn ein
+export async function openPage(browser, { clipboard = false, progress = 0 } = {}) {
   const context = await browser.newContext();
   if (clipboard) await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const lt = [], yt = [], foreign = [];
@@ -87,6 +89,7 @@ export async function openPage(browser, { clipboard = false } = {}) {
     try { host = new URL(r.url()).hostname; } catch (e) { return; }
     if (host && host !== "127.0.0.1" && host !== "localhost" && host !== "api.languagetool.org") foreign.push(r.url());
   });
+  await context.addInitScript((ms) => { window.FEIBEITSBLATT_PROGRESS_MS = ms; }, progress);
   await context.addInitScript(() => {
     window.__csp = [];
     document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(e.violatedDirective + " " + e.blockedURI));

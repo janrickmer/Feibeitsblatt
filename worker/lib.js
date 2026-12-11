@@ -79,6 +79,10 @@ export const LIMITS = {
   tasks: 30, taskText: 4000, solution: 8000, title: 200,
   answer: 8000, answersTotal: 40000,
   submissionsPerSheet: 400,        // Schutz vor Vollschreiben der Datenbank (eine Klasse braucht ≤ ~100)
+  // Laufender Zwischenstand (Einzelarbeit, Wunsch der Lehrkraft vom 10.12.2026): der Browser schickt ihn alle 30 s bei einer Änderung; der Server
+  // speichert eine Bearbeitung höchstens einmal je progressGapMs (sonst ohne Schreiben „skipped“ – jede gespeicherte Fassung schreibt Zeilen in D1)
+  progressGapMs: 20000,
+  progressIds: 8,                  // Einträge je Abruf einzelner Einträge der Lehrkraft (GET …/submissions?ids=, Umschläge bis ~1 MB)
   // Online gesicherte Zwischenstände (auf Klick „Zwischenstand sichern“, siehe validateDraftEnvelope): je Blatt, Tage ab dem letzten Sichern
   draftsPerSheet: 600, draftSheetBytes: 40 * 1024 * 1024, draftDays: 30,
   liveRoomsPerSheet: 300,          // Live-Gruppenarbeit: Räume (Gruppen) je Blatt
@@ -211,6 +215,20 @@ export function validateDraftEnvelope(env, max = LIMITS.envelopeBytes) {
    attempt = vom Browser erzeugte Kennung je Bearbeitung; die Abgabe ersetzt damit den Erstversuch derselben Bearbeitung. */
 export const ATTEMPT_RE = /^[0-9a-f]{16}$/;
 export const REPLACE_WINDOW_MS = 15 * 60e3;   // Lösungen nach der Abgabe holen: nur so lange nach dem Eingang der Abgabe
+/* Laufender Zwischenstand (POST /api/progress): nur mit der Kennung der Bearbeitung – eine Zeile je Bearbeitung (stage "live") */
+export function validateProgressMeta(body) {
+  const attempt = body.attempt == null ? "" : String(body.attempt).toLowerCase();
+  if (!ATTEMPT_RE.test(attempt)) throw new InputError("Ungültige Kennung der Bearbeitung.", "bad_request");
+  return { attempt };
+}
+// Einzelne Einträge für die Lehrkraft (GET …/submissions?ids=1,2,3): 1–LIMITS.progressIds positive Ganzzahlen, ohne Doppelte; sonst 400
+export function validateIdList(raw) {
+  const parts = String(raw == null ? "" : raw).split(",").filter((x) => x !== "");
+  const ids = parts.map((x) => (/^\d{1,15}$/.test(x) ? Number(x) : NaN));
+  if (!ids.length || ids.length > LIMITS.progressIds || !ids.every((x) => Number.isSafeInteger(x) && x > 0))
+    throw new InputError(`Bitte geben Sie 1 bis ${LIMITS.progressIds} Einträge an.`, "bad_request");
+  return [...new Set(ids)];
+}
 export function validateSubmitMeta(body) {
   let stage = body.stage == null ? "final" : body.stage;
   // „feedback2“: früher reichte der Browser damit die finale KI-Rückmeldung nach (er ersetzte die eigene Abgabe). Seit dem 08.11.2026
@@ -1233,6 +1251,9 @@ export const RATE = {
   // gegen die Tippzeit-Messung ersetzt einen gesendeten Erstversuch noch einmal)
   submit: { max: 720, windowMs: 3600e3 },          // Abgaben und Erstversuche je IP („feedback2“ älterer Seiten und final_locked zählen nicht)
   submit_bytes: { max: 60 * 1024 * 1024, windowMs: 3600e3 },   // … gewichtet nach Umschlag-Bytes
+  // Laufender Zwischenstand (Einzelarbeit): gezählt wird nur das Anlegen einer neuen Bearbeitung (eine je Schüler:in und Blatt, auch nach dem
+  // Neuladen dieselbe) – jedes weitere Speichern drosselt die Zeile selbst (LIMITS.progressGapMs), ohne eine zusätzliche Zeile in D1 zu schreiben
+  progress_new: { max: 600, windowMs: 3600e3 },
   checklist: { max: 120, windowMs: 3600e3 },       // KI-Vorschläge für Checkliste und Lösungsteil je IP (Lehrkraft; jedes neue Blatt fragt je einmal)
   // Online gesicherte Zwischenstände je IP (nur auf Klick der Schüler:innen; eine Klasse sichert am Stundenende etwa 30-mal)
   live_create: { max: 120, windowMs: 3600e3 },     // Live-Gruppenarbeit: neu angelegte Gruppen je IP (eine Klasse: etwa 15)
@@ -1250,6 +1271,7 @@ export function rateMessage(kind, retryAfter) {
     case "sheet_feedback": return "Für dieses Feibeitsblatt wurden heute schon sehr viele KI-Rückmeldungen angefordert. Bitte sag deiner Lehrkraft Bescheid.";
     case "submit": case "submit_bytes": return "Gerade wurden von diesem Netzwerk sehr viele Abgaben gesendet. Bitte versuche es in etwa " + t + " erneut – deine Antworten bleiben auf diesem Gerät gespeichert.";
     case "live_create": return "Gerade wurden von diesem Netzwerk sehr viele Gruppenarbeiten gestartet. Bitte versucht es in etwa " + t + " erneut.";
+    case "progress_new": return "Gerade wurden von diesem Netzwerk sehr viele Bearbeitungen begonnen. Dein Zwischenstand bleibt auf diesem Gerät gespeichert; deine Lehrkraft sieht ihn in etwa " + t + ".";
     case "draft": case "draft_bytes": return "Gerade wurden von diesem Netzwerk sehr viele Zwischenstände online gesichert. Bitte versuche es in etwa " + t + " erneut – dein Zwischenstand bleibt auf diesem Gerät gespeichert.";
     case "checklist": return "Gerade wurden sehr viele Vorschläge (Checkliste, Lösungsteil) bei der KI angefragt. Bitte versuchen Sie es in etwa " + t + " erneut – Sie können alles auch selbst eintragen.";
     default: return "Zu viele Anfragen. Bitte versuche es in etwa " + t + " erneut.";

@@ -121,7 +121,7 @@ test("fbtask: Lehrkraft – je Aufgabe normalisiert oder null, Aufgaben ohne Fee
   for (const x of [F.fbtEmptyOne(1), F.fbtEmptyRest([1, 2]), F.FBT_LABEL, F.FBT_NO_AI_MORE, F.fbtFallback([1], "x", "später"), F.fbtGot([{}, null])]) {
     assert.doesNotMatch(x, NO_TT, x); assert.doesNotMatch(x, /\b(ihr|euer|eure\w*|euch)\b/i, x); assert.doesNotMatch(x, /\b(Sie|Ihre?)\b/, x);
   }
-  const subs = body("async function loadSubs()", "\n}\n");
+  const subs = body("async function openSubEntry(s)", "\n}\n");   // je Eintrag (loadSubs und subsRefresh)
   assert.ok(subs.includes("if (Array.isArray(p.feedback)) p.feedback = fbtTeacher(p.feedback, normFb);"));
   assert.ok(body("function buildDetail(", "\n}\n").includes("const partNo = fbtNoFbList(p.feedback, n)"));
 });
