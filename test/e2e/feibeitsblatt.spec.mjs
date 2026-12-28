@@ -1073,7 +1073,7 @@ test("1 Lehrkraft: 1104 → Passwort festlegen → KI-Einstellungen (Mock) + Ver
   await expect(page.locator("#ck-save")).toBeEnabled({ timeout: 60_000 });
   await expect(page.locator("#ck-state")).toHaveText("Noch nicht bestätigt – vorausgefüllt mit Ihren Vorschlägen für die Checkliste. Lassen Sie Claude daraus eine konkrete Checkliste schreiben (oben) oder ändern Sie die Punkte selbst; erst mit „Checkliste bestätigen“ gilt die Checkliste (KI-Feedback, Lösungs-PDF der Schüler:innen, QR-Code).");
   for (const [i, t] of TASKS.entries()) await expect(page.locator("#ck-" + (i + 1))).toHaveValue(t.solution.split("\n").map((l) => l.replace(/^- /, "")).join("\n"));
-  await expect(page.locator("#ck-claude")).toHaveAttribute("href", "https://unterricks.janrickmer.de/#/lk/feibeitsblatt/" + S.code);
+  await expect(page.locator("#ck-claude")).toHaveAttribute("href", "https://unterricks.de/#/lk/feibeitsblatt/" + S.code);
   await expect(page.locator("#ck-claude")).toHaveAttribute("target", "_blank");
   await expect(page.locator("#ck-claude")).toHaveText("Checkliste und Musterlösungen mit Claude schreiben (öffnet Unterricks in neuem Tab)");
   await expect(page.locator("#so-state")).toHaveText("Noch kein Lösungsteil. Lassen Sie Claude die Musterlösungen, Informationen zur Sachlage und Fachbegriffe schreiben („Mit Claude schreiben“ oben – Claude schreibt sie zusammen mit der Checkliste), oder tragen Sie ihn selbst ein.");
@@ -3471,8 +3471,10 @@ test("3e Übergang: Zwischenstände und Zwischenstand-PDFs mit vollem Geburtsdat
 const UT_PATH = "/unterricks-attrappe/sitzung";
 const UT_LOCAL = MOCK_URL + UT_PATH;                                  // lokal: 127.0.0.1, anderer Port als Feibeitsblatt
 const UT_LOCAL_FOREIGN = "http://127.0.0.2:" + MOCK_PORT + UT_PATH;   // lokal, aber weder 127.0.0.1 noch localhost → fremd
-const UT_ONLINE = "https://unterricks.janrickmer.de/sitzung", UT_ONLINE_FOREIGN = "https://unterricks.example.org/sitzung";
-const UT_ROUTE_RE = /^(?:http:\/\/127\.0\.0\.[12]:\d+\/unterricks-attrappe\/|https:\/\/unterricks\.(?:janrickmer\.de|example\.org)\/)/;
+// die Adressen von Unterricks (3g): unterricks.de (laufendes System) und die frühere Adresse; dazu fremde, die nur ähnlich aussehen
+const UT_ONLINE = "https://unterricks.de/sitzung", UT_ONLINE_OLD = "https://unterricks.janrickmer.de/sitzung";
+const UT_ONLINE_FOREIGN = ["https://test.unterricks.de/sitzung", "https://unterricks.de.example.org/sitzung", "https://unterricks.example.org/sitzung"];
+const UT_ROUTE_RE = /^(?:http:\/\/127\.0\.0\.[12]:\d+\/unterricks-attrappe\/|https:\/\/(?:unterricks\.de|unterricks\.janrickmer\.de|test\.unterricks\.de|unterricks\.de\.example\.org|unterricks\.example\.org)\/)/;
 const UT_FB_ORIGIN = new URL(BASE_URL).origin;
 const UT_READY = { origin: UT_FB_ORIGIN, fromW: true, data: { kind: "feibeitsblatt-bereit", v: 1 } };
 const UT_ARRIVED = (x) => ({ origin: UT_FB_ORIGIN, fromW: true, data: { kind: "feibeitsblatt-zwischenstand-angekommen", v: 1, ...x } });
@@ -3680,35 +3682,41 @@ test("3f Zwischenstand-PDF aus Unterricks: Unterricks öffnet das Feibeitsblatt 
   await closePage(s);
 });
 
-test("3g Zwischenstand-PDF aus Unterricks unter den Adressen von Unterricks: von https://unterricks.janrickmer.de angenommen (ok:true), von https://unterricks.example.org nicht (keine Antwort)", async ({ browser }) => {
+test("3g Zwischenstand-PDF aus Unterricks unter den Adressen von Unterricks: von https://unterricks.de und https://unterricks.janrickmer.de angenommen (ok:true), von https://test.unterricks.de, https://unterricks.de.example.org und https://unterricks.example.org nicht (keine Antwort)", async ({ browser }) => {
   // Hier öffnet eine öffentliche Adresse (Attrappe per Route) den lokalen Server (127.0.0.1) in einem neuen Tab. Bleibt der Test schon beim
   // Öffnen hängen, lässt diese Chromium-Version das womöglich nicht zu (Local Network Access) – der Ablauf selbst ist in 3f geprüft.
   expect(S.utPdf, "Zwischenstand-PDF aus 3f").toBeTruthy();
   const s = await openPage(browser);
   const ut = await unterricksStandIn(s.context, UT_ONLINE);
-  await ut.choose(S.utPdf);
-  let t = await ut.openFb();
-  await expect.poll(ut.msgs).toEqual([UT_READY]);
-  await ut.send();
-  await expect(t.page.locator("#screen-editor")).toHaveClass(/active/, { timeout: 30_000 });
-  await expect(t.page.locator("#save-state")).toHaveText("Zwischenstand aus der PDF-Datei übernommen");
-  await expect.poll(ut.msgs).toEqual([UT_READY, UT_ARRIVED({ ok: true })]);
-  expect(ut.sheetLoads(t)).toBe(1);
-  await t.page.click("#ed-cancel");
-  await confirmDialog(t.page, "Zwischenstand löschen?");
-  await expect(t.page.locator("#screen-start")).toHaveClass(/active/);
-  await ut.closeFb(t);
-  // fremde Herkunft: nicht angenommen, keine Antwort
-  await ut.goto(UT_ONLINE_FOREIGN);
-  await ut.choose(S.utPdf);
-  t = await ut.openFb();
-  await expect.poll(ut.msgs).toEqual([UT_READY]);   // lokal an „*“ (siehe 3f)
-  await ut.send();
-  await ut.quiet(t, 1);
-  await expect(t.page.locator("#screen-start")).toHaveClass(/active/);
-  await expect(t.page.locator("#start-err")).toHaveText("");
-  expect(ut.api(t)).toEqual([]);
-  await ut.closeFb(t);
+  let t;
+  for (const url of [UT_ONLINE, UT_ONLINE_OLD]) {
+    await ut.goto(url);
+    await ut.choose(S.utPdf);
+    t = await ut.openFb();
+    await expect.poll(ut.msgs).toEqual([UT_READY]);
+    await ut.send();
+    await expect(t.page.locator("#screen-editor")).toHaveClass(/active/, { timeout: 30_000 });
+    await expect(t.page.locator("#save-state")).toHaveText("Zwischenstand aus der PDF-Datei übernommen");
+    await expect.poll(ut.msgs).toEqual([UT_READY, UT_ARRIVED({ ok: true })]);
+    expect(ut.sheetLoads(t)).toBe(1);
+    await t.page.click("#ed-cancel");
+    await confirmDialog(t.page, "Zwischenstand löschen?");
+    await expect(t.page.locator("#screen-start")).toHaveClass(/active/);
+    await ut.closeFb(t);
+  }
+  // fremde Herkünfte: nicht angenommen, keine Antwort
+  for (const url of UT_ONLINE_FOREIGN) {
+    await ut.goto(url);
+    await ut.choose(S.utPdf);
+    t = await ut.openFb();
+    await expect.poll(ut.msgs).toEqual([UT_READY]);   // lokal an „*“ (siehe 3f)
+    await ut.send();
+    await ut.quiet(t, 1);
+    await expect(t.page.locator("#screen-start")).toHaveClass(/active/);
+    await expect(t.page.locator("#start-err")).toHaveText("");
+    expect(ut.api(t)).toEqual([]);
+    await ut.closeFb(t);
+  }
   expect(s.foreign.filter((u) => !UT_ROUTE_RE.test(u))).toEqual([]);
   await closePage(s);
 });
@@ -6385,7 +6393,7 @@ test("7k Analoges Arbeitsblatt: KI schlägt die Checkliste beim Anlegen einmal v
   await expect(tp.locator("#t-analog")).toHaveText("Notfall-Feibeitsblatt (analog) als PDF herunterladen");
   await expect(tp.locator("#t-ck-edit")).toHaveText("Checkliste und Lösungsteil bearbeiten");
   // „Mit Claude überarbeiten“: Unterricks mit diesem Blatt in einem neuen Tab (Wunsch der Lehrkraft vom 03.12.2026)
-  await expect(tp.locator("#t-ck-claude")).toHaveAttribute("href", "https://unterricks.janrickmer.de/#/lk/feibeitsblatt/" + code);
+  await expect(tp.locator("#t-ck-claude")).toHaveAttribute("href", "https://unterricks.de/#/lk/feibeitsblatt/" + code);
   await expect(tp.locator("#t-ck-claude")).toHaveAttribute("target", "_blank");
   await expect(tp.locator("#t-ck-claude")).toHaveAccessibleName("Mit Claude überarbeiten (öffnet Unterricks in neuem Tab)");
   await tp.click("#t-analog");
@@ -9231,10 +9239,10 @@ test("7r Lösungen und Checklisten-Abgleich: Lehrkraft legt ein Blatt an (Jahrga
   /* ---- Mit Claude schreiben: der Knopf öffnet Unterricks (hier eine Attrappe) mit diesem Blatt; dort bestätigt die Lehrkraft Claudes
      Vorschlag, und Unterricks speichert per PUT mit by:"claude" (hier mit dem Schlüssel der Sitzung nachgestellt). Zurück in diesem Tab
      übernimmt der Editor den neuen Stand – ohne eine KI des Feibeitsblatts zu fragen ---- */
-  await tp.context().route("https://unterricks.janrickmer.de/**", (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>Unterricks (Attrappe)</title>" }));
-  await expect(tp.locator("#ck-claude")).toHaveAttribute("href", "https://unterricks.janrickmer.de/#/lk/feibeitsblatt/" + code2);
+  await tp.context().route("https://unterricks.de/**", (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>Unterricks (Attrappe)</title>" }));
+  await expect(tp.locator("#ck-claude")).toHaveAttribute("href", "https://unterricks.de/#/lk/feibeitsblatt/" + code2);
   const [pop] = await Promise.all([tp.waitForEvent("popup"), tp.click("#ck-claude")]);
-  await pop.waitForURL("https://unterricks.janrickmer.de/#/lk/feibeitsblatt/" + code2);   // ein neuer Tab steht beim Ereignis womöglich noch auf about:blank
+  await pop.waitForURL("https://unterricks.de/#/lk/feibeitsblatt/" + code2);   // ein neuer Tab steht beim Ereignis womöglich noch auf about:blank
   expect(await pop.evaluate(() => window.opener)).toBeNull();   // rel="noopener"
   const auth = (await t.calls((r) => r.path === "/api/teacher/sheets/" + code2 + "/checklist" && !!r.auth)).pop().auth;
   const CLAUDE_CK = ["Du erklärst, dass Gletscher aus verdichtetem Schnee entstehen.", "Du nennst die Erderwärmung als Grund für das Abschmelzen."];

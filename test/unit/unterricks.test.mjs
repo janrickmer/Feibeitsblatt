@@ -10,7 +10,7 @@ const i = html.indexOf("/* UNTERRICKS:BEGIN"), j = html.indexOf("/* UNTERRICKS:E
 const U = new Function(html.slice(i, j) + "\nreturn { UNTERRICKS_ORIGINS, unterricksHash, unterricksLocal, unterricksOriginOk, unterricksReadyTargets, " +
   "unterricksReady, unterricksParse, unterricksDecide, unterricksReply };")();
 const MAX = 5 * 1024 * 1024;   // = PDF_MAX_BYTES in index.html
-const PROD = ["https://unterricks.janrickmer.de", "https://unterricks.feindt.workers.dev"];
+const PROD = ["https://unterricks.de", "https://unterricks.janrickmer.de", "https://unterricks.feindt.workers.dev"];
 
 test("unterricks: Block in index.html gefunden, Grenze wie PDF_MAX_BYTES", () => {
   assert.ok(i > 0 && j > i);
@@ -38,13 +38,16 @@ test("unterricks: erlaubte Herkunft – genau die Adressen von Unterricks, lokal
   for (const o of ["http://unterricks.janrickmer.de", "https://unterricks.janrickmer.de/", "https://unterricks.janrickmer.de:8443",
     "https://evil.unterricks.janrickmer.de", "https://unterricks.janrickmer.de.example.org", "https://unterricks.feindt.workers.dev.example.org",
     "https://feibeitsblatt.janrickmer.de", "https://janrickmer.de", "null", "", "*", "https://127.0.0.1:8790", "http://127.0.0.1:8790/",
-    "http://127.0.0.1.example.org:80", "http://localhost.example.org", "http://[::1]:8790", "http://127.0.0.1:123456", "file://", "HTTPS://UNTERRICKS.JANRICKMER.DE"]) {
+    "http://127.0.0.1.example.org:80", "http://localhost.example.org", "http://[::1]:8790", "http://127.0.0.1:123456", "file://", "HTTPS://UNTERRICKS.JANRICKMER.DE",
+    // unterricks.de: nur genau https und ohne Port – keine Test-Instanz, keine Unterdomain, nichts, das nur so beginnt oder endet
+    "http://unterricks.de", "https://unterricks.de/", "https://unterricks.de:8443", "https://test.unterricks.de", "https://system.unterricks.de",
+    "https://x.unterricks.de", "https://www.unterricks.de", "https://unterricks.de.example.org", "https://xunterricks.de", "https://evil-unterricks.de", "HTTPS://UNTERRICKS.DE"]) {
     for (const loc of [false, true]) assert.equal(U.unterricksOriginOk(o, loc), false, o + " " + loc);
   }
   for (const o of [null, undefined, 42, {}, ["https://unterricks.janrickmer.de"]]) assert.equal(U.unterricksOriginOk(o, true), false, String(o));
 });
 
-test("unterricks: Bereitschaftsnachricht – online genau an die beiden Adressen, lokal an „*“; Inhalt nur kind und v", () => {
+test("unterricks: Bereitschaftsnachricht – online genau an die drei Adressen, lokal an „*“; Inhalt nur kind und v", () => {
   assert.deepEqual(U.unterricksReadyTargets(false), PROD);
   assert.ok(!U.unterricksReadyTargets(false).includes("*"));
   const t = U.unterricksReadyTargets(false); t.push("*");   // eine Kopie – die erlaubten Adressen bleiben unverändert
@@ -81,6 +84,8 @@ test("unterricks: Entscheidung je Nachricht – nur vom öffnenden Tab, erlaubte
   const m = (x) => ({ done: false, opener, source: opener, origin: PROD[0], data, local: false, free: true, ...x });
   assert.deepEqual(U.unterricksDecide(m(), MAX), { pdf: buf });
   assert.deepEqual(U.unterricksDecide(m({ origin: PROD[1] }), MAX), { pdf: buf });
+  assert.deepEqual(U.unterricksDecide(m({ origin: PROD[2] }), MAX), { pdf: buf });
+  assert.equal(U.unterricksDecide(m({ origin: "https://test.unterricks.de" }), MAX), null);
   // nicht beachten (keine Antwort): schon eine angenommen, anderer Tab, kein öffnender Tab, fremde Herkunft, anderer Inhalt
   assert.equal(U.unterricksDecide(m({ done: true }), MAX), null);
   assert.equal(U.unterricksDecide(m({ done: true, free: false }), MAX), null);
@@ -169,11 +174,11 @@ test("unterricks: ohne öffnenden Tab geschieht nichts", () => {
   assert.equal(h.listeners.size, 0);
 });
 
-test("unterricks: erst zuhören, dann bereit melden (online an beide Adressen) – genau eine Nachricht, Antwort erst nach dem Hochladen", async () => {
+test("unterricks: erst zuhören, dann bereit melden (online an alle drei Adressen) – genau eine Nachricht, Antwort erst nach dem Hochladen", async () => {
   const h = harness();
   h.api.unterricksListen();
   assert.deepEqual(h.log, [{ listen: "message" },
-    { to: "opener", data: { kind: "feibeitsblatt-bereit", v: 1 }, target: PROD[0] }, { to: "opener", data: { kind: "feibeitsblatt-bereit", v: 1 }, target: PROD[1] }]);
+    ...PROD.map((target) => ({ to: "opener", data: { kind: "feibeitsblatt-bereit", v: 1 }, target }))]);
   // nicht beachtet: anderer Tab, fremde Herkunft, lokale Herkunft (Seite läuft nicht lokal), anderer Inhalt
   h.send({ source: {}, origin: PROD[0], data: pdfMsg() });
   h.send({ source: h.op, origin: "https://unterricks.example.org", data: pdfMsg() });

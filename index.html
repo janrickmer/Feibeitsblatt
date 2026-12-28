@@ -6276,7 +6276,7 @@ $("start-pdf-file").addEventListener("change", () => { const f = $("start-pdf-fi
  * den öffnenden Tab. Die PDF geht nur von Tab zu Tab auf demselben Gerät (postMessage), nie über einen Server – an den Server geht wie beim
  * eigenen Hochladen nur das Laden des Blattes per Code. Ohne Hash oder ohne öffnenden Tab ändert sich nichts. */
 /* UNTERRICKS:BEGIN – reine Funktionen ohne Abhängigkeiten (test/unit/unterricks.test.mjs liest diesen Block) */
-const UNTERRICKS_ORIGINS = Object.freeze(["https://unterricks.janrickmer.de", "https://unterricks.feindt.workers.dev"]);
+const UNTERRICKS_ORIGINS = Object.freeze(["https://unterricks.de", "https://unterricks.janrickmer.de", "https://unterricks.feindt.workers.dev"]);
 const UT_LOCAL_HOST_RE = /^(?:127\.0\.0\.1|localhost)$/;
 const UT_LOCAL_ORIGIN_RE = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?$/;
 const UT_REASONS = Object.freeze(["zu-gross", "kein-pdf", "beschaeftigt"]);
