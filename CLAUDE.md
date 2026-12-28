@@ -319,7 +319,7 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   den Vorschlag für die Checkliste und auch die Musterlösungen generiert, da ich den anderen KI-Systemen für diese verantwortungsvolle Aufgabe nicht
   traue. Die Checkliste soll konkret sein und nicht allgemein gehalten.“ + Knopf bei bestehenden Blättern; Entscheidungen: nur über Unterricks/claude.ai –
   kein Anthropic-API-Schlüssel im Worker –, die KI des Feibeitsblatts als Notlösung, Vorschläge konkretisieren und ergänzen):** Das Feibeitsblatt ruft
-  Claude **nie selbst** auf. `claudeUrlOf(code)` = `UNTERRICKS_ORIGINS[0] + "/#/lk/feibeitsblatt/" + normCode(code)` (neuer Tab, `target="_blank"`,
+  Claude **nie selbst** auf. `claudeUrlOf(code)` = `UNTERRICKS_ORIGINS[0] + "/#/lk/feibeitsblatt/" + normCode(code)` (erster Eintrag: `https://unterricks.de`; neuer Tab, `target="_blank"`,
   `rel="noopener"`, sr-only „(öffnet Unterricks in neuem Tab)“): `#ck-claude-box` mit `a#ck-claude` „Checkliste und Musterlösungen mit Claude schreiben“
   im Checklisten-Editor (alle drei Lagen) und `a#t-ck-claude` „Mit Claude überarbeiten“ in den Blattdetails. Unterricks (eigenes Repository, Nachtrag 67)
   liest das Blatt im Browser der Lehrkraft (Lehrkraft-Routen dieses Workers), legt einen Schnappschuss ab, Claude liest ihn über den Connector und
@@ -1791,8 +1791,9 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   Escape-Link) `unterricksHash(location.hash)` (genau `#von-unterricks`) → `fromUnterricks`, der Hash sofort per `history.replaceState` weg (auch
   ohne öffnenden Tab); nach dem Aufbau der Seite (nach `showResume` bzw. Checkliste/Impressum) `if (fromUnterricks) unterricksListen()`: ohne
   `window.opener` nichts; sonst **erst** der `message`-Listener (der einzige im Skript), **dann** `opener.postMessage({kind: "feibeitsblatt-bereit",
-  v: 1}, t)` für jedes `t` aus `unterricksReadyTargets(local)` = genau `UNTERRICKS_ORIGINS` (`https://unterricks.janrickmer.de`,
-  `https://unterricks.feindt.workers.dev`); läuft die Seite selbst lokal (`unterricksLocal`: Hostname genau `127.0.0.1` oder `localhost`, nur
+  v: 1}, t)` für jedes `t` aus `unterricksReadyTargets(local)` = genau `UNTERRICKS_ORIGINS` (`https://unterricks.de` – erster Eintrag, laufendes
+  Unterricks, auch Ziel von `claudeUrlOf` –, `https://unterricks.janrickmer.de`, `https://unterricks.feindt.workers.dev`; die Test-Instanz
+  `test.unterricks.de` gehört nicht dazu); läuft die Seite selbst lokal (`unterricksLocal`: Hostname genau `127.0.0.1` oder `localhost`, nur
   Tests) stattdessen `"*"` – der Port einer lokalen Unterricks-Seite lässt sich nicht erkennen, die Nachricht enthält nichts außer `kind` und `v`
   (Entscheidung bei der Umsetzung). **Angenommen** wird (`unterricksDecide`) nur eine Nachricht mit `event.source === window.opener`,
   `unterricksOriginOk(event.origin, local)` (exakter Vergleich mit `UNTERRICKS_ORIGINS`; lokal zusätzlich `http://127.0.0.1` bzw.
@@ -1819,7 +1820,8 @@ Schüler:innen werden geduzt, die Lehrkraft gesiezt; echte Umlaute und typografi
   sein Skript ausgeführt haben, bevor das `page`-Ereignis im Test ankommt), E2E 3f (Attrappe unter einer lokalen Adresse `MOCK_URL` +
   `/unterricks-attrappe/sitzung`, als fremde Herkunft `http://127.0.0.2:<MOCK_PORT>`; echte Zwischenstand-PDF aus „Zwischenstand sichern (online und als
   PDF-Datei)“ – dabei genau ein `PUT /api/draft`, die Übergabe selbst schickt nichts dergleichen; zweiter Klick mit derselben Datei bei neuerem Stand auf dem Gerät → Rückfrage, Antwort erst danach, `ok:true` bei beiden
-  Antworten), 3g (unter `https://unterricks.janrickmer.de`, fremd `https://unterricks.example.org` – ein Pop-up von einer öffentlichen
+  Antworten), 3g (unter `https://unterricks.de` und `https://unterricks.janrickmer.de`, fremd `https://test.unterricks.de`,
+  `https://unterricks.de.example.org` und `https://unterricks.example.org` – ein Pop-up von einer öffentlichen
   Adresse auf 127.0.0.1; bleibt 3g beim Öffnen hängen, womöglich Chromiums „Local Network Access“; braucht die PDF aus 3f in `S.utPdf`), 7n
   (Überblick-PDF über die Attrappe → Angaben bzw. vorhandener Zwischenstand, `ok:true`; nicht freigeschaltet → `ok:false`). **Von Unterricks
   erwartet** (Prüfbefund vom 23.11.2026, dort umzusetzen): je Klick eine Kopie übertragen (`pdf.slice(0)`) – sonst ist seine Datei nach dem
